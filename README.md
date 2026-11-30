@@ -44,11 +44,22 @@ checkout into `.cache/`) and `tools/build-art.mjs` bakes it locally: towns from 
 metatiles and map data, overworld sprites, party icons and battle sprites recoloured with the
 game's palettes, window frames and field effects. No dependencies beyond Node.
 
+## Music
+
+The bar has a soundtrack player (⏮ ⏯ ⏭, click the track name for the list and the shown
+town's theme). Bring your own full-soundtrack MP3 (the tracklist matches
+[this one](https://www.youtube.com/watch?v=iLd1OoCQNLs)): `tools/install.sh` finds a
+`*Emerald*Soundtrack*.mp3` in `~/Downloads` or `~/Music`, or pass `--music <file>`.
+`tools/music-index.mjs` maps the tracklist onto the file (snapping each start to the silence
+before it), and the player cuts tracks out of it for `afplay` (macOS), in a hidden herdr-core
+terminal named `herdrmon-music`. Leaving the layout stops it.
+
 ## What it reads and runs
 
 - Herdr's live data (spaces, agents, terminals, panes) and its shared state, where it keeps
   levels (`herdrmon.levels`), towns (`herdrmon.towns`) and the frame type (`herdrmon.frame`).
-- The mod makes no network calls and runs no programs. Only the install script fetches (git).
+- The mod makes no network calls. It runs one program: the music player (`hc run … play.sh`, which
+  uses `tail`, `head` and `afplay`), only when you press play. Only the install script fetches (git).
 
 ## Credits
 

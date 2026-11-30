@@ -1,17 +1,29 @@
 // The top bar: the map-name sign the game slides in when you enter a town (the shown space's town
-// and tab), the weather, how many trainers battle or wait, the clock, and OPTION, which cycles the
-// window frame through the game's 20 frame types as its options menu does.
+// and tab), the soundtrack player, the weather, how many trainers battle or wait, the clock, and
+// OPTION, which cycles the window frame through the game's 20 frame types as its options menu does.
 
 import { div } from "gpui-kit";
-import { focused, run, shared, setShared, spaces } from "herdr";
-import { P, txt, upper, clip, frame, FRAME_T } from "./kit.js";
+import { focused, openOverlay, run, setShared, spaces } from "herdr";
+import { P, UI, txt, upper, clip, frame, FRAME_T } from "./kit.js";
 import { cast, towns, weather } from "./model.js";
+import * as music from "./music.js";
+
+const stop = (_e, cx) => cx.stop_propagation();
+const knob = (id, label, onClick, wide = false) => div().id(id).flex_none().px(wide ? 8 : 6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
+  .cursor_pointer().hover((s) => s.bg(P.sea)).on_mouse_down("left", stop).on_click(onClick)
+  .child(div().font_family(UI).text_size(13).text_color(P.paper).child(label));
 
 export default class Bar {
   init(pr, X, cx) {
-    this.X = X; this.demo = !!pr.demo;
+    this.X = X; this.demo = !!pr.demo; this.index = null; this.track = -1;
     cx.timer.every(30000, (cx) => cx.notify()); // the clock
+    cx.spawn(async (cx) => { this.index = await music.loadIndex(X.key); cx.notify(); });
+    // The player runs on its own: redraw only when its track changes.
+    cx.timer.every(1000, (cx) => { if (!this.index) return; const n = music.position(this.index).n; if (n !== this.track) { this.track = n; cx.notify(); } });
   }
+
+  // Leaving the layout or quitting Herdr stops the music (the player lives in herdr-core).
+  async close() { await music.stop(); }
 
   render() {
     const X = this.X, fs = focused(), all = this.demo ? [] : spaces();
@@ -27,17 +39,31 @@ export default class Bar {
         .child(div().relative().flex().items_center().gap(8)
           .child(txt(town.name, { size: 16 }))
           .when(!!tab, (e) => e.child(txt(`· ${clip(upper(tab), 24)}`, { size: 14, color: "#707070" }))))))
+      .child(this.player(town))
       .child(div().flex_1())
       .when(!!w.text, (e) => e.child(txt(w.text, { size: 14, color: w.kind === "rain" ? "#a8d0ff" : "#ffd070", shadow: P.line })))
       .when(waiting.length > 0, (e) => e.child(div().id("hm-wait").px(6).py(1).bg(P.blocked).border(2).border_color(P.line).cursor_pointer()
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_mouse_down("left", stop)
         .on_click(() => run("agent.focus", { terminal: waiting[0].address }))
-        .child(txt(`! ${waiting.length} waiting`, { size: 14, color: P.paper, shadow: P.line })).loop("opacity", { from: 0.55, to: 1, period: 900 })))
-      .child(txt(`IN BATTLE ${w.working}`, { size: 14, color: P.paper, shadow: P.line }))
+        .child(txt(`${waiting.length} need${waiting.length > 1 ? "" : "s"} you!`, { size: 14, color: P.paper, shadow: P.line })).loop("opacity", { from: 0.55, to: 1, period: 900 })))
+      .child(div().font_family(UI).text_size(13).text_color(P.paper).child(`${w.working} working`))
       .child(txt(clock, { size: 16, color: P.paper, shadow: P.line }))
-      .child(div().id("hm-option").px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).cursor_pointer().hover((s) => s.bg(P.sea))
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click(() => setShared("herdrmon.frame", (n % 20) + 1))
-        .child(txt(`OPTION · FRAME ${n}`, { size: 13, color: P.paper, shadow: P.line })));
+      .child(knob("hm-option", `Frame ${n}`, () => setShared("herdrmon.frame", (n % 20) + 1)));
+  }
+
+  // ◀◀ ▶/❚❚ ▶▶ and the track's name; the name opens the track list.
+  player(town) {
+    const ix = this.index;
+    if (!ix) return div();
+    const p = music.position(ix), t = ix.tracks[p.n];
+    return div().flex().items_center().gap(4)
+      .child(knob("hm-prev", "⏮", () => music.skip(ix, -1)))
+      .child(knob("hm-play", p.playing ? "⏸" : "▶", () => music.toggle(ix)))
+      .child(knob("hm-next", "⏭", () => music.skip(ix, 1)))
+      .child(div().id("hm-track").flex_none().px(6).cursor_pointer().on_mouse_down("left", stop)
+        .on_click(() => openOverlay({ mod: "herdrmon", props: { role: "tracks", edition: this.X.key }, kind: "popup", width: 360, height: 520 }))
+        .child(div().flex().items_center().gap(6)
+          .child(div().font_family(UI).text_size(13).text_color(p.playing ? P.gold : P.shade).child(p.playing ? "♪" : "♪ paused"))
+          .child(txt(`${String(t.n).padStart(3, "0")} ${clip(upper(t.name), 22)}`, { size: 14, color: P.paper, shadow: P.line }))));
   }
 }

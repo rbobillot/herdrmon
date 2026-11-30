@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { panes, props, run } from "herdr";
-import { P, txt, upper, clip, icon, walker, hpBar, condTag } from "./kit.js";
+import { P, txt, upper, clip, icon, walker, stateWord } from "./kit.js";
 import { cast } from "./model.js";
 
 const button = (id, label, cmd, args) => div().id(id).px(5).bg(P.cream).border(2).border_color(P.line).cursor_pointer()
@@ -23,7 +23,7 @@ export default class PaneHead {
         ? div().flex().items_center().gap(6)
           .child(div().h(28).w(40).overflow_hidden().child(div().mt(-14).ml(-12).child(icon(X, who.species, who.status === "working" ? "fast" : who.status !== "idle", `hm-ph-${pane}`))))
           .child(txt(upper(who.species), { size: 15 })).child(txt(`Lv${who.level}`, { size: 13 }))
-          .child(hpBar(who.status === "blocked" ? 0.45 : 1, 64)).child(condTag(who.status) ?? div())
+          .child(div().px(6).py(1).bg(P.line).rounded(3).child(stateWord(who.status)))
         : div().flex().items_center().gap(6)
           .child(div().h(28).overflow_hidden().child(div().mt(-6).child(walker(X, who.trainer, "down", false, `hm-pw-${pane}`))))
           .child(txt(upper(who.program?.name ?? "SHELL"), { size: 15 }));

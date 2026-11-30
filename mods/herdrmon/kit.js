@@ -8,6 +8,7 @@ import emeraldArt from "./art/emerald/manifest.js";
 export const EDITIONS = { emerald: { ed: emerald, art: emeraldArt } };
 export const D = 2; // logical px per game pixel
 export const FONT = "Pixelify Sans";
+export const UI = "Geist"; // small text and symbols: ships with Herdr, readable at 12 px
 
 export function edition(key) {
   const e = EDITIONS[key] ?? EDITIONS.emerald;
@@ -34,9 +35,9 @@ export const COND = {
 };
 
 /** Text with the games' drop shadow, one game pixel down and right. */
-export function txt(s, { size = 16, color = P.ink, shadow = P.shade } = {}) {
+export function txt(s, { size = 16, color = P.ink, shadow = P.shade, font = FONT } = {}) {
   const t = String(s ?? "");
-  return div().relative().flex_none().font_family(FONT).text_size(size).text_color(color).whitespace_nowrap()
+  return div().relative().flex_none().font_family(font).text_size(size).text_color(color).whitespace_nowrap()
     .when(!!shadow, (e) => e.child(div().absolute().left(D).top(D).text_color(shadow).child(t)))
     .child(div().relative().child(t));
 }
@@ -140,6 +141,20 @@ export function hpBar(ratio, w = 96) {
     .child(div().relative().w(w).h(8).bg(P.line).p(1)
       .child(div().h_full().bg(P.hpBack).child(div().h_full().w(Math.round((w - 2) * ratio)).bg(c))));
 }
+
+// What each status means, in words, and its colour.
+export const STATE = {
+  working: { word: "Working", color: P.working },
+  blocked: { word: "Needs you!", color: P.blocked },
+  done: { word: "Done", color: P.done },
+  idle: { word: "Idle", color: P.idle },
+};
+export const stateWord = (status, size = 12) => {
+  const s = STATE[status] ?? STATE.idle;
+  return div().flex_none().flex().items_center().gap(4)
+    .child(div().w(8).h(8).rounded(4).bg(s.color))
+    .child(div().font_family(UI).text_size(size).text_color(s.color).child(s.word));
+};
 
 export function condTag(status) {
   const c = COND[status];

@@ -1,68 +1,75 @@
-// The left column, as the game's POKéMON screen: one slot per agent of the shown space (icon,
-// species, level, HP bar, status condition), the shells as townsfolk below, then every space as a
-// town of the region. Clicking a slot focuses that agent; a town selects its space.
+// The left column. Top: the shown space's team, as the game's POKéMON screen: one card per agent,
+// saying first what it works on (its tab), then who it is (partner, level, program), then its state
+// in words. Then the shells of that space, then every space as a town of the region.
+// Clicking a card focuses that agent or shell; a town selects its space.
 
 import { div } from "gpui-kit";
 import { focused, run, spaces } from "herdr";
-import { P, D, txt, upper, clip, icon, walker, hpBar, condTag, frame, FRAME_T, textWindow } from "./kit.js";
+import { P, UI, txt, upper, clip, icon, walker, stateWord } from "./kit.js";
 import { cast, towns } from "./model.js";
+
+const small = (s, color = P.shade, size = 12) => div().font_family(UI).text_size(size).text_color(color).truncate().child(String(s ?? ""));
 
 export default class Party {
   init(pr, X) { this.X = X; this.demo = !!pr.demo; }
 
   render() {
-    const X = this.X, fs = focused();
-    const spaceId = this.demo ? "demo" : fs?.space ?? spaces().find((s) => s.active)?.id;
-    const list = cast(X, { space: spaceId, demo: this.demo });
+    const X = this.X, fs = focused(), all = this.demo ? [] : spaces();
+    const shown = this.demo ? { id: "demo", name: "demo" } : all.find((s) => s.id === fs?.space) ?? all.find((s) => s.active);
+    const list = cast(X, { space: shown?.id, demo: this.demo });
     const team = list.filter((p) => p.kind === "agent"), folk = list.filter((p) => p.kind === "shell");
-    const map = this.demo ? {} : towns(X);
+    const map = this.demo ? {} : towns(X), town = this.demo ? X.towns[0] : map[shown?.id];
     return div().id("hm-party").size_full().flex().flex_col().gap(6).p(6).bg(P.sea).overflow_hidden()
-      .child(this.title("POKéMON", `${team.length}/${Math.max(6, team.length)}`))
+      .child(this.title("TEAM", town?.name ?? "", "agents in this space"))
       .child(div().id("hm-slots").flex_none().flex().flex_col().gap(4)
         .children(team.map((p) => this.slot(p)))
-        .when(!team.length, (e) => e.child(textWindow(X, X.frameN(), txt("No POKéMON here. Start an agent to meet one!", { size: 14 }).whitespace_normal()))))
-      .when(folk.length > 0, (e) => e.child(this.title("TOWNSFOLK", String(folk.length))).child(div().flex().flex_wrap().gap(4).children(folk.map((p) => this.townsperson(p)))))
-      .when(!this.demo, (e) => e.child(this.title("TOWN MAP", X.region))
-        .child(div().id("hm-towns").flex_1().min_h(0).flex().flex_col().gap(2).overflow_y_scroll().children(spaces().map((s) => this.town(s, map[s.id])))));
+        .when(!team.length, (e) => e.child(div().p(8).bg(P.slotLo).rounded(6).child(small("No agent in this space yet. Start one and its Pokémon joins the team.", P.paper)).whitespace_normal())))
+      .when(folk.length > 0, (e) => e.child(this.title("TOWNSFOLK", "", "shells in this space"))
+        .child(div().flex_none().flex().flex_col().gap(3).children(folk.map((p) => this.townsperson(p)))))
+      .when(!this.demo, (e) => e.child(this.title("SPACES", X.region, "click to travel"))
+        .child(div().id("hm-towns").flex_1().min_h(0).flex().flex_col().gap(2).overflow_y_scroll().children(all.map((s) => this.town(s, map[s.id])))));
   }
 
-  title(left, right) {
-    return div().flex_none().flex().items_center().justify_between().px(8).py(3).bg(P.seaLo).border(2).border_color(P.line)
-      .child(txt(left, { size: 16, color: P.paper, shadow: P.line })).child(txt(right, { size: 13, color: P.shade, shadow: P.line }));
+  title(left, right, hint) {
+    return div().flex_none().flex().flex_col().px(8).py(4).bg(P.seaLo).border(2).border_color(P.line).rounded(4)
+      .child(div().flex().items_center().justify_between().gap(6)
+        .child(txt(left, { size: 16, color: P.paper, shadow: P.line }))
+        .child(txt(clip(right, 18), { size: 12, color: P.gold, shadow: P.line })))
+      .child(small(hint, "#a8c0d8", 11));
   }
 
   slot(p) {
-    const X = this.X, pickd = p.focused, hp = p.status === "blocked" ? 0.45 : 1;
-    return div().id(`hm-slot-${p.address}`).relative().flex().items_center().gap(4).pl(2).pr(6).py(2)
-      .bg(pickd ? P.pick : P.slot).border(2).border_color(pickd ? P.pickLo : P.slotLo).rounded(6).cursor_pointer()
+    const X = this.X, me = p.focused;
+    return div().id(`hm-slot-${p.address}`).flex_none().flex().items_center().gap(6).pl(2).pr(8).py(4)
+      .bg(me ? P.pick : P.slot).border(2).border_color(me ? P.pickLo : P.slotLo).rounded(6).cursor_pointer()
       .hover((s) => s.border_color(P.gold))
       .on_click(() => run("agent.focus", { terminal: p.address }))
       .child(icon(X, p.species, p.status === "working" ? "fast" : p.status !== "idle", `hm-si-${p.address}`))
-      .child(div().flex().flex_col().gap(2).flex_1().min_w(0)
-        .child(div().flex().items_center().justify_between().gap(4)
-          .child(txt(clip(upper(p.species), 10), { size: 15, color: P.paper, shadow: P.line }))
-          .child(txt(`Lv${p.level}`, { size: 13, color: P.paper, shadow: P.line })))
-        .child(div().flex().items_center().gap(4).child(hpBar(hp, 84)).child(condTag(p.status) ?? div()))
-        .child(div().flex().items_center().gap(4)
-          .child(txt(clip(p.tabName, 18), { size: 12, color: P.shade, shadow: P.line }))
-          .when(p.subs.length > 0, (e) => e.child(txt(`+${p.subs.length}◓`, { size: 12, color: P.gold, shadow: P.line })))));
+      .child(div().flex().flex_col().gap(3).flex_1().min_w(0)
+        .child(txt(clip(p.tabName || p.name, 20), { size: 16, color: P.paper, shadow: P.line }))
+        .child(small(`${upper(p.species)}  Lv ${p.level}  ·  ${p.program?.name ?? "agent"}`, P.paper))
+        .child(div().flex().items_center().gap(8)
+          .child(div().px(5).py(1).bg(P.line).rounded(3).child(stateWord(p.status)))
+          .when(p.subs.length > 0, (e) => e.child(small(`+${p.subs.length} sub-agent${p.subs.length > 1 ? "s" : ""}`, P.gold)))));
   }
 
   townsperson(p) {
-    return div().id(`hm-folk-${p.address}`).flex().items_center().gap(2).pr(6).bg(p.focused ? P.pick : P.slotLo).border(2).border_color(P.line).rounded(4)
+    return div().id(`hm-folk-${p.address}`).flex_none().flex().items_center().gap(6).pr(8).bg(p.focused ? P.pick : P.slotLo).border(2).border_color(P.line).rounded(4)
       .cursor_pointer().on_click(() => run("pane.focus", { pane: p.pane }))
-      .child(div().h(40).overflow_hidden().child(walker(this.X, p.trainer, "down", p.status === "working", `hm-fw-${p.address}`)))
-      .child(txt(clip(p.program?.name ?? "shell", 10), { size: 12, color: P.paper, shadow: P.line }));
+      .child(div().h(36).w(32).overflow_hidden().child(walker(this.X, p.trainer, "down", p.status === "working", `hm-fw-${p.address}`)))
+      .child(div().flex().flex_col().min_w(0).flex_1()
+        .child(small(p.tabName || "shell", P.paper, 13))
+        .child(small(p.status === "working" ? `running ${p.program?.name}` : "idle shell")));
   }
 
   town(s, t) {
-    const dot = { working: P.working, blocked: P.blocked, done: P.done }[s.status] ?? P.idle;
-    return div().id(`hm-town-${s.id}`).flex().items_center().gap(6).px(6).py(2).rounded(4).cursor_pointer()
-      .bg(s.active ? P.seaHi : "#00000000").hover((e) => e.bg(P.seaHi))
+    const agents = s.tabs.length;
+    return div().id(`hm-town-${s.id}`).flex_none().flex().items_center().gap(6).px(6).py(3).rounded(4).cursor_pointer()
+      .bg(s.active ? P.seaHi : "#00000000").border(2).border_color(s.active ? P.gold : "#00000000").hover((e) => e.bg(P.seaHi))
       .on_click(() => run("space.select", { id: s.id }))
-      .child(div().w(8).h(8).bg(dot).border(1).border_color(P.line))
-      .child(div().flex().flex_col().min_w(0)
-        .child(txt(clip(t?.name ?? "ROUTE", 22), { size: 13, color: P.paper, shadow: P.line }))
-        .child(txt(clip(s.name, 26), { size: 11, color: P.shade, shadow: null })));
+      .child(div().flex().flex_col().flex_1().min_w(0)
+        .child(small(s.name, P.paper, 13))
+        .child(small(`${t?.name ?? "ROUTE"} · ${agents} tab${agents > 1 ? "s" : ""}`, "#a8c0d8", 11)))
+      .when(!!s.status, (e) => e.child(stateWord(s.status, 11)));
   }
 }

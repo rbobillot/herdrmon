@@ -11,6 +11,14 @@ import { agents, panes, spaces, terminals, shared, setShared } from "herdr";
 import { hash, pick } from "./kit.js";
 
 export const START_LEVEL = 5;
+
+// What a card says first: the tab's name if someone named it, else the pane's, else the terminal's
+// title (agents set it to their task) without its leading spinner or symbol, else the folder.
+const label = (tab, paneName, title, cwd) => {
+  if (tab?.named) return tab.name;
+  const t = String(title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+  return paneName || t || (cwd ? cwd.split("/").filter(Boolean).pop() : "") || `Tab ${tab?.index ?? ""}`;
+};
 export const levels = () => shared("herdrmon.levels") ?? {};
 
 /** The species a partner line has reached at `lv`: ["torchic", 16, "combusken", 36, "blaziken"]. */
@@ -46,15 +54,16 @@ export function towns(X, list = spaces()) {
 /** Everyone, for one space or all of them. */
 export function cast(X, { space = null, demo = false } = {}) {
   if (demo) return demoCast(X);
-  const lv = levels(), tabSpace = {}, all = spaces();
-  for (const s of all) for (const t of s.tabs) tabSpace[t.id] = s;
+  const lv = levels(), tabSpace = {}, tabs = {}, all = spaces(), cwd = {};
+  for (const s of all) for (const t of s.tabs) { tabSpace[t.id] = s; tabs[t.id] = t; }
+  for (const p of panes()) cwd[p.pane] = p.cwd;
   const people = [];
 
   for (const a of agents()) {
     if (space && a.space !== space) continue;
     const line = lineOf(X, a.program, a.app), level = lv[a.address] ?? START_LEVEL;
     people.push({
-      kind: "agent", address: a.address, pane: a.pane, space: a.space, tab: a.tab, tabName: a.tab_name,
+      kind: "agent", address: a.address, pane: a.pane, space: a.space, tab: a.tab, tabName: label(tabs[a.tab], a.pane_name, a.title, cwd[a.pane]),
       status: a.status, focused: a.focused, name: a.pane_name ?? a.program?.name ?? "Agent", program: a.program,
       trainer: pick(X.trainers, a.address), line, level, species: speciesAt(line, level), subs: [],
     });
@@ -71,7 +80,7 @@ export function cast(X, { space = null, demo = false } = {}) {
     if (space && s?.id !== space) continue;
     const busy = p.program && !p.program.shell;
     people.push({
-      kind: "shell", address: p.terminal, pane: p.pane, space: s?.id, tab: p.tab, tabName: s?.tabs.find((t) => t.id === p.tab)?.name ?? "",
+      kind: "shell", address: p.terminal, pane: p.pane, space: s?.id, tab: p.tab, tabName: label(tabs[p.tab], null, p.program?.shell ? "" : p.title, p.cwd),
       status: busy ? "working" : "idle", focused: p.focused, name: p.name ?? p.program?.name ?? "shell", program: p.program,
       trainer: (busy && jobOf(X, p.program)) || pick(X.townsfolk, p.terminal), subs: [],
     });

@@ -5,6 +5,7 @@
 //   world  the overworld: the shown space's town and everyone in it
 //   pane   a pane's header: the battle name box
 //   frame  one side of the text window frame around the terminals (props.side)
+//   tracks the soundtrack's track list (a popup from the bar's player)
 
 import { View, div, image } from "gpui-kit";
 import { props, shared } from "herdr";
@@ -13,6 +14,7 @@ import Bar from "./bar.js";
 import Party from "./party.js";
 import World from "./world.js";
 import PaneHead from "./pane.js";
+import Tracks from "./tracks.js";
 
 class Frame {
   init(pr, X) { this.X = X; this.side = pr.side ?? "top"; }
@@ -29,7 +31,7 @@ class Frame {
   }
 }
 
-const ROLES = { bar: Bar, party: Party, world: World, pane: PaneHead, frame: Frame };
+const ROLES = { bar: Bar, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks };
 
 export default class Herdrmon extends View {
   init(p, cx) {
@@ -42,6 +44,8 @@ export default class Herdrmon extends View {
     // No role (herdr-app check): every role at once, so the check covers them all.
     if (!this.role) this.all = Object.values(ROLES).map((K) => { const r = new K(); r.init?.({ demo: true }, this.X, cx); return r; });
   }
+
+  async close(cx) { await this.role?.close?.(cx); }
 
   render(cx) {
     if (!this.role) return div().flex().flex_col().size_full().children(this.all.map((r) => div().h(240).relative().child(r.render(cx))));

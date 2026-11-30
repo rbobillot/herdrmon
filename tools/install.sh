@@ -4,6 +4,8 @@
 #   tools/install.sh                     bake the art if needed, then copy the layouts, themes and mod
 #   tools/install.sh --rebuild           bake the art again first
 #   tools/install.sh --decomp <path>     use a pokeemerald checkout you already have
+#   tools/install.sh --music <file.mp3>  index this full-soundtrack MP3 for the music player
+#                                        (else the first "*Emerald*Soundtrack*.mp3" in ~/Downloads or ~/Music)
 #
 # The art isn't in this repo: tools/build-art.mjs bakes it from the pret decompilation (fetched once
 # into .cache/). Herdr loads images and hot-reloads mods only from real files inside its home, so
@@ -15,10 +17,12 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 DEST=${HERDR_APP_HOME:-"$HOME/.config/herdr-app"}
 REBUILD=0
 DECOMP=""
+MUSIC=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --rebuild) REBUILD=1 ;;
     --decomp) DECOMP="$2"; shift ;;
+    --music) MUSIC="$2"; shift ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -30,6 +34,12 @@ command -v node >/dev/null || { echo "node is needed to bake the art (https://no
 if [ "$REBUILD" = 1 ] || [ ! -f "$REPO/mods/herdrmon/art/emerald/manifest.js" ]; then
   if [ -n "$DECOMP" ]; then node "$REPO/tools/build-art.mjs" --decomp "$DECOMP"; else node "$REPO/tools/build-art.mjs"; fi
 fi
+
+# The soundtrack (optional): you bring the MP3, the index says where each track is in it.
+if [ -z "$MUSIC" ] && [ ! -f "$REPO/mods/herdrmon/music/emerald.json" ]; then
+  MUSIC=$(find "$HOME/Downloads" "$HOME/Music" -maxdepth 2 -iname '*emerald*soundtrack*.mp3' 2>/dev/null | head -n 1)
+fi
+if [ -n "$MUSIC" ]; then node "$REPO/tools/music-index.mjs" "$MUSIC"; fi
 
 mkdir -p "$DEST/mods" "$DEST/layouts" "$DEST/themes"
 rsync -a --delete --exclude '.DS_Store' "$REPO/mods/herdrmon/" "$DEST/mods/herdrmon/"
