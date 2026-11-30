@@ -126,7 +126,7 @@ function objectEventPalettes() {
 function bakeWalker(key, file, palOf, frameW = 16, frameH = 32) {
   const img = keyOut(png(file)), p = palOf[file];
   if (p) recolor(img, pal(p)), keyOut(img);
-  const n = Math.floor(img.w / frameW), sheet = blank(frameW * (n + 3), frameH);
+  const n = Math.floor(img.w / frameW), sheet = blank(frameW * (n >= 9 ? n + 3 : n), frameH);
   blit(sheet, img, 0, 0);
   if (n >= 9) [2, 7, 8].forEach((f, i) => blit(sheet, flipX(crop(img, f * frameW, 0, frameW, frameH)), (n + i) * frameW, 0));
   return { file: save(`walkers/${key}.png`, scale(sheet, K)), fw: frameW, fh: frameH, frames: n };

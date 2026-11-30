@@ -9,8 +9,8 @@
 // plays the region's weather (Groudon's drought, Kyogre's rain, Rayquaza when the skies clear).
 
 import { div, image } from "gpui-kit";
-import { focused, run, setAgentOrder, setShared, spaces } from "herdr";
-import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, effect, textWindow, pick } from "./kit.js";
+import { checking, focused, nextCommand, run, setAgentOrder, setShared, spaces } from "herdr";
+import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, effect, textWindow, pick, front } from "./kit.js";
 import { cast, towns, weather, levels, speciesAt, START_LEVEL } from "./model.js";
 
 const T = 16 * D; // one map block on screen
@@ -27,6 +27,8 @@ export default class World {
     this.wasBusy = false;
     // Messages expire on their own: redraw once a second only while one is up or due.
     cx.timer.every(1000, (cx) => { const now = Date.now(); if (this.msgs.some((m) => m.until > now - 1000)) cx.notify(); });
+    // herdrmon.rayquaza (a key, or herdr-app do): summon the flyover.
+    if (!checking()) cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "rayquaza" && !this.ray) { this.fly(cx); cx.notify(); } } });
   }
 
   // Levels and messages from status changes. Only the overworld writes levels, so a finished task
@@ -187,9 +189,11 @@ export default class World {
       .child(one(b, `${key}-b`).absolute().left(0).top(0).loop("opacity", { from: -6, to: 7, period, easing: "linear" }));
   }
 
+  // Its overworld frames are the Sky Pillar awakening (coiled), so it flies as its battle sprite,
+  // gliding right to left with a slow bob.
   rayquaza(vw) {
-    const left = this.ray.phase === 0 ? vw + 40 : -200;
-    return div().id("hm-ray").absolute().top(10).left(left).transition("left", { duration: 6500, easing: "linear" })
-      .child(this.big("rayquaza", 0, 1, 500));
+    const left = this.ray.phase === 0 ? vw + 40 : -280;
+    return div().id("hm-ray").absolute().top(4).left(left).transition("left", { duration: 6500, easing: "linear" })
+      .child(div().id("hm-ray-bob").relative().loop("top", { from: 0, to: 18, period: 1400 }).child(front(this.X, "rayquaza", 64 * D)));
   }
 }
