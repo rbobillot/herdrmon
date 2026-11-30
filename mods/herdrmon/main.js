@@ -1,0 +1,50 @@
+// Herdrmon: your agents as Pokémon trainers, in the region of a Pokémon game. One mod, one role per
+// block (props.role), one edition per layout (props.edition, default "emerald"):
+//   bar    the top bar: the town's sign, the weather, the clock, OPTION (window frame type)
+//   party  the left column: the POKéMON screen, the townsfolk, the town map
+//   world  the overworld: the shown space's town and everyone in it
+//   pane   a pane's header: the battle name box
+//   frame  one side of the text window frame around the terminals (props.side)
+
+import { View, div, image } from "gpui-kit";
+import { props, shared } from "herdr";
+import { edition, frame, D } from "./kit.js";
+import Bar from "./bar.js";
+import Party from "./party.js";
+import World from "./world.js";
+import PaneHead from "./pane.js";
+
+class Frame {
+  init(pr, X) { this.X = X; this.side = pr.side ?? "top"; }
+  // A side shows its part of the whole frame: the frame is drawn at the side's size plus the
+  // corners, and the box crops it.
+  render() {
+    const t = 8 * D, side = this.side, X = this.X;
+    const whole = div().absolute().children(frame(X, X.frameN(), { fill: false }));
+    const placed = side === "top" ? whole.left(0).right(0).top(0).h(4 * t)
+      : side === "bottom" ? whole.left(0).right(0).bottom(0).h(4 * t)
+        : side === "left" ? whole.left(0).w(4 * t).top(-t).bottom(-t)
+          : whole.right(0).w(4 * t).top(-t).bottom(-t);
+    return div().size_full().relative().overflow_hidden().child(placed);
+  }
+}
+
+const ROLES = { bar: Bar, party: Party, world: World, pane: PaneHead, frame: Frame };
+
+export default class Herdrmon extends View {
+  init(p, cx) {
+    const pr = props() ?? p ?? {};
+    this.X = edition(pr.edition);
+    this.X.frameN = () => Number(shared("herdrmon.frame") ?? 1);
+    const R = ROLES[pr.role] ?? (pr.pane ? PaneHead : null);
+    this.role = R ? new R() : null;
+    this.role?.init?.(pr, this.X, cx);
+    // No role (herdr-app check): every role at once, so the check covers them all.
+    if (!this.role) this.all = Object.values(ROLES).map((K) => { const r = new K(); r.init?.({ demo: true }, this.X, cx); return r; });
+  }
+
+  render(cx) {
+    if (!this.role) return div().flex().flex_col().size_full().children(this.all.map((r) => div().h(240).relative().child(r.render(cx))));
+    return this.role.render(cx);
+  }
+}

@@ -1,0 +1,205 @@
+#!/usr/bin/env node
+// Bakes an edition's art from the game's decompilation into mods/herdrmon/art/<edition>/.
+//
+//   node tools/build-art.mjs [--edition emerald] [--decomp <path>]
+//
+// Nothing from the games is stored in this repo: the art is read from the pret decompilation
+// (github.com/pret/pokeemerald), fetched once into .cache/ with a sparse, blob-less clone, then
+// cut, recoloured with the game's own palettes and scaled ×4 (nearest neighbour) so Herdr can draw
+// it at ×2 and stay sharp on Retina screens. It writes a manifest.json the mod reads.
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { decode, encode, blank, crop, scale, flipX, keyOut, blit, readPal, recolor } from "./lib/png.mjs";
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+const argv = process.argv.slice(2), opt = (name) => { const i = argv.indexOf(`--${name}`); return i < 0 ? undefined : argv[i + 1]; };
+const EDITION = opt("edition") ?? "emerald";
+const ed = (await import(`./editions/${EDITION}.mjs`)).default;
+const SRC = opt("decomp") ?? join(REPO, ".cache", ed.decomp.name);
+const OUT = join(REPO, "mods", "herdrmon", "art", EDITION);
+const K = 4; // bake scale: one art pixel = 4 image pixels = 2 logical px on screen
+
+// ---- the decompilation ------------------------------------------------------------------------
+
+function fetchDecomp() {
+  const git = (...a) => execFileSync("git", a, { cwd: SRC, stdio: ["ignore", "ignore", "inherit"] });
+  if (!existsSync(join(SRC, ".git"))) {
+    mkdirSync(dirname(SRC), { recursive: true });
+    console.log(`fetching ${ed.decomp.url} (sparse, art and map data only)…`);
+    execFileSync("git", ["clone", "-q", "--template=", "--depth", "1", "--filter=blob:none", "--sparse", ed.decomp.url, SRC], { stdio: "inherit" });
+  }
+  git("sparse-checkout", "set", "--no-cone", ...ed.decomp.paths);
+}
+
+const read = (p) => readFileSync(join(SRC, p));
+const text = (p) => readFileSync(join(SRC, p), "utf8");
+const png = (p) => decode(read(p));
+const pal = (p) => readPal(text(p));
+const save = (name, img) => { const f = join(OUT, name); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, encode(img)); return name; };
+
+// ---- towns: real maps, rendered from tilesets, metatiles and block data ----------------------
+
+const NUM_PRIMARY_TILES = 512, NUM_PRIMARY_METATILES = 512, NUM_PRIMARY_PALS = 6;
+
+function tilesetDir(symbol) {
+  // gTileset_EverGrande → data/tilesets/{primary,secondary}/ever_grande
+  const snake = symbol.replace(/^gTileset_/, "").replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+  for (const kind of ["primary", "secondary"]) if (existsSync(join(SRC, "data/tilesets", kind, snake, "metatiles.bin"))) return `data/tilesets/${kind}/${snake}`;
+  throw new Error(`tileset not found: ${symbol} (${snake})`);
+}
+
+const tilesets = {};
+function tileset(symbol) {
+  if (tilesets[symbol]) return tilesets[symbol];
+  const dir = tilesetDir(symbol), mt = read(`${dir}/metatiles.bin`), at = read(`${dir}/metatile_attributes.bin`);
+  return (tilesets[symbol] = {
+    tiles: png(`${dir}/tiles.png`),
+    pals: Array.from({ length: 16 }, (_, i) => { const p = `${dir}/palettes/${String(i).padStart(2, "0")}.pal`; return existsSync(join(SRC, p)) ? pal(p) : null; }),
+    metatiles: Array.from({ length: mt.length / 16 }, (_, i) => Array.from({ length: 8 }, (_, k) => mt.readUInt16LE(i * 16 + k * 2))),
+    behaviors: Array.from({ length: at.length / 2 }, (_, i) => at.readUInt16LE(i * 2) & 0xff),
+  });
+}
+
+function drawTile(dst, ts, entry, pals, dx, dy, opaque) {
+  const t = entry & 0x3ff, hf = (entry >> 10) & 1, vf = (entry >> 11) & 1, p = pals[(entry >> 12) & 15];
+  const sheet = t < NUM_PRIMARY_TILES ? ts.primary.tiles : ts.secondary.tiles, ti = t < NUM_PRIMARY_TILES ? t : t - NUM_PRIMARY_TILES;
+  const cols = sheet.w / 8, sx = (ti % cols) * 8, sy = Math.floor(ti / cols) * 8;
+  if (!p || sy >= sheet.h) return;
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const ci = sheet.index[(sy + (vf ? 7 - y : y)) * sheet.w + sx + (hf ? 7 - x : x)];
+    if (ci === 0 && !opaque) continue;
+    const c = p[ci], o = ((dy + y) * dst.w + dx + x) * 4;
+    dst.data[o] = c[0]; dst.data[o + 1] = c[1]; dst.data[o + 2] = c[2]; dst.data[o + 3] = 255;
+  }
+}
+
+function bakeTown(town, layouts) {
+  const l = layouts.find((x) => x.id === town.layout);
+  const ts = { primary: tileset(l.primary_tileset), secondary: tileset(l.secondary_tileset) };
+  const pals = Array.from({ length: 16 }, (_, i) => (i < NUM_PRIMARY_PALS ? ts.primary.pals[i] : ts.secondary.pals[i]));
+  const blocks = read(l.blockdata_filepath), border = read(l.border_filepath), W = l.width, H = l.height;
+  // The town sits in a field of its border blocks (trees, water), as the game draws past a map's
+  // edge, so it fills a wide window: at least 64×28 blocks, 12 on each side, 6 above and below.
+  const TW = Math.max(W + 24, 64), TH = Math.max(H + 12, 28), ox = (TW - W) >> 1, oy = (TH - H) >> 1;
+  const img = blank(TW * 16, TH * 16), walk = [];
+  for (let ty = 0; ty < TH; ty++) for (let tx = 0; tx < TW; tx++) {
+    const mx = tx - ox, my = ty - oy, inside = mx >= 0 && my >= 0 && mx < W && my < H;
+    const v = inside ? blocks.readUInt16LE((my * W + mx) * 2) : border.readUInt16LE((((my & 1) * 2) + (mx & 1)) * 2);
+    const id = v & 0x3ff, collision = inside ? (v >> 10) & 3 : 1;
+    const set = id < NUM_PRIMARY_METATILES ? ts.primary : ts.secondary, mid = id < NUM_PRIMARY_METATILES ? id : id - NUM_PRIMARY_METATILES;
+    const m = set.metatiles[mid];
+    if (!m) continue;
+    for (let layer = 0; layer < 2; layer++) for (let k = 0; k < 4; k++)
+      drawTile(img, ts, m[layer * 4 + k], pals, tx * 16 + (k & 1) * 8, ty * 16 + (k >> 1) * 8, layer === 0);
+    // A spot a trainer can stand on: passable plain ground or grass (behaviour 0 normal, 2 tall grass).
+    const b = set.behaviors[mid];
+    if (collision === 0 && (b === 0 || b === 2)) walk.push([tx, ty, b === 2 ? 1 : 0]);
+  }
+  return { file: save(`towns/${town.key}.png`, scale(img, K)), w: TW, h: TH, town: [ox, oy, W, H], walk };
+}
+
+// ---- object events: overworld trainers and the legendaries --------------------------------------
+
+function objectEventPalettes() {
+  // gObjectEventPal_May = INCBIN("…/palettes/may.gbapal"); {gObjectEventPal_May, OBJ_EVENT_PAL_TAG_MAY};
+  // gObjectEventGraphicsInfo_X = { .paletteTag = OBJ_EVENT_PAL_TAG_MAY, … .images = sPicTable_X };
+  // sPicTable_X[] = { overworld_frame(gObjectEventPic_X, …) }; gObjectEventPic_X = INCGFX("…/x.png")
+  const gfx = text("src/data/object_events/object_event_graphics.h"), mov = text("src/event_object_movement.c");
+  const infos = text("src/data/object_events/object_event_graphics_info.h"), tables = text("src/data/object_events/object_event_pic_tables.h");
+  const palFile = {}, tagPal = {}, picFile = {}, tablePic = {}, byPic = {};
+  for (const [, sym, f] of gfx.matchAll(/(gObjectEventPal_\w+)\[\]\s*=\s*INC\w+\("([^"]+)\.gbapal"/g)) palFile[sym] = `${f}.pal`;
+  for (const [, sym, tag] of mov.matchAll(/\{\s*(gObjectEventPal_\w+),\s*(OBJ_EVENT_PAL_TAG_\w+)\s*\}/g)) tagPal[tag] ??= palFile[sym];
+  for (const [, sym, f] of gfx.matchAll(/(gObjectEventPic_\w+)\[\]\s*=\s*INC\w+\("([^"]+\.png)"/g)) picFile[sym] = f;
+  for (const [, table, body] of tables.matchAll(/(sPicTable_\w+)\[\]\s*=\s*\{([^}]*)\}/g)) tablePic[table] = body.match(/gObjectEventPic_\w+/)?.[0];
+  for (const [, body] of infos.matchAll(/gObjectEventGraphicsInfo_\w+\s*=\s*\{([^}]*)\}/g)) {
+    const tag = body.match(/\.paletteTag\s*=\s*(\w+)/)?.[1], table = body.match(/\.images\s*=\s*(\w+)/)?.[1];
+    const file = picFile[tablePic[table]];
+    if (file && tagPal[tag]) byPic[file] ??= tagPal[tag];
+  }
+  return byPic;
+}
+
+// A walking sheet is 9 frames: down, up, left standing, then two steps each for down, up, left.
+// The mod mirrors the left frames for right, so the baked sheet adds those three frames: 12 in all.
+function bakeWalker(key, file, palOf, frameW = 16, frameH = 32) {
+  const img = keyOut(png(file)), p = palOf[file];
+  if (p) recolor(img, pal(p)), keyOut(img);
+  const n = Math.floor(img.w / frameW), sheet = blank(frameW * (n + 3), frameH);
+  blit(sheet, img, 0, 0);
+  if (n >= 9) [2, 7, 8].forEach((f, i) => blit(sheet, flipX(crop(img, f * frameW, 0, frameW, frameH)), (n + i) * frameW, 0));
+  return { file: save(`walkers/${key}.png`, scale(sheet, K)), fw: frameW, fh: frameH, frames: n };
+}
+
+// ---- Pokémon: party icons (2 frames) and battle sprites ----------------------------------------
+
+function iconPalettes() {
+  const src = text("src/pokemon_icon.c"), start = src.indexOf("gMonIconPaletteIndices"), out = {};
+  for (const [, sp, i] of src.slice(start).matchAll(/\[SPECIES_(\w+)\]\s*=\s*(\d+)/g)) out[sp.toLowerCase()] ??= Number(i);
+  return out;
+}
+
+function bakeMon(name, iconPal) {
+  const dir = `graphics/pokemon/${name}`, out = {};
+  const icon = png(`${dir}/icon.png`);
+  recolor(icon, pal(`graphics/pokemon/icon_palettes/icon_palette_${iconPal[name] ?? 0}.pal`));
+  out.icon = save(`mons/${name}-icon.png`, scale(keyOut(icon), K));
+  const front = png(existsSync(join(SRC, `${dir}/anim_front.png`)) ? `${dir}/anim_front.png` : `${dir}/front.png`);
+  recolor(front, pal(`${dir}/normal.pal`));
+  out.front = save(`mons/${name}-front.png`, scale(keyOut(crop(front, 0, 0, 64, 64)), K));
+  return out;
+}
+
+// ---- interface: text window frames, emotes, field effects -------------------------------------
+
+// A frame tile sheet is 3×3 tiles of 8 px: corners, edges and the fill. The mod has no 9-slice, so
+// corners are cut out and the edges are repeated into long strips it crops to length.
+function bakeFrame(n) {
+  const img = keyOut(png(`graphics/text_window/${n}.png`)), t = (i, j) => crop(img, i * 8, j * 8, 8, 8), LEN = 256;
+  const strip = (tile, horizontal) => {
+    const s = blank(horizontal ? LEN * 8 : 8, horizontal ? 8 : LEN * 8);
+    for (let i = 0; i < LEN; i++) blit(s, tile, horizontal ? i * 8 : 0, horizontal ? 0 : i * 8);
+    return scale(s, K);
+  };
+  const part = (name, im) => save(`frames/${n}/${name}.png`, im);
+  return {
+    tl: part("tl", scale(t(0, 0), K)), tr: part("tr", scale(t(2, 0), K)), bl: part("bl", scale(t(0, 2), K)), br: part("br", scale(t(2, 2), K)),
+    top: part("top", strip(t(1, 0), true)), bottom: part("bottom", strip(t(1, 2), true)),
+    left: part("left", strip(t(0, 1), false)), right: part("right", strip(t(2, 1), false)),
+    fill: (() => { const c = t(1, 1).data; return `#${[c[0], c[1], c[2]].map((v) => v.toString(16).padStart(2, "0")).join("")}`; })(),
+  };
+}
+
+function bakeEffect(key, file, frameW) {
+  const img = keyOut(png(file));
+  return { file: save(`effects/${key}.png`, scale(img, K)), fw: frameW ?? img.h, fh: img.h, frames: Math.floor(img.w / (frameW ?? img.h)) };
+}
+
+// ---- main --------------------------------------------------------------------------------------
+
+fetchDecomp();
+rmSync(OUT, { recursive: true, force: true });
+const manifest = { edition: EDITION, scale: K, towns: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
+
+const layouts = JSON.parse(text("data/layouts/layouts.json")).layouts.filter((l) => l.id);
+for (const town of ed.towns) { manifest.towns[town.key] = { name: town.name, ...bakeTown(town, layouts) }; process.stdout.write("."); }
+console.log(` ${ed.towns.length} towns`);
+
+const palOf = objectEventPalettes();
+for (const [key, file] of Object.entries(ed.walkers)) manifest.walkers[key] = bakeWalker(key, file, palOf);
+for (const [key, [file, fw, fh]] of Object.entries(ed.bigWalkers)) manifest.walkers[key] = bakeWalker(key, file, palOf, fw, fh);
+console.log(`${Object.keys(manifest.walkers).length} overworld sprites`);
+
+const iconPal = iconPalettes();
+for (const name of ed.species()) { try { manifest.mons[name] = bakeMon(name, iconPal); } catch (e) { console.warn(`skipped ${name}: ${e.message}`); } }
+console.log(`${Object.keys(manifest.mons).length} Pokémon`);
+
+for (let n = 1; n <= 20; n++) manifest.frames[n] = bakeFrame(n);
+for (const [key, [file, fw]] of Object.entries(ed.effects)) manifest.effects[key] = bakeEffect(key, file, fw);
+console.log(`20 window frames, ${Object.keys(manifest.effects).length} effects`);
+
+writeFileSync(join(OUT, "manifest.json"), JSON.stringify(manifest));
+// The mod imports the manifest as a module (mods can't import JSON).
+writeFileSync(join(OUT, "manifest.js"), `export default ${JSON.stringify(manifest)};\n`);
+console.log(`→ ${OUT}`);

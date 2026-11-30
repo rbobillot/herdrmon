@@ -1,0 +1,6 @@
+.cache/
+mods/herdrmon/art/
+.DS_Store
+mods/herdrmon/gpui-kit.d.ts
+mods/herdrmon/herdr.d.ts
+mods/herdrmon/jsconfig.json

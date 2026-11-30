@@ -1,0 +1,195 @@
+// The overworld: the shown space's town, drawn from the real map, with every trainer standing in it.
+//
+//   working  the trainer steps in place, its partner hops at a wild Pokémon out of the tall grass
+//   blocked  a "!" over the trainer's head, as when a trainer spots you; the message box asks for you
+//   done     a "♥" and sparkles: it grew a level (the party and the message box say so)
+//   idle     standing still, the partner asleep ("z")
+//
+// It also keeps the levels: one per finished task (working → done or idle), with evolutions, and
+// plays the region's weather (Groudon's drought, Kyogre's rain, Rayquaza when the skies clear).
+
+import { div, image } from "gpui-kit";
+import { focused, run, setAgentOrder, setShared, spaces } from "herdr";
+import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, effect, textWindow, pick } from "./kit.js";
+import { cast, towns, weather, levels, speciesAt, START_LEVEL } from "./model.js";
+
+const T = 16 * D; // one map block on screen
+const MSG_MS = 5000;
+
+export default class World {
+  init(pr, X, cx) {
+    this.X = X;
+    this.demo = !!pr.demo;
+    this.size = { width: 1200, height: 320 };
+    this.prev = {};      // address → last status, to see tasks finish
+    this.msgs = [];      // { text, until }
+    this.ray = null;     // Rayquaza's flight: { phase, until }
+    this.wasBusy = false;
+    // Messages expire on their own: redraw once a second only while one is up or due.
+    cx.timer.every(1000, (cx) => { const now = Date.now(); if (this.msgs.some((m) => m.until > now - 1000)) cx.notify(); });
+  }
+
+  // Levels and messages from status changes. Only the overworld writes levels, so a finished task
+  // counts once however many copies are shown.
+  observe(list, cx) {
+    const lv = { ...levels() }, now = Date.now();
+    let changed = false;
+    for (const p of list) {
+      if (p.kind !== "agent") continue;
+      const was = this.prev[p.address];
+      this.prev[p.address] = p.status;
+      if (was == null || was === p.status) continue;
+      if (was === "working" && (p.status === "done" || p.status === "idle")) {
+        const before = lv[p.address] ?? START_LEVEL, after = before + 1;
+        lv[p.address] = after; changed = true;
+        const a = speciesAt(p.line, before), b = speciesAt(p.line, after);
+        this.say(`${upper(a)} grew to Lv. ${after}!`, now);
+        if (a !== b) this.say(`What? ${upper(a)} is evolving! … Congratulations! Your ${upper(a)} evolved into ${upper(b)}!`, now + MSG_MS);
+      }
+      if (p.status === "blocked") this.say(`${upper(p.species)} is waiting for your command…`, now);
+    }
+    if (changed && !this.demo) setShared("herdrmon.levels", lv);
+    // When the last agent stops working and nobody waits, Rayquaza crosses the sky.
+    const w = weather(list), busy = w.working > 0;
+    if (this.wasBusy && !busy && w.blocked === 0 && !this.ray) this.fly(cx);
+    this.wasBusy = busy;
+  }
+
+  say(text, from) { this.msgs.push({ text, from, until: from + MSG_MS }); this.msgs = this.msgs.slice(-4); }
+
+  fly(cx) {
+    this.ray = { phase: 0 };
+    cx.timer.after(60, (cx) => { this.ray = { phase: 1 }; cx.notify(); });
+    cx.timer.after(7000, (cx) => { this.ray = null; cx.notify(); });
+    this.say("RAYQUAZA flew across the sky. The weather cleared!", Date.now());
+  }
+
+  // Spots: each person gets a free walkable block of the town, stable for its address, kept two
+  // blocks from everyone else (partners and sub-agents stand beside it).
+  place(list, town) {
+    const [ox, oy, w, h] = town.town, inTown = town.walk.filter(([x, y]) => x >= ox + 1 && y >= oy + 2 && x < ox + w - 2 && y < oy + h - 1);
+    const spots = inTown.length ? inTown : town.walk, taken = [], out = {};
+    for (const p of [...list].sort((a, b) => (a.address < b.address ? -1 : 1))) {
+      let i = hash(p.address) % spots.length, tries = 0, s;
+      do { s = spots[i]; i = (i + 37) % spots.length; tries++; }
+      while (tries < spots.length && taken.some(([x, y]) => Math.abs(x - s[0]) < 3 && Math.abs(y - s[1]) < 2));
+      taken.push(s);
+      out[p.address] = { x: s[0], y: s[1], grass: s[2] === 1 };
+    }
+    return out;
+  }
+
+  render(cx) {
+    const X = this.X;
+    const fs = focused();
+    const spaceId = this.demo ? "demo" : fs?.space ?? spaces().find((s) => s.active)?.id;
+    const list = cast(X, { space: spaceId, demo: this.demo });
+    this.observe(list, cx);
+    if (!this.demo) setAgentOrder(list.filter((p) => p.kind === "agent").map((p) => p.address));
+    const town = this.demo ? X.art.towns[X.towns[0].key] : X.art.towns[(towns(X)[spaceId] ?? X.towns[0]).key];
+    const spots = this.place(list, town);
+    const { width: vw, height: vh } = this.size, mw = town.w * T, mh = town.h * T;
+
+    // Camera: on the focused person, else the middle of the town; never past the map's edge.
+    const me = list.find((p) => p.focused) ?? list[0];
+    const [ox, oy, tw, th] = town.town;
+    const at = me ? spots[me.address] : { x: ox + tw / 2, y: oy + th / 2 };
+    const camX = Math.round(Math.max(0, Math.min(mw - vw, at.x * T - vw / 2))), camY = Math.round(Math.max(0, Math.min(mh - vh, at.y * T - vh / 2)));
+    const w = weather(list), now = Date.now();
+    const msg = this.msgs.find((m) => m.from <= now && m.until > now);
+
+    // People sort by their feet so the lower one is drawn in front.
+    const order = [...list].sort((a, b) => spots[a.address].y - spots[b.address].y);
+    return div().id("hm-world").relative().size_full().overflow_hidden().bg(P.night)
+      .on_size_change((size, cx) => { this.size = size; cx.notify(); })
+      .child(div().id("hm-map").absolute().left(-camX).top(-camY).w(mw).h(mh)
+        .transition("left", { duration: 700, easing: "ease-out" }).transition("top", { duration: 700, easing: "ease-out" })
+        .child(image(`${X.dir}/${town.file}`).absolute().left(0).top(0).w(mw).h(mh))
+        .children(order.map((p) => this.person(p, spots[p.address]))))
+      .when(w.kind === "drought", (e) => e.children(this.drought(vw, vh)))
+      .when(w.kind === "rain", (e) => e.children(this.rain(vw, vh)))
+      .when(!!this.ray, (e) => e.child(this.rayquaza(vw)))
+      .when(!!msg, (e) => e.child(div().absolute().left(8).right(8).bottom(8).child(
+        textWindow(X, this.frameN(), txt(msg.text, { size: 16 }).whitespace_normal()))));
+  }
+
+  frameN() { return this.X.frameN?.() ?? 1; }
+
+  person(p, s) {
+    const X = this.X, { w: sw, h: sh } = walkerSize(X, p.trainer);
+    const left = s.x * T + (T - sw) / 2, top = (s.y + 1) * T - sh;
+    const working = p.status === "working", id = `hm-${p.address}`;
+    const face = p.kind === "agent" && working ? "right" : "down";
+    const out = [];
+    const focus = (_e, cx) => { cx.stop_propagation?.(); run(p.kind === "agent" ? "agent.focus" : "pane.focus", p.kind === "agent" ? { terminal: p.address } : { pane: p.pane }); };
+
+    // The trainer.
+    out.push(div().id(`${id}-t`).absolute().left(left).top(top).cursor_pointer().on_click(focus)
+      .child(walker(X, p.trainer, face, working, `${id}-w`)));
+
+    if (p.kind === "agent") {
+      // The partner beside it, and a wild Pokémon out of the grass while it works.
+      const px = (s.x + 1) * T - 16, py = (s.y + 1) * T - 32 * D + 4;
+      out.push(div().id(`${id}-p`).absolute().left(px).top(py).cursor_pointer().on_click(focus)
+        .child(icon(X, p.species, working ? "fast" : p.status === "idle" ? false : true, `${id}-pi`)));
+      if (working) {
+        const wild = pick(X.wild, `${p.address}:${Math.floor(Date.now() / 60000)}`);
+        out.push(div().absolute().left((s.x + 2) * T + 8).top(py).child(icon(X, wild, true, `${id}-wild`)
+          .loop("opacity", { from: 0.35, to: 1, period: 700 })));
+        out.push(div().absolute().left((s.x + 2) * T + 16).top(s.y * T + 8).child(effect(X, "tall_grass", `${id}-g`, 600)));
+      }
+      // Sub-agents: the rest of the party, around the trainer.
+      const ring = [[-1, 0], [-1, 1], [0, 1], [1, 1], [2, 1], [-2, 0], [-2, 1], [3, 0]];
+      p.subs.slice(0, ring.length).forEach((sub, i) => {
+        const [dx, dy] = ring[i];
+        out.push(div().id(`${id}-s${i}`).absolute().left((s.x + dx) * T - 16).top((s.y + dy + 1) * T - 32 * D + 4)
+          .child(icon(X, sub.species, sub.status === "working" ? "fast" : sub.status !== "idle", `${id}-si${i}`)));
+      });
+      // Emotes over the trainer's head.
+      const head = (el) => div().absolute().left(left + (sw - 16 * D) / 2).top(top - 16 * D).child(el);
+      if (p.status === "blocked") out.push(head(effect(X, "exclamation", `${id}-ex`)).loop("top", { from: top - 16 * D, to: top - 16 * D - 6, period: 500 }));
+      if (p.status === "done") {
+        out.push(head(effect(X, "heart", `${id}-hx`)));
+        out.push(div().absolute().left(px).top(py - 8).child(effect(X, "sparkle", `${id}-sp`, 500)));
+      }
+      if (p.status === "idle") out.push(div().absolute().left(px + 44).top(py - 6).font_family(FONT).text_size(14).text_color(P.paper).frames(["z", "zZ", "zZz", ""], 700));
+    }
+    // A nameplate under the focused one.
+    if (p.focused) out.push(div().absolute().left(left - 40).w(sw + 80).top(top + sh + 2).flex().justify_center()
+      .child(div().px(4).bg("#000000a0").child(txt(clip(upper(p.tabName || p.name), 14), { size: 12, color: P.paper, shadow: "#000000" }))));
+    return div().absolute().left(0).top(0).children(out);
+  }
+
+  drought(vw, vh) {
+    const X = this.X;
+    return [
+      div().absolute().left(0).top(0).w(vw).h(vh).bg("#ffb02822").loop("opacity", { from: 0.6, to: 1, period: 2400 }),
+      div().absolute().right(24).top(12).child(this.big("groudon", 0, 1, 900)).opacity(0.85),
+    ];
+  }
+
+  rain(vw, vh) {
+    const drops = Array.from({ length: Math.ceil(vw / 40) }, (_, i) => i);
+    return [
+      div().absolute().left(0).top(0).w(vw).h(vh).bg("#1838781e"),
+      ...drops.map((i) => div().absolute().left(i * 40 + (i % 3) * 11).w(2).h(18).bg("#c8e0ff90")
+        .loop("top", { from: -20 - (i % 5) * 30, to: vh, period: 500 + (i % 4) * 90, easing: "linear" })),
+      div().absolute().right(24).bottom(12).child(this.big("kyogre", 0, 1, 900)).opacity(0.85),
+    ];
+  }
+
+  big(key, a, b, period) {
+    const X = this.X, w = X.art.walkers[key], n = w.frames >= 9 ? w.frames + 3 : w.frames, cw = w.fw * D, ch = w.fh * D;
+    const one = (i, sid) => div().id(sid).relative().w(cw).h(ch).overflow_hidden()
+      .child(image(`${X.dir}/${w.file}`).absolute().left(-i * cw).top(0).w(n * cw).h(ch));
+    return div().relative().w(cw).h(ch)
+      .child(one(a, `${key}-a`).absolute().left(0).top(0).loop("opacity", { from: 7, to: -6, period, easing: "linear" }))
+      .child(one(b, `${key}-b`).absolute().left(0).top(0).loop("opacity", { from: -6, to: 7, period, easing: "linear" }));
+  }
+
+  rayquaza(vw) {
+    const left = this.ray.phase === 0 ? vw + 40 : -200;
+    return div().id("hm-ray").absolute().top(10).left(left).transition("left", { duration: 6500, easing: "linear" })
+      .child(this.big("rayquaza", 0, 1, 500));
+  }
+}

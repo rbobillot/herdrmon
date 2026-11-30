@@ -1,0 +1,93 @@
+# Herdrmon: design
+
+One rule keeps everything consistent: **Herdr's model maps onto a Pokémon game's model, one
+level each.** No Herdr concept gets two meanings, so new features always know where to go.
+
+| Herdr | Pokémon | Why |
+|---|---|---|
+| machine | region (Hoenn, Johto, Kanto…) | the biggest place you can travel to |
+| space | town / city | a place where work happens; first space seen gets the first free town, and keeps it |
+| tab | a building or route of that town (future) | today: the tab name is the trainer's nameplate |
+| agent (terminal reporting a status) | **trainer + partner Pokémon** | the trainer is the session; the partner is the model/program |
+| program of an agent | partner species (a starter line) | Claude = Torchic → Combusken → Blaziken, Codex = Mudkip line, Gemini = Treecko line… |
+| finished task (working → done/idle) | +1 level, from Lv. 5; evolutions at the game's levels | long sessions *visibly grow up* |
+| sub-agent (`terminals()[].parent`) | another Pokémon of that trainer's party, sent out | an orchestrator stands with its team around it |
+| plain shell | townsperson, dressed for what runs in it | hiker = build, scientist = tests, artist = editor, fisherman = logs, sailor = docker/ssh, nurse = any `doctor` |
+| settled tab (`tab.settle`) | Pokémon in Bill's PC box (future) | put away, still alive |
+| all agents together | the region's weather | see legendaries |
+
+## Agent status → what the game already has for it
+
+| Status | Overworld | Party screen / pane header |
+|---|---|---|
+| working | trainer steps in place, partner hops at a wild Pokémon out of the tall grass | partner hops fast |
+| blocked | the trainer-spotted-you `!` over its head; message box: "TORCHIC is waiting for your command…" | **PAR** (paralysed: it can't move), HP bar drops to yellow |
+| done | `♥` and sparkles; "TORCHIC grew to Lv. 17!" (and the evolution message when it evolves) | **LV↑** |
+| idle | standing, partner asleep (`zZz`) | **SLP** |
+
+## Legendaries (they're essential)
+
+Weather is global, computed from every agent at once, so it reads as "how is my whole herd":
+
+- **Groudon — drought** when 3+ agents work at once: harsh sunlight over the map, Groudon in the corner.
+- **Kyogre — heavy rain** when 2+ agents wait on you: rain, Kyogre surfacing.
+- **Rayquaza — the skies clear**: when the last agent stops working and nobody waits, Rayquaza
+  flies across the sky (Air Lock: it ends the weather, as in Sootopolis).
+
+## Ideas that fit the mapping (roadmap)
+
+Each needs a signal; the ones marked *hook* need the optional activity integration (a Claude Code
+hook / OpenCode plugin writing `~/.local/state/herdrmon/<terminal>.json`, like World of Codecraft's).
+
+1. **Activity scenes** (*hook*): reading/searching = walking through tall grass; editing = battle
+   turns (each successful edit is a hit, 4 hits and the wild Pokémon faints, a ball wobbles: caught);
+   failed tools = it hits back (HP drops; a streak gives **PSN/BRN**); compaction = walking into the
+   **Pokémon Center** (the healing machine's balls light up, HP and PP restored: context is PP);
+   `git commit` = "SAVING… DON'T TURN OFF THE POWER."; `git push` = a Wingull/Pelipper flies the mail away.
+2. **Gyms**: running tests = challenging the town's Gym Leader (Roxanne in Rustboro…): pass = a badge
+   (the top bar shows the 8 badges, earned per day), fail = "TORCHIC fainted!" and a walk to the Pokémon Center.
+   Sub-agents named like reviewers/challengers (review, critic, challenger) = a **double battle** against their parent.
+3. **Trainers talking** (*hook*): an agent sending to another (`hc send`) = both trainers face each
+   other with a speech bubble; the message box shows the first line.
+4. **Walking**: a trainer walks home along walkable tiles when its spot changes; idle trainers wander
+   to the Mart, the PC, the grass (the build already exports each town's walkable grid).
+5. **Bill's PC**: settled tabs' agents in boxes (Box = space), with the box wallpapers.
+6. **START menu** overlay (ctrl-shift-enter): POKéDEX (every agent you ever ran: `knownAgents()`), POKéMON,
+   BAG, POKéNAV (spaces), *your name* (stats: tasks today, badges), SAVE, OPTION (frame type, text speed = animations on/off).
+7. **Summary screen** on double-click: the front sprite, nature (from the address hash), the trainer ID,
+   "met at Lv. 5 in LITTLEROOT TOWN" (when the agent started).
+8. **Routes between towns** for spaces 13+ (Route 101…), and the whole region as an immersive mode.
+9. **The Emerald font**, built into a TTF from the decomp's bitmap font by the build script.
+
+## Editions
+
+One repo, one mod, one engine; an **edition** is a data file (`mods/herdrmon/editions/<key>.js`:
+towns, partner lines, trainer classes, wild pool, legendaries) plus a build description
+(`tools/editions/<key>.mjs`: where its art is in that game's pret decompilation) and a layout
+(`layouts/Herdrmon-<Edition>.json`, passing `props.edition`).
+
+| Edition | Decomp | Legendary weather |
+|---|---|---|
+| Emerald | pret/pokeemerald | Groudon / Kyogre / Rayquaza |
+| Ruby / Sapphire | pret/pokeruby | Groudon or Kyogre only (no Rayquaza event) |
+| FireRed / LeafGreen | pret/pokefirered | Moltres / Articuno / Zapdos? Mewtwo |
+| Crystal / Gold / Silver | pret/pokecrystal, pokegold | Ho-Oh / Lugia / Suicune |
+| Red / Blue / Yellow | pret/pokered, pokeyellow | Mewtwo (and Pikachu following you in Yellow) |
+
+The engine assumes GBA-sized art (16×32 overworld sprites, 16-px metatiles, 32×32 icons). The Gen 1/2
+decomps use 2bpp tiles and different map formats: the build script grows a reader per format,
+the mod stays the same.
+
+### Why one repo
+
+- The engine (roles, model, art pipeline) is 90% of the code; separate repos would fork it.
+- Herdr's gallery accepts several layouts per repo ("one folder each if there are several").
+- Users install one mod and switch editions with `ctrl-shift-l`; levels and town assignments are
+  shared state, so your Torchic keeps its level when you switch to Crystal… where it shows as
+  Cyndaquil at the same level. The cast is consistent across editions by design.
+
+## What's not in the repo
+
+Nothing from the games. `tools/build-art.mjs` fetches the decompilation (sparse, ~15 MB) and bakes
+the art on the user's machine. Code is MIT; Pokémon is © Nintendo / Creatures / GAME FREAK, and
+this is an unaffiliated fan project.

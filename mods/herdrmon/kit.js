@@ -1,0 +1,148 @@
+// Herdrmon's kit: the palette, pixel text, sprites and window frames every role draws with.
+// Art is baked ×4 (tools/build-art.mjs) and drawn ×2: one game pixel is 2 logical px on screen.
+
+import { div, image } from "gpui-kit";
+import emerald from "./editions/emerald.js";
+import emeraldArt from "./art/emerald/manifest.js";
+
+export const EDITIONS = { emerald: { ed: emerald, art: emeraldArt } };
+export const D = 2; // logical px per game pixel
+export const FONT = "Pixelify Sans";
+
+export function edition(key) {
+  const e = EDITIONS[key] ?? EDITIONS.emerald;
+  return { ...e.ed, art: e.art, dir: `mods/herdrmon/art/${e.ed.key}` };
+}
+
+// The game's interface colours: white text windows with dark grey text and a light shadow,
+// the blue party screen, the HP bar's three colours and the status condition tags.
+export const P = {
+  paper: "#f8f8f8", ink: "#484848", shade: "#d0d0c8", line: "#303030",
+  sea: "#286098", seaHi: "#3878b8", seaLo: "#183c68", slot: "#2a5890", slotLo: "#163460",
+  pick: "#f87050", pickLo: "#a83820", cream: "#f8f8d8", creamLo: "#b8b088",
+  hp: "#58d080", hpHi: "#70f8a8", hpMid: "#f8d038", hpLow: "#f85838", hpBack: "#506858",
+  emerald: "#38b870", emeraldLo: "#186840", night: "#0e1e1a", gold: "#f8d038",
+  working: "#58d080", blocked: "#f85838", done: "#f8d038", idle: "#9098b0",
+};
+
+// Status conditions, as the party screen shows them. Waiting on you: paralysed, it can't move.
+// Idle: asleep. Done: it grew a level.
+export const COND = {
+  blocked: { tag: "PAR", bg: "#c8a818", fg: "#f8f8f8" },
+  idle: { tag: "SLP", bg: "#8890a8", fg: "#f8f8f8" },
+  done: { tag: "LV↑", bg: "#3890f8", fg: "#f8f8f8" },
+};
+
+/** Text with the games' drop shadow, one game pixel down and right. */
+export function txt(s, { size = 16, color = P.ink, shadow = P.shade } = {}) {
+  const t = String(s ?? "");
+  return div().relative().flex_none().font_family(FONT).text_size(size).text_color(color).whitespace_nowrap()
+    .when(!!shadow, (e) => e.child(div().absolute().left(D).top(D).text_color(shadow).child(t)))
+    .child(div().relative().child(t));
+}
+
+export const upper = (s) => String(s ?? "").toUpperCase();
+export const clip = (s, n) => { const t = String(s ?? ""); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+
+export function hash(s) {
+  let h = 2166136261;
+  for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+export const pick = (list, key) => list[hash(key) % list.length];
+
+// ---- sprites ------------------------------------------------------------------------------------
+
+// Two layers swapped by opacity loops that clamp: each shows for half the period, no timer.
+const on = (el, period) => el.loop("opacity", { from: -6, to: 7, period, easing: "linear" });
+const off = (el, period) => el.loop("opacity", { from: 7, to: -6, period, easing: "linear" });
+
+/** Frame `i` of a sheet laid out in a row, as a box of the frame's size. */
+export function cell(X, file, fw, fh, count, i, id) {
+  const w = fw * D, h = fh * D;
+  return div().id(id).relative().w(w).h(h).flex_none().overflow_hidden()
+    .child(image(`${X.dir}/${file}`).absolute().left(-i * w).top(0).w(count * w).h(h));
+}
+
+/** Frames a and b of a sheet, alternating every period / 2 ms (b = null: still on a). */
+export function flick(X, file, fw, fh, count, a, b, period, id) {
+  const one = cell(X, file, fw, fh, count, a, `${id}-a`);
+  if (b == null) return one;
+  return div().relative().w(fw * D).h(fh * D).flex_none()
+    .child(off(cell(X, file, fw, fh, count, a, `${id}-a`).absolute().left(0).top(0), period))
+    .child(on(cell(X, file, fw, fh, count, b, `${id}-b`).absolute().left(0).top(0), period));
+}
+
+// Overworld sheets (12 frames once baked): 0 down, 1 up, 2 left, 3-4 walking down, 5-6 up,
+// 7-8 left, 9 right, 10-11 walking right.
+const FACE = { down: [0, 3, 4], up: [1, 5, 6], left: [2, 7, 8], right: [9, 10, 11] };
+
+/** An overworld sprite facing `face`, walking in place when `walk`. */
+export function walker(X, key, face = "down", walk = false, id = key) {
+  const w = X.art.walkers[key] ?? X.art.walkers.boy_1;
+  const n = w.frames >= 9 ? w.frames + 3 : w.frames;
+  const f = FACE[face] ?? FACE.down, has = w.frames >= 9;
+  if (!has) return flick(X, w.file, w.fw, w.fh, n, 0, walk && n > 1 ? 1 : null, 500, id);
+  return walk ? flick(X, w.file, w.fw, w.fh, n, f[1], f[2], 520, id) : cell(X, w.file, w.fw, w.fh, n, f[0], id);
+}
+export const walkerSize = (X, key) => { const w = X.art.walkers[key] ?? X.art.walkers.boy_1; return { w: w.fw * D, h: w.fh * D }; };
+
+/** A Pokémon's party icon (32×32, two frames), hopping when `hop` (faster when `hop === "fast"`). */
+export function icon(X, species, hop = false, id = species) {
+  const m = X.art.mons[species] ?? X.art.mons.kecleon;
+  // Icons are 32×64 (two frames stacked): cut as a column.
+  const w = 32 * D, frame = (i, sid) => div().id(sid).relative().w(w).h(w).flex_none().overflow_hidden()
+    .child(image(`${X.dir}/${m.icon}`).absolute().left(0).top(-i * w).w(w).h(2 * w));
+  if (!hop) return frame(0, `${id}-a`);
+  const period = hop === "fast" ? 260 : 540;
+  return div().relative().w(w).h(w).flex_none()
+    .child(off(frame(0, `${id}-a`).absolute().left(0).top(0), period))
+    .child(on(frame(1, `${id}-b`).absolute().left(0).top(0), period));
+}
+
+/** A Pokémon's battle sprite, `size` logical px square. */
+export const front = (X, species, size = 64 * D) => image(`${X.dir}/${(X.art.mons[species] ?? X.art.mons.kecleon).front}`).w(size).h(size).flex_none();
+
+/** A field effect (emote, grass, sparkle), animated between two frames when it has them. */
+export function effect(X, key, id, period = 400) {
+  const e = X.art.effects[key];
+  return flick(X, e.file, e.fw, e.fh, e.frames, 0, e.frames > 1 ? 1 : null, period, id);
+}
+
+// ---- window frames --------------------------------------------------------------------------------
+
+/** The game's text window frame `n` (1-20), as absolute layers for a `.relative()` box. */
+export function frame(X, n, { fill = true } = {}) {
+  const f = X.art.frames[n] ?? X.art.frames[1], t = 8 * D, L = 256 * 8 * D;
+  const strip = (file, w, h) => image(`${X.dir}/${file}`).absolute().left(0).top(0).w(w).h(h);
+  return [
+    fill && div().absolute().left(t).right(t).top(t).bottom(t).bg(f.fill),
+    div().absolute().left(t).right(t).top(0).h(t).overflow_hidden().child(strip(f.top, L, t)),
+    div().absolute().left(t).right(t).bottom(0).h(t).overflow_hidden().child(strip(f.bottom, L, t)),
+    div().absolute().top(t).bottom(t).left(0).w(t).overflow_hidden().child(strip(f.left, t, L)),
+    div().absolute().top(t).bottom(t).right(0).w(t).overflow_hidden().child(strip(f.right, t, L)),
+    image(`${X.dir}/${f.tl}`).absolute().left(0).top(0).size(t),
+    image(`${X.dir}/${f.tr}`).absolute().right(0).top(0).size(t),
+    image(`${X.dir}/${f.bl}`).absolute().left(0).bottom(0).size(t),
+    image(`${X.dir}/${f.br}`).absolute().right(0).bottom(0).size(t),
+  ].filter(Boolean);
+}
+export const FRAME_T = 8 * D;
+
+/** A white text window (the message box), holding `content`. */
+export const textWindow = (X, n, content) => div().relative().p(FRAME_T + 4).children(frame(X, n)).child(div().relative().child(content));
+
+/** An HP bar: `ratio` 0..1, the game's green, yellow and red. */
+export function hpBar(ratio, w = 96) {
+  const c = ratio > 0.5 ? P.hp : ratio > 0.2 ? P.hpMid : P.hpLow;
+  return div().flex().items_center().gap(2).flex_none()
+    .child(div().font_family(FONT).text_size(11).text_color(P.gold).child("HP"))
+    .child(div().relative().w(w).h(8).bg(P.line).p(1)
+      .child(div().h_full().bg(P.hpBack).child(div().h_full().w(Math.round((w - 2) * ratio)).bg(c))));
+}
+
+export function condTag(status) {
+  const c = COND[status];
+  if (!c) return null;
+  return div().flex_none().px(3).bg(c.bg).border(1).border_color(P.line).child(txt(c.tag, { size: 11, color: c.fg, shadow: null }));
+}
