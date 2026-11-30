@@ -1,0 +1,13 @@
+{
+  "layout:Herdrmon-Emerald": {
+    "ctrl-shift-p": "herdrmon.play",
+    "ctrl-shift-.": "herdrmon.next",
+    "ctrl-shift-,": "herdrmon.prev",
+    "ctrl-shift-m": "herdrmon.tracks",
+    "ctrl-shift-y": "herdrmon.theme",
+    "ctrl-shift-r": "herdrmon.rayquaza",
+    "ctrl-shift-o": "herdrmon.frame",
+    "ctrl-shift-j": { "command": "layout.toggle", "args": { "id": "world" } },
+    "ctrl-shift-b": { "command": "layout.toggle", "args": { "id": "party" } }
+  }
+}

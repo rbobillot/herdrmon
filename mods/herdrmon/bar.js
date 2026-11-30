@@ -3,7 +3,7 @@
 // OPTION, which cycles the window frame through the game's 20 frame types as its options menu does.
 
 import { div } from "gpui-kit";
-import { focused, openOverlay, run, setShared, spaces } from "herdr";
+import { checking, focused, nextCommand, openOverlay, run, setShared, spaces } from "herdr";
 import { P, UI, txt, upper, clip, frame, FRAME_T } from "./kit.js";
 import { cast, towns, weather } from "./model.js";
 import * as music from "./music.js";
@@ -20,6 +20,24 @@ export default class Bar {
     cx.spawn(async (cx) => { this.index = await music.loadIndex(X.key); cx.notify(); });
     // The player runs on its own: redraw only when its track changes.
     cx.timer.every(1000, (cx) => { if (!this.index) return; const n = music.position(this.index).n; if (n !== this.track) { this.track = n; cx.notify(); } });
+    // Key commands (keys.json: "herdrmon.<command>"); README, "Commands".
+    if (!checking()) cx.spawn(async (cx) => { for (;;) { this.command(await nextCommand()); cx.notify(); } });
+  }
+
+  command(c) {
+    const ix = this.index, X = this.X;
+    if (c === "frame") setShared("herdrmon.frame", (X.frameN() % 20) + 1);
+    if (!ix) return;
+    if (c === "play") music.toggle(ix);
+    else if (c === "next") music.skip(ix, 1);
+    else if (c === "prev") music.skip(ix, -1);
+    else if (c === "stop") music.pause(ix);
+    else if (c === "tracks") openOverlay({ mod: "herdrmon", props: { role: "tracks", edition: X.key }, kind: "popup", width: 360, height: 520 });
+    else if (c === "theme") {
+      const s = spaces().find((x) => x.id === focused()?.space) ?? spaces().find((x) => x.active);
+      const t = towns(X)[s?.id], n = t && X.soundtrack.towns[t.key];
+      if (n) music.play(ix, n - 1);
+    }
   }
 
   // Leaving the layout or quitting Herdr stops the music (the player lives in herdr-core).

@@ -16,8 +16,9 @@ First edition: **Emerald** (Hoenn).
   you = the trainer-spotted-you `!` and **PAR**; done = "TORCHIC grew to Lv. 17!"; idle = **SLP**.
 - **The legendaries are the weather:** Groudon's drought when 3+ agents work, Kyogre's rain when
   2+ wait on you, and Rayquaza crosses the sky when everything is done.
-- **The left column is the POKéMON party screen**, panes wear the battle name box (HP bar, level,
-  status), and the terminal sits in the game's text window frame: OPTION cycles its 20 frame types.
+- **The left column is the POKéMON party screen**, panes wear the battle name box (level,
+  status), and the terminal sits in the game's text window frame: **Frame N** cycles its 20 types.
+- **The soundtrack plays in the bar**, track by track, from your own MP3 (see Music).
 
 See [DESIGN.md](DESIGN.md) for the full mapping, the roadmap and the plan for other editions
 (Ruby, Sapphire, FireRed, Crystal, Gold, Silver, Red, Blue, Yellow…).
@@ -44,6 +45,58 @@ checkout into `.cache/`) and `tools/build-art.mjs` bakes it locally: towns from 
 metatiles and map data, overworld sprites, party icons and battle sprites recoloured with the
 game's palettes, window frames and field effects. No dependencies beyond Node.
 
+## Controls
+
+### Clicks
+
+| Where | Click | Does |
+|---|---|---|
+| Overworld | a trainer or its partner | focuses that agent (`agent.focus`), or that shell's pane (`pane.focus`) |
+| Left column, TEAM | an agent's card | focuses that agent |
+| Left column, TOWNSFOLK | a shell's card | focuses that shell's pane |
+| Left column, SPACES | a space | shows it (`space.select`); the overworld travels to its town |
+| Top bar | **N need(s) you!** (when agents wait) | focuses the first agent waiting on you |
+| Top bar | ⏮ ⏯ ⏭ | previous track (or the start of this one, after 3 s), play/pause, next track |
+| Top bar | the track's name | opens the track list: click a track to play from it, or the shown town's theme at the top |
+| Top bar | **Frame N** | the next of the game's 20 text-window frames, around the terminal and the message box |
+| Pane header | ▸ ▾ □ ✕ | split right, split down, zoom, close |
+| Anywhere else on the top bar | drag / double-click | moves / maximises the window |
+
+### Commands
+
+Every action below is a mod command: bind it to a key in Herdr's `keys.json`, or run it from a
+terminal with `herdr-app do herdrmon.<command>`. They reach the layout while it is shown.
+
+| Command | Does |
+|---|---|
+| `herdrmon.play` | play / pause the soundtrack |
+| `herdrmon.next`, `herdrmon.prev` | next / previous track |
+| `herdrmon.stop` | pause (does nothing when already paused) |
+| `herdrmon.tracks` | open the track list |
+| `herdrmon.theme` | play the shown town's theme |
+| `herdrmon.rayquaza` | summon Rayquaza's flyover (it also comes by itself when all the work is done) |
+| `herdrmon.frame` | the next window frame type |
+
+Herdr's own layout commands work on its blocks: `layout.toggle` with `world` (the overworld),
+`party` (the left column) or `bar`.
+
+### Keys
+
+[`KEYS.json`](KEYS.json) suggests a binding for each, only while this layout is shown
+(`layout:Herdrmon-Emerald`). Merge its section into `~/.config/herdr-app/keys.json` (ask your agent
+to: it checks you don't use those keys already):
+
+| Key | Command |
+|---|---|
+| `ctrl-shift-p` | `herdrmon.play` |
+| `ctrl-shift-.` / `ctrl-shift-,` | `herdrmon.next` / `herdrmon.prev` |
+| `ctrl-shift-m` | `herdrmon.tracks` |
+| `ctrl-shift-y` | `herdrmon.theme` |
+| `ctrl-shift-r` | `herdrmon.rayquaza` |
+| `ctrl-shift-o` | `herdrmon.frame` |
+| `ctrl-shift-j` | show / hide the overworld |
+| `ctrl-shift-b` | show / hide the left column |
+
 ## Music
 
 The bar has a soundtrack player (⏮ ⏯ ⏭, click the track name for the list and the shown
@@ -57,7 +110,10 @@ terminal named `herdrmon-music`. Leaving the layout stops it.
 ## What it reads and runs
 
 - Herdr's live data (spaces, agents, terminals, panes) and its shared state, where it keeps
-  levels (`herdrmon.levels`), towns (`herdrmon.towns`) and the frame type (`herdrmon.frame`).
+  levels (`herdrmon.levels`, by terminal address), towns (`herdrmon.towns`, by space id), the frame
+  type (`herdrmon.frame`, 1-20) and the player (`herdrmon.music`: track, position, playing).
+  To reset levels, delete that key from `~/.config/herdr-app/shared.json`
+  while Herdr is closed.
 - The mod makes no network calls. It runs one program: the music player (`hc run … play.sh`, which
   uses `tail`, `head` and `afplay`), only when you press play. Only the install script fetches (git).
 
