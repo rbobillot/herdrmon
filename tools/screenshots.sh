@@ -66,7 +66,12 @@ trap restore EXIT
 
 node -e '
 const fs = require("fs"), [src, dst] = process.argv.slice(1), l = JSON.parse(fs.readFileSync(src));
-(function walk(n) { const p = n.content?.props; if (p && ["bar", "party-head", "party", "world"].includes(p.role)) p.demo = true; (n.children || []).forEach(walk); })(l);
+(function walk(n) {
+  for (const p of [n.content?.props, n.content?.pane?.header?.content?.props]) {
+    if (p && ["bar", "party-head", "party", "pane", "world"].includes(p.role)) p.demo = true;
+  }
+  (n.children || []).forEach(walk);
+})(l);
 fs.writeFileSync(dst, JSON.stringify(l, null, 2));' "$REPO/layouts/Herdrmon-Emerald.json" "$DEMO"
 
 made=$(herdr-app do space.new "{\"name\":\"herdrmon\",\"folder\":\"$REPO\",\"tab\":\"fix login\"}")
@@ -74,9 +79,9 @@ demo_space=$(echo "$made" | sed -n 's/.*"space": "\([^"]*\)".*/\1/p')
 term=$(echo "$made" | sed -n 's/.*"terminal": "\([^"]*\)".*/\1/p')
 herdr-app do layout.switch '{"name":"Herdrmon-Demo"}' >/dev/null
 nap 1
-hc send "$term" 'clear; git log --oneline --decorate -6; echo; ls' >/dev/null
-# Until the listing is up: a new shell takes a moment to start.
-i=0; while ! hc read "$term" 2>/dev/null | grep -q LICENSE && [ $i -lt 30 ]; do nap 0.3; i=$((i + 1)); done
+hc send "$term" 'clear && printf "\033[1;38;5;209m ▐▛███▜▌\033[0m  \033[1mClaude Code\033[0m \033[2mv2.1.0\033[0m\n\033[1;38;5;209m▝▜█████▛▘\033[0m \033[2mOpus 4.5 · ~/Perso/herdrmon\033[0m\n\033[1;38;5;209m  ▘▘ ▝▝\033[0m\n\n\033[1;37m❯ fix login: keep session cookie on token refresh\033[0m\n\n\033[32m●\033[0m \033[1mRead\033[0m(\033[36msrc/auth/session.ts\033[0m)\n  \033[2m⎿  Read 84 lines\033[0m\n\n\033[32m●\033[0m \033[1mUpdate\033[0m(\033[36msrc/auth/login.ts\033[0m)\n  \033[2m⎿  Updated src/auth/login.ts with 2 additions and 1 removal\033[0m\n     \033[2m42\033[0m    export async function refreshSession(req: Request) {\n     \033[2m43\033[0m \033[48;5;52m\033[31m-   return issueCookie(req.userId, { maxAge: 0 });\033[0m\n     \033[2m43\033[0m \033[48;5;22m\033[32m+   const ttl = req.remember ? 604800 : 86400;\033[0m\n     \033[2m44\033[0m \033[48;5;22m\033[32m+   return issueCookie(req.userId, { maxAge: ttl, httpOnly: true });\033[0m\n     \033[2m45\033[0m    }\n\n\033[33m●\033[0m \033[1mBash\033[0m(npm test -- auth/login.test.ts)\n  \033[2m⎿  Running…\033[0m\n\n\033[38;5;209m✻\033[0m \033[1;38;5;209mTesting session refresh…\033[0m \033[2m(esc to interrupt)\033[0m\n"; sleep 120' >/dev/null
+# Wait until the simulated Claude Code session is drawn.
+i=0; while ! hc read "$term" 2>/dev/null | grep -q "Testing session refresh" && [ $i -lt 30 ]; do nap 0.3; i=$((i + 1)); done
 
 frame_to 1; nap 3.5
 herdr-app shot "$HERO"
