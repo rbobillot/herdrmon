@@ -35,8 +35,7 @@ export function speciesAt(line, lv) {
   return s;
 }
 
-export function partnerKeyOf(X, program, app) {
-  const ov = customPartners();
+export function partnerKeyOf(X, program, app, ov = customPartners()) {
   const k = program?.key;
   const a = String(app ?? "").replace(/-code$/, "");
   if (k && (ov[k] || X.partners[k])) return k;
@@ -44,15 +43,15 @@ export function partnerKeyOf(X, program, app) {
   return "agent";
 }
 
-export function partnerOf(X, program, app, level = START_LEVEL) {
-  const partnerKey = partnerKeyOf(X, program, app);
-  const ov = customPartners()[partnerKey];
-  if (ov?.kind === "custom" && ov.file) {
-    const customName = ov.name || "custom";
-    return { partnerKey, customFile: ov.file, customName, line: null, species: customName, displaySpecies: customName, customized: true };
+export function partnerOf(X, program, app, level = START_LEVEL, ov = customPartners()) {
+  const partnerKey = partnerKeyOf(X, program, app, ov);
+  const entry = ov[partnerKey];
+  if (entry?.kind === "custom" && entry.file) {
+    const customName = entry.name || "custom";
+    return { partnerKey, customFile: entry.file, customName, line: null, species: customName, displaySpecies: customName, customized: true };
   }
-  if (ov?.kind === "mon" && ov.species && X.art?.mons?.[ov.species]) {
-    const line = ov.evolve && X.evolutions?.[ov.species] ? X.evolutions[ov.species] : [ov.species];
+  if (entry?.kind === "mon" && entry.species && X.art?.mons?.[entry.species]) {
+    const line = entry.evolve && X.evolutions?.[entry.species] ? X.evolutions[entry.species] : [entry.species];
     const species = speciesAt(line, level);
     return { partnerKey, customFile: null, customName: null, line, species, displaySpecies: monLabel(species), customized: true };
   }
@@ -65,6 +64,48 @@ export const lineOf = (X, program, app) => {
   const p = partnerOf(X, program, app, START_LEVEL);
   return p.line ?? [p.species];
 };
+
+const cleanTitle = (s) => String(s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+
+export function tabMeta(t, i, list = [], ps = []) {
+  const people = list.filter((p) => p.tab === t.id);
+  const tabPanes = ps.filter((p) => p.tab === t.id);
+  const paneTitle = cleanTitle(tabPanes[0]?.title) || tabPanes[0]?.name || (tabPanes[0]?.cwd ? tabPanes[0].cwd.split("/").filter(Boolean).pop() : "");
+  const title = (t.named && t.name) ? t.name : (people[0]?.tabName || paneTitle || t.name || `Tab ${i + 1}`);
+  const hasAgent = people.some((p) => p.kind === "agent");
+  const hasShell = people.some((p) => p.kind === "shell");
+  const icon = hasAgent ? "icons/agent.svg" : hasShell ? "icons/shell.svg" : "mods/herdrmon/icons/folder.svg";
+
+  const rank = { blocked: 3, working: 2, done: 1, idle: 0 };
+  let status = null, best = -1;
+  for (const p of people) {
+    const r = rank[p.status] ?? -1;
+    if (r > best) { status = p.status; best = r; }
+  }
+
+  const shortIds = [...new Set([
+    ...people.map((p) => p.address).filter(Boolean),
+    ...tabPanes.map((p) => p.terminal).filter(Boolean),
+  ])];
+  const paneIds = [...new Set([
+    ...people.map((p) => p.pane).filter(Boolean),
+    ...tabPanes.map((p) => p.pane).filter(Boolean),
+  ])];
+  const running = people.length
+    ? people.map((p) => p.kind === "agent"
+      ? `${p.program?.name ?? "Agent"} · ${String(p.displaySpecies ?? p.species).toUpperCase()} Lv ${p.level} (${p.status})`
+      : `${p.program?.name ?? "shell"} (${p.status})`)
+    : tabPanes.map((p) => p.program?.name || p.mod || p.title || "pane");
+  const cwd = tabPanes.find((p) => p.cwd)?.cwd;
+  const shortId = shortIds[0] || t.id;
+  const idLine = [
+    shortIds.length ? shortIds.join(", ") : null,
+    paneIds.length ? `${paneIds.length === 1 ? "pane" : "panes"} ${paneIds.join(", ")}` : `tab ${t.id}`,
+  ].filter(Boolean).join(" · ");
+  const tooltip = [title, running.length ? running.join(" · ") : null, idLine, cwd || null].filter(Boolean).join("\n");
+
+  return { title, icon, status, shortId, running: running.join(" · "), tooltip };
+}
 
 const jobOf = (X, program) => {
   const k = String(program?.key ?? ""), n = String(program?.name ?? "").toLowerCase();
@@ -83,37 +124,49 @@ export function towns(X, list = spaces(), gitByWhere = null, paneList = null) {
   return res.towns;
 }
 
+const _demoCastCache = {};
+const _demoSpacesCache = {};
+
 /** Everyone, for one space or all of them. */
 export function cast(X, { space = null, demo = false } = {}) {
-  if (demo) return demoCast(X);
-  const lv = levels(), tabSpace = {}, tabs = {}, all = spaces(), cwd = {};
+  if (demo) return (_demoCastCache[X.key] ??= demoCast(X));
+  const lv = levels(), ov = customPartners(), tabSpace = {}, tabs = {}, all = spaces(), paneById = {}, termByAddr = {};
   for (const s of all) for (const t of s.tabs) { tabSpace[t.id] = s; tabs[t.id] = t; }
-  for (const p of panes()) cwd[p.pane] = p.cwd;
+  const ps = panes(), ts = terminals();
+  for (const p of ps) paneById[p.pane] = p;
+  for (const t of ts) termByAddr[t.address] = t;
   const people = [];
 
   for (const a of agents()) {
     if (space && a.space !== space) continue;
     const level = lv[a.address] ?? START_LEVEL;
-    const partner = partnerOf(X, a.program, a.app, level);
+    const partner = partnerOf(X, a.program, a.app, level, ov);
+    const pane = paneById[a.pane];
     people.push({
-      kind: "agent", address: a.address, pane: a.pane, space: a.space, tab: a.tab, tabName: label(tabs[a.tab], a.pane_name, a.title, cwd[a.pane]),
+      kind: "agent", address: a.address, pane: a.pane, space: a.space, tab: a.tab,
+      tabNamed: Boolean(tabs[a.tab]?.named), tabName: label(tabs[a.tab], a.pane_name, a.title, pane?.cwd),
+      paneName: a.pane_name ?? pane?.name ?? null, title: a.title || pane?.title || "", cwd: pane?.cwd ?? null,
       status: a.status, focused: a.focused, name: a.pane_name ?? a.program?.name ?? "Agent", program: a.program,
       trainer: pick(X.trainers, a.address), level, ...partner, subs: [],
     });
   }
   const byAddress = Object.fromEntries(people.map((p) => [p.address, p]));
-  for (const t of terminals()) {
+  for (const t of ts) {
     const parent = t.parent && byAddress[t.parent];
     if (!parent) continue;
     parent.subs.push({ address: t.address, status: t.status ?? "idle", species: pick(X.party, t.address), name: t.name ?? "" });
   }
-  for (const p of panes()) {
+  for (const p of ps) {
     if (!p.terminal || p.status) continue; // agents are above; mod panes have no one
     const s = tabSpace[p.tab];
     if (space && s?.id !== space) continue;
     const busy = p.program && !p.program.shell;
+    const term = termByAddr[p.terminal];
+    const shellBin = term?.agent || (Array.isArray(term?.argv) && term.argv[0] ? String(term.argv[0]).split("/").pop() : null) || null;
     people.push({
-      kind: "shell", address: p.terminal, pane: p.pane, space: s?.id, tab: p.tab, tabName: label(tabs[p.tab], null, p.program?.shell ? "" : p.title, p.cwd),
+      kind: "shell", address: p.terminal, pane: p.pane, space: s?.id, tab: p.tab,
+      tabNamed: Boolean(tabs[p.tab]?.named), tabName: label(tabs[p.tab], p.name, p.program?.shell ? "" : p.title, p.cwd),
+      paneName: p.name ?? null, title: p.title ?? "", cwd: p.cwd ?? null, shellBin,
       status: busy ? "working" : "idle", focused: p.focused, name: p.name ?? p.program?.name ?? "shell", program: p.program,
       trainer: (busy && jobOf(X, p.program)) || pick(X.townsfolk, p.terminal), subs: [],
     });
@@ -140,7 +193,9 @@ function demoCast(X) {
     const line = X.partners[key] ?? X.partners.agent;
     const species = speciesAt(line, level);
     return {
-      kind, address: `demo${i}`, pane: `p${i}`, space: "demo", tab: `t${i}`, tabName: tab, status, focused: i === 0, name: program.name, program,
+      kind, address: `demo${i}`, pane: `p${i}`, space: "demo", tab: `t${i}`, tabNamed: true, tabName: tab,
+      paneName: null, title: tab, cwd: "/demo/herdrmon", shellBin: "zsh",
+      status, focused: i === 0, name: program.name, program,
       trainer: kind === "agent" ? X.trainers[i % X.trainers.length] : jobOf(X, program) ?? X.townsfolk[i % X.townsfolk.length],
       partnerKey: key, customFile: null, customName: null, line, level, species, displaySpecies: monLabel(species),
       subs: subs.map((s, j) => ({ address: `demo${i}-${j}`, status: s, species: X.party[(i * 7 + j * 5) % X.party.length], name: "" })),
@@ -157,10 +212,20 @@ function demoCast(X) {
 }
 
 export function demoSpaces(X) {
+  if (_demoSpacesCache[X.key]) return _demoSpacesCache[X.key];
   const town = (key) => X.towns.find((t) => t.key === key) ?? X.towns[0];
   const entries = [
     // Active repo with 3 worktrees + pass / pending / merged PRs
-    { id: "d-hm", name: "herdrmon", folder: "/demo/herdrmon", active: true, status: "working", tabs: [1, 2, 3, 4], town: "petalburg",
+    { id: "d-hm", name: "herdrmon", folder: "/demo/herdrmon", active: true, status: "working",
+      tabs: [
+        { id: "t0", name: "fix login", active: true },
+        { id: "t1", name: "migrate db" },
+        { id: "t2", name: "write docs" },
+        { id: "t3", name: "triage" },
+        { id: "t4", name: "build" },
+        { id: "t5", name: "scratch" },
+      ],
+      town: "petalburg",
       g: { repo: "/demo/herdrmon", top: "/demo/herdrmon", name: "herdrmon", branch: "main", linked: false, ahead: 0, behind: 0, dirty: 2 } },
     { id: "d-hm-w1", name: "feat/starters", folder: "/demo/wt/herdrmon/starters", active: false, status: "working", tabs: [1, 2], town: "petalburg",
       g: { repo: "/demo/herdrmon", top: "/demo/wt/herdrmon/starters", name: "herdrmon", branch: "feat/starters", linked: true, ahead: 2, behind: 0, dirty: 1 },
@@ -192,14 +257,18 @@ export function demoSpaces(X) {
       g: { repo: "/demo/emerald-synth", top: "/demo/wt/synth/midi", name: "emerald-synth", branch: "feat/midi-export", linked: true, ahead: 1, behind: 0, dirty: 1 },
       pr: { number: 16, title: "WIP MIDI export", state: "draft", checks: null, review: null } },
     { id: "d-es-w4", name: "docs/tracks", folder: "/demo/wt/synth/docs", active: false, status: "done", tabs: [1], town: "rustboro",
-      g: { repo: "/demo/emerald-synth", top: "/demo/wt/synth/docs", name: "emerald-synth", branch: "docs/tracks", linked: true, ahead: 0, behind: 0, dirty: 0 } },
+      g: { repo: "/demo/emerald-synth", top: "/demo/wt/synth/docs", name: "emerald-synth", branch: "docs/tracks", linked: true, ahead: 0, behind: 0, dirty: 0 },
+      pr: { number: 11, title: "Old draft docs", state: "closed", checks: null, review: null } },
 
     // Simple space (no worktrees)
     { id: "d-hd", name: "hoenn-docs", folder: "/demo/hoenn-docs", active: false, status: "idle", tabs: [1], town: "littleroot",
       g: { repo: "/demo/hoenn-docs", top: "/demo/hoenn-docs", name: "hoenn-docs", branch: "main", linked: false, ahead: 0, behind: 0, dirty: 0 } },
   ];
 
-  const all = entries.map((e) => ({ id: e.id, name: e.name, folder: e.folder, active: e.active, status: e.status, tabs: e.tabs.map((i) => ({ id: `${e.id}-t${i}` })) }));
+  const all = entries.map((e) => ({
+    id: e.id, name: e.name, folder: e.folder, active: e.active, status: e.status,
+    tabs: e.tabs.map((i) => (typeof i === "object" ? i : { id: `${e.id}-t${i}` })),
+  }));
   const map = {};
   const git = {};
   const prs = {};
@@ -209,5 +278,5 @@ export function demoSpaces(X) {
     git[e.folder] = e.g;
     if (e.pr) prs[e.folder] = e.pr;
   }
-  return { all, map, git, prFor: (where) => prs[where] ?? null };
+  return (_demoSpacesCache[X.key] = { all, map, git, prFor: (where) => prs[where] ?? null });
 }

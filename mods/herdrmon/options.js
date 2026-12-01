@@ -1,17 +1,42 @@
 // Herdrmon settings dropdown popup (opened from the top bar's "Herdrmon ▾" button).
-// Groups Agent sprites, Animations toggle, Window frame selector, and Key bindings in one menu.
+// Groups Soundtrack (current track + transport/volume + full list), Agent sprites,
+// Animations toggle, Window frame selector, and Key bindings in one menu.
 
 import { div } from "gpui-kit";
-import { closeOverlay, openOverlay, props, setShared } from "herdr";
-import { P, UI, animPref, txt } from "./kit.js";
+import { checking, closeOverlay, openOverlay, props, setShared, shared } from "herdr";
+import { P, UI, animPref, clip, txt, upper } from "./kit.js";
+import { netEnabled } from "./git.js";
+import { SPACE_SORTS } from "./spaces.js";
+import * as music from "./music.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 
 export default class Options {
   init(_pr, X, cx) {
     this.X = X;
+    this.index = null;
+    this.loaded = false;
+    this.track = -1;
     this.focus = cx.focus_handle();
     this.focus.focus();
+    if (!checking()) {
+      cx.spawn(async (cx) => {
+        this.index = await music.loadIndex(X.key);
+        this.loaded = true;
+        cx.notify();
+      });
+      cx.timer.every(1000, (cx) => {
+        if (!this.index) return;
+        const n = music.position(this.index).n;
+        if (n !== this.track) { this.track = n; cx.notify(); }
+      });
+    }
+  }
+
+  openTracks() {
+    const id = props()?.overlay;
+    closeOverlay(id);
+    openOverlay({ mod: "herdrmon", props: { role: "tracks", edition: this.X.key }, kind: "popup", width: 380, height: 550 });
   }
 
   openSprites() {
@@ -30,43 +55,95 @@ export default class Options {
     const X = this.X;
     const n = X.frameN?.() ?? 1;
     const pref = animPref();
-    const pill = (id, label, onClick, { active = false } = {}) => div().id(id)
-      .px(6).py(1).rounded(3).border(1).border_color(P.line).cursor_pointer()
-      .bg(active ? P.emerald : P.seaLo)
-      .hover((s) => s.bg(active ? P.emerald : P.sea))
+    const netOn = netEnabled();
+    const sortKey = shared("herdrmon.sort") ?? "manual";
+    const sortIdx = Math.max(0, SPACE_SORTS.findIndex((s) => s.key === sortKey));
+    const sortCur = SPACE_SORTS[sortIdx];
+    const stepSort = (delta) => setShared("herdrmon.sort", SPACE_SORTS[(sortIdx + delta + SPACE_SORTS.length) % SPACE_SORTS.length].key);
+    const pill = (id, label, onClick, { active = false, tip = null } = {}) => div().id(id)
+      .px(6).py(1).rounded(3).border(1).border_color(active ? P.gold : P.line).cursor_pointer()
+      .bg(active ? P.pick : P.seaLo)
+      .hover((s) => s.bg(active ? P.pick : P.seaHi).border_color(P.gold))
       .on_mouse_down("left", stop)
+      .when(!!tip, (e) => e.tooltip(tip))
       .on_click(onClick)
       .child(div().font_family(UI).text_size(11).text_color(P.paper).child(label));
 
     const row = (id, label, right, onClick) => div().id(id)
       .flex().items_center().justify_between().gap(8).px(10).py(6).cursor_pointer()
-      .bg(P.paper).hover((s) => s.bg(P.cream))
+      .bg(P.sea).hover((s) => s.bg(P.seaHi))
       .on_click(onClick)
-      .child(div().font_family(UI).text_size(12.5).text_color(P.ink).child(label))
+      .child(div().font_family(UI).text_size(12.5).text_color(P.paper).child(label))
       .when(!!right, (e) => e.child(right));
 
-    return div().id("hm-options-menu").size_full().flex().flex_col().bg(P.paper).border(2).border_color(P.line)
+    const musicBlock = () => {
+      const ix = this.index;
+      if (!ix) {
+        return div().id("hm-opt-music-empty").px(10).py(6).bg(P.sea).flex().items_center().justify_between().gap(8)
+          .child(div().font_family(UI).text_size(12.5).text_color(P.paper).child("Soundtrack"))
+          .child(div().font_family(UI).text_size(11).text_color("#a8c0d8").child(this.loaded ? "Not installed" : "Loading…"));
+      }
+      const p = music.position(ix), t = ix.tracks[p.n];
+      const muted = p.muted || p.vol === 0;
+      const speaker = muted ? "🔇" : p.vol < 50 ? "🔈" : "🔊";
+      return div().id("hm-opt-music").flex().flex_col().gap(5).px(10).py(6).bg(P.sea)
+        .child(div().id("hm-opt-music-open").flex().items_center().justify_between().gap(6).cursor_pointer()
+          .rounded(4).px(6).py(3).bg(P.seaLo).border(1).border_color("#4a88c8")
+          .hover((s) => s.bg(P.seaHi).border_color(P.gold))
+          .on_click(() => this.openTracks())
+          .tooltip("Open full soundtrack list")
+          .child(div().flex().items_center().gap(5).min_w(0).flex_1()
+            .child(div().font_family(UI).text_size(11).text_color(p.playing ? P.gold : "#a8c0d8").child(p.playing ? "▶" : "⏸"))
+            .child(div().font_family(UI).text_size(12).text_color(P.paper).truncate()
+              .child(`${String(t.n).padStart(3, "0")} ${clip(upper(t.name), 22)}`)))
+          .child(div().font_family(UI).text_size(10.5).text_color(P.gold).flex_none().child("Tracks ›")))
+        .child(div().flex().items_center().justify_between().gap(6)
+          .child(div().flex().items_center().gap(3)
+            .child(pill("hm-opt-tr-prev", "⏮", (e, cx) => { cx.stop_propagation(); music.skip(ix, -1); }, { tip: "Previous track" }))
+            .child(pill("hm-opt-tr-play", p.playing ? "⏸" : "▶", (e, cx) => { cx.stop_propagation(); music.toggle(ix); }, { active: p.playing, tip: p.playing ? "Pause" : "Play" }))
+            .child(pill("hm-opt-tr-next", "⏭", (e, cx) => { cx.stop_propagation(); music.skip(ix, 1); }, { tip: "Next track" })))
+          .child(div().flex().items_center().gap(3)
+            .child(pill("hm-opt-tr-mute", speaker, (e, cx) => { cx.stop_propagation(); music.toggleMute(ix); }, { tip: muted ? "Unmute" : "Mute" }))
+            .child(pill("hm-opt-tr-vdown", "−", (e, c) => { c.stop_propagation(); music.setVolume(ix, p.vol - 10, c); }, { tip: "Volume down" }))
+            .child(div().w(34).flex().justify_center().font_family(UI).text_size(11).text_color(muted ? "#88a8c8" : P.paper).child(`${p.vol}%`))
+            .child(pill("hm-opt-tr-vup", "+", (e, c) => { c.stop_propagation(); music.setVolume(ix, p.vol + 10, c); }, { tip: "Volume up" }))));
+    };
+
+    return div().id("hm-options-menu").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
       .track_focus(this.focus)
       .on_key_down((e) => { if (e.key === "escape") closeOverlay(props()?.overlay); })
-      .child(div().px(10).py(5).bg(P.emeraldLo)
+      .child(div().px(10).py(5).bg(P.emeraldLo).border_b(2).border_color(P.line)
         .child(txt(`${X.title} SETTINGS`, { size: 13, color: P.paper, shadow: P.line })))
+      .child(musicBlock())
+      .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-sprites", "Agent sprites…",
-        div().font_family(UI).text_size(11).text_color("#707068").child("Gen 1–3 / custom"),
+        div().font_family(UI).text_size(11).text_color("#d4e8fc").child("Gen 1–3 / custom"),
         () => this.openSprites()))
-      .child(div().h(1).bg(P.shade))
+      .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-anim", "Animations",
         pill("hm-opt-anim-pill", pref ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.animations", !pref); }, { active: pref }),
         () => setShared("herdrmon.animations", !pref)))
-      .child(div().h(1).bg(P.shade))
+      .child(div().h(1).bg(P.seaLo))
+      .child(row("hm-opt-net", "PRs & git fetch",
+        pill("hm-opt-net-pill", netOn ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.net", !netOn); }, { active: netOn, tip: netOn ? "PR checks & git fetch enabled" : "PR checks & git fetch disabled" }),
+        () => setShared("herdrmon.net", !netOn)))
+      .child(div().h(1).bg(P.seaLo))
+      .child(row("hm-opt-sort", "Sort spaces",
+        div().flex().items_center().gap(4)
+          .child(pill("hm-opt-sort-prev", "◂", (_e, cx) => { cx.stop_propagation(); stepSort(-1); }))
+          .child(div().w(56).flex().justify_center().font_family(UI).text_size(11.5).text_color(P.paper).child(sortCur.label))
+          .child(pill("hm-opt-sort-next", "▸", (_e, cx) => { cx.stop_propagation(); stepSort(1); })),
+        () => stepSort(1)).tooltip("Order of spaces: Manual, Recent, Name, or Status (pinned always stay first)"))
+      .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-frame", "Window frame",
         div().flex().items_center().gap(4)
           .child(pill("hm-opt-fr-prev", "◂", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.frame", ((n + 18) % 20) + 1); }))
-          .child(div().w(48).flex().justify_center().font_family(UI).text_size(11.5).text_color(P.ink).child(`${n} / 20`))
+          .child(div().w(48).flex().justify_center().font_family(UI).text_size(11.5).text_color(P.paper).child(`${n} / 20`))
           .child(pill("hm-opt-fr-next", "▸", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.frame", (n % 20) + 1); })),
         () => setShared("herdrmon.frame", (n % 20) + 1)))
-      .child(div().h(1).bg(P.shade))
+      .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-keys", "Key bindings…",
-        div().font_family(UI).text_size(11).text_color("#707068").child("Shortcuts"),
+        div().font_family(UI).text_size(11).text_color("#d4e8fc").child("Shortcuts"),
         () => this.openKeys()));
   }
 }

@@ -42,7 +42,7 @@ const DEFAULT_NAMES = {
 
 const SPRITES_REL_DIR = "herdrmon/sprites";
 const IMG_RE = /\.(png|jpe?g|gif|webp|svg)$/i;
-const PAGE_SIZE = 36;
+const PAGE_SIZE = 24;
 const stop = (_e, cx) => cx.stop_propagation();
 
 export default class Sprites {
@@ -235,8 +235,10 @@ export default class Sprites {
   }
 
   filteredMons() {
-    const dex = this.X.pokedex ?? [];
     const q = this.query.trim().toLowerCase().replace(/^#/, "");
+    const key = `${this.X.key}|${this.tab}|${q}`;
+    if (this._monsKey === key) return this._monsList;
+    const dex = this.X.pokedex ?? [];
     const genFilter = this.tab === "1" ? 1 : this.tab === "2" ? 2 : this.tab === "3" ? 3 : null;
     const out = [];
     for (let i = 0; i < dex.length; i++) {
@@ -251,7 +253,8 @@ export default class Sprites {
       }
       out.push({ sp, num, gen, label: monLabel(sp) });
     }
-    return out;
+    this._monsKey = key;
+    return (this._monsList = out);
   }
 
   render() {
@@ -261,7 +264,7 @@ export default class Sprites {
     const allAgents = this.agentList();
     if (!allAgents.some((a) => a.key === this.selectedAgent)) this.selectedAgent = allAgents[0]?.key ?? "claude";
     const selObj = allAgents.find((a) => a.key === this.selectedAgent) ?? allAgents[0];
-    const selPartner = partnerOf(X, { key: selObj.key, name: selObj.name }, null, 5);
+    const selPartner = partnerOf(X, { key: selObj.key, name: selObj.name }, null, 5, overrides);
     const selOverride = overrides[selObj.key] ?? null;
     const canEvolve = selOverride?.kind === "mon" && !!X.evolutions?.[selOverride.species];
 
@@ -275,20 +278,20 @@ export default class Sprites {
       .child(div().font_family(UI).text_size(11.5).text_color(P.paper).child(label));
 
     const agentRow = (a) => {
-      const p = partnerOf(X, { key: a.key, name: a.name }, null, 5);
+      const p = partnerOf(X, { key: a.key, name: a.name }, null, 5, overrides);
       const selected = a.key === selObj.key;
       const isCustom = !!overrides[a.key];
-      return div().id(`hm-sp-ag-${a.key}`).flex_none().flex().items_center().gap(6).px(6).py(4).rounded(4).cursor_pointer()
-        .bg(selected ? P.pick : isCustom ? P.slot : P.seaLo)
-        .border(2).border_color(selected ? P.gold : isCustom ? "#78a8d8" : P.slotLo)
-        .hover((s) => s.border_color(P.gold))
+      return div().id(`hm-sp-ag-${a.key}`).flex_none().flex().items_center().gap(6).px(6).py(4).rounded(5).cursor_pointer()
+        .bg(selected ? P.pick : isCustom ? P.seaHi : "#2f6dad")
+        .border(2).border_color(selected ? P.gold : isCustom ? "#78c0f8" : "#5c9ee0")
+        .hover((s) => s.bg(selected ? P.pick : P.seaHi).border_color(P.gold))
         .on_click((_e, cx) => { this.selectedAgent = a.key; this.error = null; cx.notify(); })
         .child(partnerIcon(X, p, selected, `hm-sp-ai-${a.key}`, 1))
         .child(div().flex_1().min_w(0).flex().flex_col().gap(1)
           .child(div().flex().items_center().gap(4).min_w(0)
             .child(div().font_family(UI).text_size(12).text_color(P.paper).truncate().child(a.name))
             .when(isCustom, (e) => e.child(div().px(3).rounded(2).bg(P.gold).font_family(UI).text_size(9).text_color(P.line).child("★"))))
-          .child(div().font_family(UI).text_size(10.5).text_color("#c8dcf0").truncate().child(upper(p.displaySpecies))));
+          .child(div().font_family(UI).text_size(10.5).text_color("#d4e8fc").truncate().child(upper(p.displaySpecies))));
     };
 
     const mainRows = allAgents.filter((a) => a.group === "main");
@@ -307,90 +310,91 @@ export default class Sprites {
     const tabBtn = (id, label) => {
       const active = this.tab === id;
       return div().id(`hm-sp-tab-${id}`).flex_none().px(8).py(3).rounded(4).cursor_pointer()
-        .bg(active ? P.emeraldLo : P.cream).border(2).border_color(active ? P.line : P.shade)
-        .hover((s) => s.border_color(P.line))
+        .bg(active ? P.pick : P.seaLo).border(2).border_color(active ? P.gold : P.line)
+        .hover((s) => s.bg(active ? P.pick : P.seaHi).border_color(P.gold))
         .on_click((_e, cx) => { this.tab = id; this.page = 0; cx.notify(); })
-        .child(div().font_family(UI).text_size(11.5).text_color(active ? P.paper : P.ink).child(label));
+        .child(div().font_family(UI).text_size(11.5).text_color(P.paper).child(label));
     };
 
     const monCard = ({ sp, num, gen, label }) => {
       const bound = !selPartner.customFile && (selOverride?.kind === "mon" ? selOverride.species === sp : selPartner.species === sp);
       return div().id(`hm-sp-mon-${sp}`).w(86).h(84).flex_none().flex().flex_col().items_center().justify_between().p(4).rounded(5).cursor_pointer()
-        .bg(bound ? P.cream : P.paper)
-        .border(2).border_color(bound ? P.pick : P.shade)
-        .hover((s) => s.border_color(bound ? P.pick : P.sea))
+        .bg(bound ? P.pick : "#2f6dad")
+        .border(2).border_color(bound ? P.gold : "#5c9ee0")
+        .hover((s) => s.bg(bound ? P.pick : P.seaHi).border_color(P.gold))
         .on_click((_e, cx) => { this.bindMon(selObj.key, sp); cx.notify(); })
         .child(div().w_full().flex().items_center().justify_between()
-          .child(div().font_family(UI).text_size(9).text_color("#808078").child(`#${String(num).padStart(3, "0")}`))
-          .child(div().font_family(UI).text_size(8.5).text_color(bound ? P.pick : "#989890").child(`G${gen}`)))
+          .child(div().font_family(UI).text_size(9).text_color("#d4e8fc").child(`#${String(num).padStart(3, "0")}`))
+          .child(div().font_family(UI).text_size(8.5).text_color(bound ? P.gold : "#a8c0d8").child(`G${gen}`)))
         .child(icon(X, sp, bound, `hm-sp-mi-${sp}`, 1))
         .child(div().w_full().flex().justify_center().truncate()
-          .child(div().font_family(UI).text_size(10.5).text_color(bound ? P.pickLo : P.ink).truncate().child(clip(label, 11))));
+          .child(div().font_family(UI).text_size(10.5).text_color(P.paper).truncate().child(clip(label, 11))));
     };
 
     const customCard = (item) => {
       const bound = selPartner.customFile === item.file;
       return div().id(`hm-sp-cf-${item.fileName}`).relative().w(96).h(94).flex_none().flex().flex_col().items_center().justify_between().p(6).rounded(5).cursor_pointer()
-        .bg(bound ? P.cream : P.paper)
-        .border(2).border_color(bound ? P.pick : P.shade)
-        .hover((s) => s.border_color(bound ? P.pick : P.sea))
+        .bg(bound ? P.pick : "#2f6dad")
+        .border(2).border_color(bound ? P.gold : "#5c9ee0")
+        .hover((s) => s.bg(bound ? P.pick : P.seaHi).border_color(P.gold))
         .on_click((_e, cx) => { this.bindCustom(selObj.key, item.file, item.name); cx.notify(); })
-        .child(div().id(`hm-sp-del-${item.fileName}`).absolute().right(3).top(3).px(4).py(0).rounded(3).bg("#00000018").cursor_pointer()
+        .child(div().id(`hm-sp-del-${item.fileName}`).absolute().right(3).top(3).px(4).py(0).rounded(3).bg(P.seaLo).cursor_pointer()
           .hover((s) => s.bg(P.blocked))
           .on_mouse_down("left", stop)
           .on_click((_e, cx) => { cx.stop_propagation(); this.deleteCustomFile(item, cx); })
           .tooltip("Delete uploaded sprite")
-          .child(div().font_family(UI).text_size(10).text_color(P.ink).child("×")))
+          .child(div().font_family(UI).text_size(10).text_color(P.paper).child("×")))
         .child(div().mt(6).child(image(item.file).w(44).h(44).flex_none()))
         .child(div().w_full().flex().justify_center().truncate()
-          .child(div().font_family(UI).text_size(10.5).text_color(bound ? P.pickLo : P.ink).truncate().child(clip(item.name, 12))));
+          .child(div().font_family(UI).text_size(10.5).text_color(P.paper).truncate().child(clip(item.name, 12))));
     };
 
     const mons = this.tab === "custom" ? [] : this.filteredMons();
-    const totalPages = Math.max(1, Math.ceil(mons.length / PAGE_SIZE));
+    const pageSize = checking() ? 8 : PAGE_SIZE;
+    const totalPages = Math.max(1, Math.ceil(mons.length / pageSize));
     if (this.page >= totalPages) this.page = totalPages - 1;
-    const pageMons = mons.slice(this.page * PAGE_SIZE, (this.page + 1) * PAGE_SIZE);
+    const pageMons = mons.slice(this.page * pageSize, (this.page + 1) * pageSize);
     const customList = this.tab === "custom"
       ? this.customFiles.filter((c) => !this.query.trim() || c.name.toLowerCase().includes(this.query.trim().toLowerCase()))
       : [];
 
-    return div().id("hm-sprites").size_full().flex().flex_col().bg(P.paper)
+    return div().id("hm-sprites").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
       .track_focus(this.focus)
       .on_key_down((e, cx) => {
         if (e.key === "escape") { cx.stop_propagation(); closeOverlay(props()?.overlay); }
       })
-      .child(div().flex_none().flex().items_center().justify_between().px(12).py(7).bg(P.emeraldLo)
+      .child(div().flex_none().flex().items_center().justify_between().px(12).py(7).bg(P.emeraldLo).border_b(2).border_color(P.line)
         .child(div().flex().items_center().gap(10)
           .child(txt(`${X.title} AGENT SPRITES`, { size: 16, color: P.paper, shadow: P.line }))
-          .child(div().font_family(UI).text_size(11.5).text_color(P.shade).child("Gen 1–3 Emerald sprites & custom uploads")))
+          .child(div().font_family(UI).text_size(11.5).text_color("#d4e8fc").child("Gen 1–3 Emerald sprites & custom uploads")))
         .child(div().flex().items_center().gap(6)
           .when(overrideCount > 0, (e) => e.child(btn("hm-sp-reset-all", `Reset all (${overrideCount})`, (_e, cx) => { this.resetAll(); cx.notify(); })))
           .child(btn("hm-sp-close", "Close", () => closeOverlay(props()?.overlay)))))
       .child(div().flex_1().min_h(0).flex()
         // Left column: agent list
-        .child(div().w(232).flex_none().h_full().flex().flex_col().gap(4).p(8).bg(P.sea).border_r(2).border_color(P.line)
+        .child(div().w(232).flex_none().h_full().flex().flex_col().gap(4).p(8).bg(P.seaLo).border_r(2).border_color(P.line)
           .child(div().id("hm-sp-agents").flex_1().min_h(0).flex().flex_col().gap(4).overflow_y_scroll().track_scroll(this.agentScroll)
             .child(div().font_family(UI).text_size(10.5).text_color(P.gold).px(2).child("MAIN AGENTS (STARTERS)"))
             .children(mainRows.map(agentRow))
             .child(div().font_family(UI).text_size(10.5).text_color("#a8c0d8").px(2).pt(6).child("OTHER AGENTS"))
             .children(otherRows.map(agentRow))))
         // Right column: sprite picker
-        .child(div().flex_1().min_w(0).h_full().flex().flex_col().bg(P.paper)
+        .child(div().flex_1().min_w(0).h_full().flex().flex_col().bg(P.sea)
           // Selected agent banner
-          .child(div().flex_none().flex().items_center().gap(10).px(12).py(8).bg(P.cream).border_b(2).border_color(P.line)
-            .child(div().w(68).h(68).flex_none().flex().items_center().justify_center().bg(P.paper).border(2).border_color(P.line).rounded(6).child(preview))
+          .child(div().flex_none().flex().items_center().gap(10).px(12).py(8).bg(P.seaLo).border_b(2).border_color(P.line)
+            .child(div().w(68).h(68).flex_none().flex().items_center().justify_center().bg("#2f6dad").border(2).border_color("#5c9ee0").rounded(6).child(preview))
             .child(div().flex_1().min_w(0).flex().flex_col().gap(3)
               .child(div().flex().items_center().gap(8)
-                .child(txt(selObj.name, { size: 17, color: P.ink, shadow: null }))
+                .child(txt(selObj.name, { size: 17, color: P.paper, shadow: P.line }))
                 .when(!!selOverride, (e) => e.child(div().px(5).py(1).rounded(3).bg(P.gold).font_family(UI).text_size(10).text_color(P.line).child("Custom"))))
-              .child(div().font_family(UI).text_size(11.5).text_color("#606058").truncate().child(lineText))
+              .child(div().font_family(UI).text_size(11.5).text_color("#d4e8fc").truncate().child(lineText))
               .when(!!this.error, (e) => e.child(div().font_family(UI).text_size(11).text_color(P.blocked).child(this.error))))
             .child(div().flex_none().flex().items_center().gap(6)
               .when(canEvolve, (e) => e.child(btn("hm-sp-evolve", selOverride.evolve ? "Evolve: On" : "Evolve: Off", (_e, cx) => { this.toggleEvolve(selObj.key); cx.notify(); }, { active: selOverride.evolve, tip: "Toggle level-based evolutions for this Pokémon" })))
               .when(!!selOverride, (e) => e.child(btn("hm-sp-reset", "Reset", (_e, cx) => { this.resetAgent(selObj.key); cx.notify(); }, { tip: "Restore default starter/Pokémon" })))
               .child(btn("hm-sp-upload", this.busy ? "Uploading…" : "+ Upload sprite…", (_e, cx) => this.uploadSprite(cx), { active: true, tip: "Pick an image file (saved under ~/.config/herdr-app/herdrmon/sprites/)" }))))
           // Filter bar & tabs
-          .child(div().flex_none().flex().items_center().gap(6).px(12).py(8).border_b(1).border_color(P.shade)
+          .child(div().flex_none().flex().items_center().gap(6).px(12).py(8).border_b(2).border_color(P.seaLo)
             .child(div().flex_1().min_w(0).px(8).py(2).bg(P.paper).border(2).border_color(P.line).rounded(4)
               .child(Input.new(this.input).h(22).text_size(12).text_color(P.ink)))
             .child(tabBtn("all", `All (${(X.pokedex ?? []).length})`))
@@ -404,19 +408,19 @@ export default class Sprites {
               ? div().flex().flex_col().gap(8)
                   .child(div().flex().flex_wrap().gap(6).children(pageMons.map(monCard)))
                   .when(totalPages > 1, (el) => el.child(div().flex().items_center().justify_between().pt(4)
-                    .child(div().font_family(UI).text_size(11).text_color("#707068")
+                    .child(div().font_family(UI).text_size(11).text_color("#d4e8fc")
                       .child(`Showing ${this.page * PAGE_SIZE + 1}–${Math.min(mons.length, (this.page + 1) * PAGE_SIZE)} of ${mons.length}`))
                     .child(div().flex().items_center().gap(6)
                       .child(btn("hm-sp-prev", "◂ Prev", (_e, cx) => { this.page = Math.max(0, this.page - 1); cx.notify(); }))
-                      .child(div().font_family(UI).text_size(11.5).text_color(P.ink).child(`Box ${this.page + 1} / ${totalPages}`))
+                      .child(div().font_family(UI).text_size(11.5).text_color(P.paper).child(`Box ${this.page + 1} / ${totalPages}`))
                       .child(btn("hm-sp-next", "Next ▸", (_e, cx) => { this.page = Math.min(totalPages - 1, this.page + 1); cx.notify(); })))))
-              : div().p(16).font_family(UI).text_size(12).text_color("#707068").child("No Pokémon match that filter.")))
+              : div().p(16).font_family(UI).text_size(12).text_color("#d4e8fc").child("No Pokémon match that filter.")))
             .when(this.tab === "custom", (e) => e.child(div().flex().flex_col().gap(8)
-              .child(div().font_family(UI).text_size(11.5).text_color("#606058")
+              .child(div().font_family(UI).text_size(11.5).text_color("#d4e8fc")
                 .child(`Custom sprites are copied to ~/.config/herdr-app/${SPRITES_REL_DIR}/ so updates keep them.`))
               .child(customList.length
                 ? div().flex().flex_wrap().gap(8).children(customList.map(customCard))
-                : div().p(16).bg(P.cream).rounded(6).border(1).border_color(P.shade)
-                    .child(div().font_family(UI).text_size(12).text_color(P.ink).child("No custom sprites uploaded yet. Click “+ Upload sprite…” above to add one."))))))));
+                : div().p(16).bg(P.seaLo).rounded(6).border(2).border_color(P.line)
+                    .child(div().font_family(UI).text_size(12).text_color(P.paper).child("No custom sprites uploaded yet. Click “+ Upload sprite…” above to add one."))))))));
   }
 }

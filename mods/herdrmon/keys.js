@@ -42,19 +42,19 @@ export default class Keys {
     const find = (m) => all.filter((b) => m(b.a)).sort((a, b) => (/herdrmon/i.test(b.section) ? 1 : 0) - (/herdrmon/i.test(a.section) ? 1 : 0));
     const rows = ROWS.map(([label, m]) => [label, find(m)]);
     const bound = rows.filter(([, b]) => b.length).length;
-    const row = ([label, b], i) => div().id(`hm-key-${i}`).flex().items_center().gap(8).px(10).py(3).bg(i % 2 ? "#f0f0e8" : P.paper)
-      .child(div().flex_1().min_w(0).truncate().child(txt(label, { size: 14 })))
+    const row = ([label, b], i) => div().id(`hm-key-${i}`).flex().items_center().gap(8).px(10).py(4).bg(i % 2 ? "#24578c" : P.sea)
+      .child(div().flex_1().min_w(0).truncate().child(txt(label, { size: 14, color: P.paper, shadow: P.line })))
       .child(b.length
         ? div().flex().gap(4).children(b.slice(0, 2).map((x) => div().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
-          .child(div().font_family(UI).text_size(13).text_color(P.paper).child(pretty(x.keys)))))
-        : div().font_family(UI).text_size(12).text_color("#a0a098").child("not bound"));
-    return div().id("hm-keys").size_full().flex().flex_col().bg(P.paper)
-      .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.emeraldLo)
+          .child(div().font_family(UI).text_size(13).text_color(P.gold).child(pretty(x.keys)))))
+        : div().font_family(UI).text_size(12).text_color("#a8c0d8").child("not bound"));
+    return div().id("hm-keys").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
+      .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
         .child(txt(`${X.title} KEYS`, { size: 16, color: P.paper, shadow: P.line }))
-        .child(div().font_family(UI).text_size(12).text_color(P.shade).child(`${bound}/${ROWS.length} bound`)))
+        .child(div().font_family(UI).text_size(12).text_color("#d4e8fc").child(`${bound}/${ROWS.length} bound`)))
       .child(div().flex_1().min_h(0).overflow_y_scroll().children(rows.map(row)))
-      .child(div().px(10).py(6).bg(P.cream)
-        .child(div().font_family(UI).text_size(12).text_color(P.ink).whitespace_normal().child(bound < ROWS.length
+      .child(div().px(10).py(6).bg(P.seaLo).border_t(2).border_color(P.line)
+        .child(div().font_family(UI).text_size(12).text_color("#d4e8fc").whitespace_normal().child(bound < ROWS.length
           ? "Not bound: ask your agent to merge KEYS.json into ~/.config/herdr-app/keys.json (README, Keys). Every action also runs as `herdr-app do herdrmon.<command>`."
           : "Change them in ~/.config/herdr-app/keys.json. Every action also runs as `herdr-app do herdrmon.<command>`.")));
   }

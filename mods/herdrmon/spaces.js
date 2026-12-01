@@ -158,6 +158,60 @@ export function topStatus(rows) {
   return best;
 }
 
+export const SPACE_SORTS = Object.freeze([
+  { key: "manual", label: "Manual" },
+  { key: "recent", label: "Recent" },
+  { key: "name", label: "Name" },
+  { key: "status", label: "Status" },
+]);
+
+export const pinKeyOf = (r) => (r?.ghost ? memberKey(r) : (r?.w?.id ?? null));
+
+/**
+ * Sort repo blocks (and worktree children inside each block) keeping pinned spaces first.
+ */
+export function sortBlocks(blocks, { sort = "manual", pinned = [], recent = {}, activeId = null } = {}) {
+  const pinnedSet = pinned instanceof Set ? pinned : new Set(pinned ?? []);
+  const isPinned = (r) => pinnedSet.has(r?.w?.id) || (Boolean(r?.ghost) && pinnedSet.has(memberKey(r)));
+  const rowRecent = (r) => {
+    if (r?.w?.active || (activeId && r?.w?.id === activeId)) return Number.MAX_SAFE_INTEGER;
+    let tabMax = 0;
+    for (const t of r?.w?.tabs ?? []) if ((t?.changed_at ?? 0) > tabMax) tabMax = t.changed_at;
+    return Math.max(recent?.[r?.w?.id] ?? 0, tabMax);
+  };
+  const rowStatus = (r) => STATUS_RANK[r?.w?.status] ?? -1;
+  const rowName = (r) => String(r?.w?.name ?? "").toLowerCase();
+  const cmp = (a, b) => {
+    if (sort === "recent") return (rowRecent(b) - rowRecent(a)) || ((a.i ?? 0) - (b.i ?? 0));
+    if (sort === "name") return rowName(a).localeCompare(rowName(b)) || ((a.i ?? 0) - (b.i ?? 0));
+    if (sort === "status") return (rowStatus(b) - rowStatus(a)) || (rowRecent(b) - rowRecent(a)) || ((a.i ?? 0) - (b.i ?? 0));
+    return (a.i ?? 0) - (b.i ?? 0);
+  };
+
+  const withSortedKids = blocks.map((b) => {
+    if (b.length <= 1) return b;
+    const [head, ...kids] = b;
+    const nextKids = [...kids]
+      .sort((a, b2) => (Number(isPinned(b2)) - Number(isPinned(a))) || cmp(a, b2))
+      .map((k, idx, arr) => ({ ...k, tree: idx === arr.length - 1 ? "└─" : "├─" }));
+    return [head, ...nextKids];
+  });
+
+  const blockPinned = (b) => b.some(isPinned);
+  const blockRecent = (b) => Math.max(...b.map(rowRecent));
+  const blockStatus = (b) => Math.max(...b.map(rowStatus));
+  const blockOrder = (b) => b[0]?.i ?? 0;
+
+  return withSortedKids.sort((a, b) => {
+    const p = Number(blockPinned(b)) - Number(blockPinned(a));
+    if (p) return p;
+    if (sort === "recent") return (blockRecent(b) - blockRecent(a)) || (blockOrder(a) - blockOrder(b));
+    if (sort === "name") return rowName(a[0]).localeCompare(rowName(b[0])) || (blockOrder(a) - blockOrder(b));
+    if (sort === "status") return (blockStatus(b) - blockStatus(a)) || (blockRecent(b) - blockRecent(a)) || (blockOrder(a) - blockOrder(b));
+    return blockOrder(a) - blockOrder(b);
+  });
+}
+
 export function collapseRows(rows, shutSet) {
   const shut = shutSet instanceof Set ? shutSet : new Set(shutSet ?? []);
   const out = [];
@@ -239,12 +293,14 @@ export function parsePr(json) {
 
 export function gymBadge(pr) {
   if (!pr) return null;
-  if (pr.state === "merged") return { text: `★#${pr.number}`, tone: "gold", label: "Badge earned (merged)" };
-  if (pr.state === "closed") return { text: `#${pr.number}`, tone: "dim", label: "Closed" };
+  if (pr.state === "merged") return { text: `★#${pr.number}`, tone: "merged", label: "Badge earned (merged)" };
+  if (pr.state === "closed") return { text: `#${pr.number}`, tone: "closed", label: "Closed" };
+  const glyph = pr.checks === "fail" ? "✕" : pr.checks === "pending" ? "⚔" : "";
+  if (pr.state === "draft") return { text: `${glyph}#${pr.number}`, tone: "draft", label: "Draft PR" };
   if (pr.checks === "fail") return { text: `✕#${pr.number}`, tone: "fail", label: "Gym battle lost (checks failing)" };
   if (pr.checks === "pending") return { text: `⚔#${pr.number}`, tone: "pending", label: "Gym battle (checks running)" };
   if (pr.checks === "pass") return { text: `✓#${pr.number}`, tone: "pass", label: "Gym cleared (checks passing)" };
-  return { text: `#${pr.number}`, tone: pr.state === "draft" ? "dim" : "open", label: pr.state === "draft" ? "Draft PR" : "Challenging Gym (open PR)" };
+  return { text: `#${pr.number}`, tone: "open", label: "Challenging Gym (open PR)" };
 }
 
 export function prTip(pr) {

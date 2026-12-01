@@ -47,8 +47,19 @@ test("placeText omits trunk branches and duplicate names", () => {
 test("parsePr and gymBadge map PR states to Gym badges", () => {
   const passing = S.parsePr({ number: 12, title: "Fly picker", state: "OPEN", isDraft: false, url: "https://github.com/o/r/pull/12", statusCheckRollup: [{ status: "COMPLETED", conclusion: "SUCCESS" }], reviewDecision: "APPROVED" });
   assert.equal(S.gymBadge(passing).text, "✓#12");
+  assert.equal(S.gymBadge(passing).tone, "pass");
   const merged = S.parsePr({ number: 9, state: "MERGED", url: "https://github.com/o/r/pull/9" });
   assert.equal(S.gymBadge(merged).text, "★#9");
+  assert.equal(S.gymBadge(merged).tone, "merged");
+  const closed = S.parsePr({ number: 7, state: "CLOSED", url: "https://github.com/o/r/pull/7" });
+  assert.equal(S.gymBadge(closed).text, "#7");
+  assert.equal(S.gymBadge(closed).tone, "closed");
+  const draft = S.parsePr({ number: 16, state: "OPEN", isDraft: true, url: "https://github.com/o/r/pull/16", statusCheckRollup: [{ status: "COMPLETED", conclusion: "SUCCESS" }] });
+  assert.equal(S.gymBadge(draft).text, "#16");
+  assert.equal(S.gymBadge(draft).tone, "draft");
+  const draftFail = S.parsePr({ number: 17, state: "OPEN", isDraft: true, url: "https://github.com/o/r/pull/17", statusCheckRollup: [{ status: "COMPLETED", conclusion: "FAILURE" }] });
+  assert.equal(S.gymBadge(draftFail).text, "✕#17");
+  assert.equal(S.gymBadge(draftFail).tone, "draft");
 });
 
 test("assignTowns keeps existing towns stable, inherits repo town for worktrees, and frees closed towns", () => {
@@ -80,4 +91,33 @@ test("filterBlocks keeps parent if child worktree matches", () => {
   assert.equal(hit.length, 1);
   assert.equal(hit[0].length, 2);
   assert.equal(hit[0][1].w.id, "s2");
+});
+
+test("sortBlocks keeps pinned first and sorts by manual, recent, name, and status", () => {
+  const blocks = [
+    [{ i: 0, w: { id: "a", name: "zebra", status: "idle", tabs: [{ changed_at: 100 }] } }],
+    [
+      { i: 1, w: { id: "b", name: "alpha", status: "working", tabs: [{ changed_at: 300 }] } },
+      { i: 2, tree: "├─", w: { id: "b2", name: "wt-zeta", status: "idle", tabs: [{ changed_at: 50 }] } },
+      { i: 3, tree: "└─", w: { id: "b1", name: "wt-alpha", status: "blocked", tabs: [{ changed_at: 400 }] } },
+    ],
+    [{ i: 4, w: { id: "c", name: "mid", status: "blocked", tabs: [{ changed_at: 200 }] } }],
+  ];
+
+  // Manual with pinned 'a' -> 'a' moves first, others stay in index order
+  const manual = S.sortBlocks(blocks, { sort: "manual", pinned: ["a"] });
+  assert.deepEqual(manual.map((b) => b[0].w.id), ["a", "b", "c"]);
+
+  // Name -> pinned 'a' first, then 'b' ("alpha") before 'c' ("mid"), and kids sorted alphabetically with updated tree glyphs
+  const byName = S.sortBlocks(blocks, { sort: "name", pinned: ["a"] });
+  assert.deepEqual(byName.map((b) => b[0].w.id), ["a", "b", "c"]);
+  assert.deepEqual(byName[1].slice(1).map((k) => [k.w.id, k.tree]), [["b1", "├─"], ["b2", "└─"]]);
+
+  // Recent -> activeId wins, then recent/changed_at descending
+  const byRecent = S.sortBlocks(blocks, { sort: "recent", recent: { c: 1000 }, activeId: "a" });
+  assert.deepEqual(byRecent.map((b) => b[0].w.id), ["a", "c", "b"]);
+
+  // Status -> blocked blocks ('b' has blocked kid 'b1', 'c' is blocked) ahead of idle 'a'
+  const byStatus = S.sortBlocks(blocks, { sort: "status", recent: { c: 500 } });
+  assert.deepEqual(byStatus.map((b) => b[0].w.id), ["c", "b", "a"]);
 });
