@@ -99,6 +99,8 @@ export function weather(list) {
 
 // ---- demo (screenshots): a fixed cast in every state, nobody's real projects ---------------------
 
+export const demoTown = (X) => X.towns.find((t) => t.key === "petalburg") ?? X.towns[0];
+
 function demoCast(X) {
   const row = (i, kind, key, status, tab, level, subs = []) => {
     const program = { key, name: { claude: "Claude Code", codex: "Codex", gemini: "Gemini", opencode: "OpenCode", shell: "zsh", cargo: "cargo", nvim: "Neovim" }[key] ?? key, shell: key === "shell" };

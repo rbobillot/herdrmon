@@ -6,7 +6,7 @@
 import { div } from "gpui-kit";
 import { checking, focused, nextCommand, openOverlay, run, setShared, spaces } from "herdr";
 import { P, UI, txt, upper, clip, frame, FRAME_T } from "./kit.js";
-import { cast, towns, weather } from "./model.js";
+import { cast, demoTown, towns, weather } from "./model.js";
 import * as music from "./music.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
@@ -50,7 +50,7 @@ export default class Bar {
   render() {
     const X = this.X, fs = focused(), all = this.demo ? [] : spaces();
     const shown = all.find((s) => s.id === fs?.space) ?? all.find((s) => s.active);
-    const town = this.demo ? X.towns[0] : towns(X)[shown?.id] ?? X.towns[0];
+    const town = this.demo ? demoTown(X) : towns(X)[shown?.id] ?? X.towns[0];
     const tab = this.demo ? "fix login" : shown?.tabs.find((t) => t.active)?.name ?? "";
     const list = cast(X, { demo: this.demo }), w = weather(list);
     const waiting = list.filter((p) => p.kind === "agent" && p.status === "blocked");

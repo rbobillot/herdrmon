@@ -9,9 +9,9 @@
 // plays the region's weather (Groudon's drought, Kyogre's rain, Rayquaza when the skies clear).
 
 import { div, image } from "gpui-kit";
-import { checking, focused, nextCommand, run, setAgentOrder, setShared, spaces } from "herdr";
+import { checking, focused, nextCommand, run, setAgentOrder, setShared, settings, spaces } from "herdr";
 import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, effect, textWindow, pick, front } from "./kit.js";
-import { cast, towns, weather, levels, speciesAt, START_LEVEL } from "./model.js";
+import { cast, demoTown, towns, weather, levels, speciesAt, START_LEVEL } from "./model.js";
 
 const T = 16 * D; // one map block on screen
 const MSG_MS = 5000;
@@ -61,7 +61,7 @@ export default class World {
 
   fly(cx) {
     this.ray = { phase: 0 };
-    cx.timer.after(60, (cx) => { this.ray = { phase: 1 }; cx.notify(); });
+    cx.timer.after(150, (cx) => { this.ray = { phase: 1 }; cx.notify(); });
     cx.timer.after(7000, (cx) => { this.ray = null; cx.notify(); });
     this.say("RAYQUAZA flew across the sky. The weather cleared!", Date.now());
   }
@@ -88,15 +88,17 @@ export default class World {
     const list = cast(X, { space: spaceId, demo: this.demo });
     this.observe(list, cx);
     if (!this.demo) setAgentOrder(list.filter((p) => p.kind === "agent").map((p) => p.address));
-    const town = this.demo ? X.art.towns[X.towns[0].key] : X.art.towns[(towns(X)[spaceId] ?? X.towns[0]).key];
+    const town = this.demo ? X.art.towns[demoTown(X).key] : X.art.towns[(towns(X)[spaceId] ?? X.towns[0]).key];
     const spots = this.place(list, town);
-    const { width: vw, height: vh } = this.size, mw = town.w * T, mh = town.h * T;
+    const z = Number(settings().zoom ?? 1) || 1;
+    const vw = this.size.width / z, vh = this.size.height / z, mw = town.w * T, mh = town.h * T;
 
     // Camera: on the focused person, else the middle of the town; never past the map's edge.
     const me = list.find((p) => p.focused) ?? list[0];
     const [ox, oy, tw, th] = town.town;
     const at = me ? spots[me.address] : { x: ox + tw / 2, y: oy + th / 2 };
-    const camX = Math.round(Math.max(0, Math.min(mw - vw, at.x * T - vw / 2))), camY = Math.round(Math.max(0, Math.min(mh - vh, at.y * T - vh / 2)));
+    const camX = mw <= vw ? Math.round((mw - vw) / 2) : Math.round(Math.max(0, Math.min(mw - vw, at.x * T - vw / 2)));
+    const camY = mh <= vh ? Math.round((mh - vh) / 2) : Math.round(Math.max(0, Math.min(mh - vh, at.y * T - vh / 2)));
     const w = weather(list), now = Date.now();
     const msg = this.msgs.find((m) => m.from <= now && m.until > now);
 
