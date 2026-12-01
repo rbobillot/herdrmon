@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/rbobillot/herdrmon/compare/v0.9.1...v0.10.0) (2026-12-01)
+
+
+### Features
+
+* store music in herdr-app/herdrmon/music and support macOS, Linux, and Windows ([#41](https://github.com/rbobillot/herdrmon/issues/41)) ([fc0fe4d](https://github.com/rbobillot/herdrmon/commit/fc0fe4dda3c1b3625f27bf4e48a0c60d4c9b8a46))
+
 ## [0.9.1](https://github.com/rbobillot/herdrmon/compare/v0.9.0...v0.9.1) (2026-12-01)
 
 
