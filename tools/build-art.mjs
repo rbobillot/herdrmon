@@ -142,11 +142,14 @@ function iconPalettes() {
 
 function bakeMon(name, iconPal) {
   const dir = `graphics/pokemon/${name}`, out = {};
-  const icon = png(`${dir}/icon.png`);
+  const iconFile = existsSync(join(SRC, `${dir}/icon.png`)) ? `${dir}/icon.png` : `${dir}/a/icon.png`;
+  const icon = png(iconFile);
   recolor(icon, pal(`graphics/pokemon/icon_palettes/icon_palette_${iconPal[name] ?? 0}.pal`));
   out.icon = save(`mons/${name}-icon.png`, scale(keyOut(icon), K));
-  const front = png(existsSync(join(SRC, `${dir}/anim_front.png`)) ? `${dir}/anim_front.png` : `${dir}/front.png`);
-  recolor(front, pal(`${dir}/normal.pal`));
+  const frontDir = existsSync(join(SRC, `${dir}/normal/normal.pal`)) ? `${dir}/normal` : existsSync(join(SRC, `${dir}/a/front.png`)) ? `${dir}/a` : dir;
+  const palFile = existsSync(join(SRC, `${frontDir}/normal.pal`)) ? `${frontDir}/normal.pal` : `${dir}/normal.pal`;
+  const front = png(existsSync(join(SRC, `${frontDir}/anim_front.png`)) ? `${frontDir}/anim_front.png` : `${frontDir}/front.png`);
+  recolor(front, pal(palFile));
   out.front = save(`mons/${name}-front.png`, scale(keyOut(crop(front, 0, 0, 64, 64)), K));
   return out;
 }

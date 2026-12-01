@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { panes, props, run } from "herdr";
-import { P, txt, upper, clip, icon, walker, stateWord, animOn, shouldHop } from "./kit.js";
+import { P, txt, upper, clip, partnerIcon, walker, stateWord, animOn, shouldHop } from "./kit.js";
 import { cast } from "./model.js";
 
 const button = (id, label, cmd, args) => div().id(id).px(5).bg(P.cream).border(2).border_color(P.line).cursor_pointer()
@@ -21,8 +21,8 @@ export default class PaneHead {
     const lead = !who ? txt(upper(info?.title ?? ""), { size: 14 })
       : who.kind === "agent"
         ? div().flex().items_center().gap(6)
-          .child(div().h(28).w(32).overflow_hidden().child(div().mt(-6).child(icon(X, who.species, shouldHop(who, anim), `hm-ph-${pane}`, 1))))
-          .child(txt(upper(who.species), { size: 15 })).child(txt(`Lv${who.level}`, { size: 13 }))
+          .child(div().h(28).w(32).overflow_hidden().child(div().mt(who.customFile ? -2 : -6).child(partnerIcon(X, who, shouldHop(who, anim), `hm-ph-${pane}`, 1))))
+          .child(txt(upper(who.displaySpecies ?? who.species), { size: 15 })).child(txt(`Lv${who.level}`, { size: 13 }))
           .child(div().px(6).py(1).bg(P.line).rounded(3).child(stateWord(who.status)))
         : div().flex().items_center().gap(6)
           .child(div().h(28).w(18).overflow_hidden().child(div().mt(-7).ml(1).child(walker(X, who.trainer, "down", false, `hm-pw-${pane}`, 1))))

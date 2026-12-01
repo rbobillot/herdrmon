@@ -8,15 +8,20 @@ First edition: **Emerald** (Hoenn).
 
 - **Every space is a town** of Hoenn: Littleroot, Oldale, Petalburg, Rustboro… rendered tile by
   tile from the game's map data.
-- **Every agent is a trainer with a partner Pokémon.** The partner comes from the program:
-  Claude Code is a Torchic, Codex a Mudkip, Gemini a Treecko, OpenCode a Ralts… Every finished
-  task is a level, and partners evolve at the game's levels (Combusken at 16, Blaziken at 36).
+- **Every agent is a trainer with a partner Pokémon.** The 9 main agents start with the 9
+  Gen 1–3 starters: Claude Code is Charmander, Codex Mudkip, Cursor Treecko, OpenCode Squirtle,
+  Gemini Bulbasaur, Copilot Totodile, Amp Cyndaquil, Pi Torchic, Grok Chikorita (and other
+  agents get other Gen 1–3 Pokémon). Every finished task is a level, and partners evolve at
+  the game's levels (Charmeleon at 16, Charizard at 36).
+- **Custom agent sprites:** click **Sprites** (top bar or left header, or `ctrl-shift-s`) to
+  bind any Gen 1–3 Emerald Pokémon (#001–#386) or upload your own sprite image (saved under
+  `~/.config/herdr-app/herdrmon/sprites/` so updates keep it).
 - **Sub-agents are the rest of the party**, sent out around their trainer.
 - **Shells are townsfolk** dressed for what runs in them: a hiker builds, a scientist tests,
   a fisherman watches logs, Nurse Joy runs your `doctor` commands.
 - **States speak Pokémon:** working = battling a wild Pokémon out of the tall grass; waiting on
-  you = the trainer-spotted-you `!` and **Needs you!**; done = "TORCHIC grew to Lv. 17!";
-  idle = the partner asleep (`zZz`).
+  you = a `!` bobbing above the partner Pokémon and **Needs you!**; done = "CHARMANDER grew to
+  Lv. 6!"; idle = the partner asleep (`zZz`).
 - **The legendaries are the weather:** Groudon's drought when 3+ agents work, Kyogre's rain when
   2+ wait on you, and Rayquaza crosses the sky when everything is done.
 - **The left column is the POKéMON party screen** (full window height): TEAM, TOWNSFOLK, and
@@ -26,9 +31,13 @@ First edition: **Emerald** (Hoenn).
   or pick a space to travel there (`ctrl-shift-f` or click the map-name sign).
 - **The soundtrack plays in the bar**, track by track, from your own MP3 (see Music).
 
-![Rayquaza crosses the sky over Petalburg, in text window frame 5](docs/rayquaza.png)
+![Rayquaza crosses the sky over Petalburg, in text window frame 5](docs/rayquaza.gif)
 
-The screenshots use the layout's demo cast (`demo: true` in a block's props), not anyone's real
+![Customize any agent's Pokémon (Gen 1–3) or upload custom sprites](docs/sprites.png)
+
+![Hoenn Town Map (Fly) with space status pins and worktrees](docs/fly.png)
+
+The screenshots and GIF use the layout's demo cast (`demo: true` in a block's props), not anyone's real
 projects: `tools/screenshots.sh` retakes them in your Herdr window and puts everything back.
 
 See [DESIGN.md](DESIGN.md) for the full mapping, the roadmap and the plan for other editions
@@ -111,15 +120,12 @@ game's palettes, window frames and field effects. No dependencies beyond Node.
 | Left column, TEAM | an agent's card | focuses that agent |
 | Left column, TOWNSFOLK | a shell's card | focuses that shell's pane |
 | Left column, SPACES | a space / PR chip / `▸`/`▾` / `/` / `PRs on` / `Map` | selects space (`space.select`), opens PR in browser, folds worktrees, filters, toggles PRs & fetch, opens Town Map; right-click opens space menu (new/open/remove worktree, rename, close); drag reorders |
-| Left column header | `Fly` / `+` | opens the Town Map (`Fly`), or creates a new space |
+| Left column header | `Fly` / `+ New` | opens the Town Map (`Fly`) to jump to a space, or creates a new space |
+| Left column sections | `TEAM` / `TOWNSFOLK` / `SPACES` | click a section header to collapse or expand it |
 | Top bar | the map-name sign | opens the Town Map (`Fly`) |
 | Top bar | **N need(s) you!** (when agents wait) | focuses the first agent waiting on you |
-| Top bar | ⏮ ⏯ ⏭ | previous track (or the start of this one, after 3 s), play/pause, next track |
-| Top bar | the track's name (`▾`) | opens the track list under it (↑ ↓ Enter Esc): click a track to play from it, or the shown town's theme at the top |
-| Top bar | 🔊 / 🔇, **−** / **+** | mute / unmute and adjust soundtrack volume (10% steps) |
-| Top bar | **Anim on / off** | toggle sprite and weather animations on / off |
-| Top bar | **Frame N** | the next of the game's 20 text-window frames, around the terminal and the message box |
-| Top bar | **Keys** | opens the key list: what each command is bound to in your `keys.json`, or "not bound" |
+| Top bar | the music pill (`▶ 006 LITTLEROOT TOWN 100% ▾`) | opens the soundtrack dropdown with playback & volume controls (`⏮ ⏯ ⏭`, `🔊 −/+`), town theme, and track list |
+| Top bar | **Herdrmon ▾** | opens Herdrmon settings: **Agent sprites…**, **Animations** on/off, **Window frame** (1–20), and **Key bindings…** |
 | Top bar | **Settings** | opens Herdr's settings (`app.settings`) |
 | Pane header | ▸ ▾ □ ✕ | split right, split down, zoom, close |
 | Anywhere else on the top bar | drag / double-click | moves / maximises the window |
@@ -137,6 +143,7 @@ terminal with `herdr-app do herdrmon.<command>`. They reach the layout while it 
 | `herdrmon.tracks` | open the track list |
 | `herdrmon.theme` | play the shown town's theme |
 | `herdrmon.fly` | open the Hoenn Town Map (Fly) picker |
+| `herdrmon.sprites` | open the agent Pokémon & custom sprite picker |
 | `herdrmon.volume_up`, `herdrmon.volume_down` | raise / lower soundtrack volume |
 | `herdrmon.mute` | mute / unmute soundtrack |
 | `herdrmon.rayquaza` | summon Rayquaza's flyover (it also comes by itself when all the work is done) |
@@ -160,6 +167,7 @@ to: it checks you don't use those keys already):
 | `ctrl-shift-m` | `herdrmon.tracks` |
 | `ctrl-shift-y` | `herdrmon.theme` |
 | `ctrl-shift-f` | `herdrmon.fly` |
+| `ctrl-shift-s` | `herdrmon.sprites` |
 | `ctrl-shift-up` / `ctrl-shift-down` | `herdrmon.volume_up` / `herdrmon.volume_down` |
 | `ctrl-shift-0` | `herdrmon.mute` |
 | `ctrl-shift-r` | `herdrmon.rayquaza` |
@@ -190,11 +198,13 @@ terminal named `herdrmon-music`. Leaving the layout stops it.
 ## What it reads and runs
 
 - Herdr's live data (spaces, agents, terminals, panes, machines) and its shared state, where
-  it keeps levels (`herdrmon.levels`, by terminal address), towns (`herdrmon.towns`, by space id),
-  folded repos (`herdrmon.shut`), optional network PR/fetch toggle (`herdrmon.net`), the frame
-  type (`herdrmon.frame`, 1-20), animations (`herdrmon.animations`, on/off) and the player
+  it keeps levels (`herdrmon.levels`, by terminal address), custom agent sprite bindings
+  (`herdrmon.partners`, by program key), towns (`herdrmon.towns`, by space id), folded repos
+  (`herdrmon.shut`), optional network PR/fetch toggle (`herdrmon.net`), the frame type
+  (`herdrmon.frame`, 1-20), animations (`herdrmon.animations`, on/off) and the player
   (`herdrmon.music`: track, position, playing, volume, muted), plus a `localStorage` git cache
-  (`herdrmon.git.v1`) for instant startup.
+  (`herdrmon.git.v1`) for instant startup. User-uploaded custom sprite images are copied into
+  `~/.config/herdr-app/herdrmon/sprites/` so updates keep them.
   To reset levels, delete that key from `~/.config/herdr-app/shared.json`
   while Herdr is closed.
 - Local `git` (`rev-parse`, `status`) nests worktrees and watches `.git` folders, while `PRs on`

@@ -19,6 +19,8 @@ import Tracks from "./tracks.js";
 import Keys from "./keys.js";
 import Fly from "./fly.js";
 import SpaceMenu from "./menu.js";
+import Sprites from "./sprites.js";
+import Options from "./options.js";
 
 class Frame {
   init(pr, X) { this.X = X; this.side = pr.side ?? "top"; }
@@ -35,7 +37,7 @@ class Frame {
   }
 }
 
-const ROLES = { bar: Bar, "party-head": PartyHead, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks, keys: Keys, fly: Fly, "space-menu": SpaceMenu };
+const ROLES = { bar: Bar, "party-head": PartyHead, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks, keys: Keys, fly: Fly, "space-menu": SpaceMenu, sprites: Sprites, options: Options };
 
 export default class Herdrmon extends View {
   init(p, cx) {

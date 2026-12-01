@@ -5,15 +5,16 @@ import { div } from "gpui-kit";
 import { Input, InputState, ScrollHandle } from "gpui-base";
 import { closeOverlay, focused, panes, props, run, spaces } from "herdr";
 import { P, UI, clip, stateWord, txt, upper } from "./kit.js";
-import { towns } from "./model.js";
+import { demoSpaces, towns } from "./model.js";
 import { gitStore } from "./git.js";
 import { HOENN_MAP, filterBlocks, gymBadge, nestSpaces, placeText, repoColor, toBlocks, whereOf } from "./spaces.js";
 
 const CELL = 20;
 
 export default class Fly {
-  init(_pr, X, cx) {
+  init(pr, X, cx) {
     this.X = X;
+    this.demo = !!pr.demo;
     this.sel = 0;
     this.townFilter = null;
     this.query = "";
@@ -27,7 +28,7 @@ export default class Fly {
       cx.notify();
     });
     this.input.on("submit", () => this.flySelected());
-    this.unsub = gitStore.subscribe(cx);
+    this.unsub = this.demo ? null : gitStore.subscribe(cx);
     this.input.focus();
     cx.timer.after(40, () => this.input?.focus());
   }
@@ -38,22 +39,27 @@ export default class Fly {
   }
 
   rows() {
-    const X = this.X, all = spaces(), ps = panes(), git = gitStore.snapshot();
-    const map = towns(X, all, git, ps);
-    const list = all.map((w, i) => ({ w, i, g: git[whereOf(w, ps)] ?? null }));
+    const X = this.X;
+    const demoData = this.demo ? demoSpaces(X) : null;
+    const all = this.demo ? demoData.all : spaces();
+    const ps = this.demo ? [] : panes();
+    const git = this.demo ? demoData.git : gitStore.snapshot();
+    const map = this.demo ? demoData.map : towns(X, all, git, ps);
+    const list = all.map((w, i) => ({ w, i, g: git[this.demo ? w.folder : whereOf(w, ps)] ?? null }));
     const nested = nestSpaces(list);
     let blocks = toBlocks(nested);
     if (this.townFilter) {
       blocks = blocks.filter((b) => b.some((r) => !r.ghost && map[r.w.id]?.key === this.townFilter));
     }
-    blocks = filterBlocks(blocks, this.query, (w) => map[w.id], (r) => (r.g ? gitStore.prFor(whereOf(r.w, ps)) : null));
+    const prOf = (r) => (r.g ? (this.demo ? demoData.prFor(r.w.folder) : gitStore.prFor(whereOf(r.w, ps))) : null);
+    blocks = filterBlocks(blocks, this.query, (w) => map[w.id], prOf);
     const flat = blocks.flat().filter((r) => !r.ghost);
-    return { map, ps, flat, all };
+    return { map, ps, flat, all, demoData };
   }
 
   flyTo(spaceId) {
     if (!spaceId) return;
-    run("space.select", { id: spaceId });
+    if (!this.demo) run("space.select", { id: spaceId });
     closeOverlay(props()?.overlay);
   }
 
@@ -64,7 +70,7 @@ export default class Fly {
   }
 
   render() {
-    const X = this.X, fs = focused(), { map, ps, flat, all } = this.rows();
+    const X = this.X, fs = focused(), { map, ps, flat, all, demoData } = this.rows();
     if (this.sel >= flat.length) this.sel = Math.max(0, flat.length - 1);
 
     // Group spaces per town key for the Hoenn map pins.
@@ -113,7 +119,7 @@ export default class Fly {
     const rowEl = (r, i) => {
       const { w, g, tree, route } = r;
       const t = map[w.id];
-      const pr = g ? gitStore.prFor(whereOf(w, ps)) : null;
+      const pr = g ? (this.demo ? demoData.prFor(w.folder) : gitStore.prFor(whereOf(w, ps))) : null;
       const gb = gymBadge(pr);
       const tail = g ? placeText({ name: w.name, repo: g.name, branch: g.branch, tree }).tail : "";
       const selected = i === this.sel;
