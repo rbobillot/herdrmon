@@ -6,6 +6,7 @@
 //   pane   a pane's header: the battle name box
 //   frame  one side of the text window frame around the terminals (props.side)
 //   tracks the soundtrack's track list (a popup from the bar's player)
+//   keys   the key list (a popup from the bar's Keys button)
 
 import { View, div, image } from "gpui-kit";
 import { props, shared } from "herdr";
@@ -15,6 +16,7 @@ import Party from "./party.js";
 import World from "./world.js";
 import PaneHead from "./pane.js";
 import Tracks from "./tracks.js";
+import Keys from "./keys.js";
 
 class Frame {
   init(pr, X) { this.X = X; this.side = pr.side ?? "top"; }
@@ -31,7 +33,7 @@ class Frame {
   }
 }
 
-const ROLES = { bar: Bar, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks };
+const ROLES = { bar: Bar, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks, keys: Keys };
 
 export default class Herdrmon extends View {
   init(p, cx) {

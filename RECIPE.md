@@ -87,8 +87,10 @@ pixel is 2 logical px. Top to bottom:
   first waiting agent; the pane buttons `pane.split` right / down, `pane.zoom`, `pane.close`;
   `Frame N` cycles the 20 window frames (`shared("herdrmon.frame")`); the track name opens the
   track list popup (360×520): click a track to play from it, or the shown town's theme on top.
+  `Keys` opens the key list popup (360×420): each command with its binding read live from
+  `keys()`, or "not bound".
 - **Commands** (`herdrmon.<name>`, from keys or `herdr-app do`): `play`, `next`, `prev`, `stop`,
-  `tracks`, `theme`, `rayquaza`, `frame`. `KEYS.json` suggests ctrl-shift-p . , m y r o, plus
+  `tracks`, `theme`, `rayquaza`, `frame`, `keys`. `KEYS.json` suggests ctrl-shift-p . , m y r o k, plus
   ctrl-shift-j / b for `layout.toggle` of `world` / `party`, only in `layout:Herdrmon-Emerald`.
 - **Music**: one full-soundtrack MP3 the person brings, indexed into tracks; ⏮ goes to this
   track's start after 3 s, else the one before. It plays to the end of the soundtrack and stops

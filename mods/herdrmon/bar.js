@@ -1,6 +1,7 @@
 // The top bar: the map-name sign the game slides in when you enter a town (the shown space's town
 // and tab), the soundtrack player, the weather, how many trainers battle or wait, the clock, and
-// OPTION, which cycles the window frame through the game's 20 frame types as its options menu does.
+// OPTION, which cycles the window frame through the game's 20 frame types as its options menu does,
+// and Keys, which lists the key bindings.
 
 import { div } from "gpui-kit";
 import { checking, focused, nextCommand, openOverlay, run, setShared, spaces } from "herdr";
@@ -27,6 +28,7 @@ export default class Bar {
   command(c) {
     const ix = this.index, X = this.X;
     if (c === "frame") setShared("herdrmon.frame", (X.frameN() % 20) + 1);
+    if (c === "keys") return this.keyList();
     if (!ix) return;
     if (c === "play") music.toggle(ix);
     else if (c === "next") music.skip(ix, 1);
@@ -39,6 +41,8 @@ export default class Bar {
       if (n) music.play(ix, n - 1);
     }
   }
+
+  keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 360, height: 420 }); }
 
   // Leaving the layout or quitting Herdr stops the music (the player lives in herdr-core).
   async close() { await music.stop(); }
@@ -66,7 +70,8 @@ export default class Bar {
         .child(txt(`${waiting.length} need${waiting.length > 1 ? "" : "s"} you!`, { size: 14, color: P.paper, shadow: P.line })).loop("opacity", { from: 0.55, to: 1, period: 900 })))
       .child(div().font_family(UI).text_size(13).text_color(P.paper).child(`${w.working} working`))
       .child(txt(clock, { size: 16, color: P.paper, shadow: P.line }))
-      .child(knob("hm-option", `Frame ${n}`, () => setShared("herdrmon.frame", (n % 20) + 1)));
+      .child(knob("hm-option", `Frame ${n}`, () => setShared("herdrmon.frame", (n % 20) + 1)))
+      .child(knob("hm-keys", "Keys", () => this.keyList()));
   }
 
   // ◀◀ ▶/❚❚ ▶▶ and the track's name; the name opens the track list.
