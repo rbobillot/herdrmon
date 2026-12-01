@@ -4,7 +4,7 @@
 import { div } from "gpui-kit";
 import { ScrollHandle } from "gpui-base";
 import { appHome, checking, closeOverlay, focused, props, spaces } from "herdr";
-import { P, UI, txt, upper } from "./kit.js";
+import { P, txt, uiFont, upper } from "./kit.js";
 import { towns } from "./model.js";
 import * as music from "./music.js";
 
@@ -33,20 +33,20 @@ export default class Tracks {
   close() { this.scroll?.release(); }
 
   render(cx) {
-    const X = this.X, ix = this.index;
+    const X = this.X, ix = this.index, ui = uiFont();
     if (!ix) {
       const musicDir = `${appHome()}/herdrmon/music`;
       const cmdBox = (label, cmd) => div().flex().flex_col().gap(2).px(8).py(6).bg(P.seaLo).border(1).border_color("#4a88c8").rounded(4)
-        .child(div().font_family(UI).text_size(11.5).text_color(P.gold).child(label))
-        .child(div().font_family(UI).text_size(11).text_color(P.paper).whitespace_normal().child(cmd));
+        .child(div().font_family(ui).text_size(11.5).text_color(P.gold).child(label))
+        .child(div().font_family(ui).text_size(11).text_color(P.paper).whitespace_normal().child(cmd));
       return div().id("hm-tracks-empty").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
         .track_focus(this.focus)
         .on_key_down((e) => { if (e.key === "escape" || e.keystroke === "escape") closeOverlay(props()?.overlay); })
         .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
           .child(txt(`${X.title} SOUNDTRACK`, { size: 16, color: P.paper, shadow: P.line }))
-          .child(div().font_family(UI).text_size(11.5).text_color("#d4e8fc").child(this.loaded ? "Not indexed" : "Loading…")))
+          .child(div().font_family(ui).text_size(11.5).text_color("#d4e8fc").child(this.loaded ? "Not indexed" : "Loading…")))
         .child(div().flex_1().flex().flex_col().gap(8).p(10)
-          .child(div().font_family(UI).text_size(12.5).text_color(P.paper).whitespace_normal()
+          .child(div().font_family(ui).text_size(12.5).text_color(P.paper).whitespace_normal()
             .child(`The repo doesn't ship copyrighted audio. Put your audio in ${musicDir}/ and re-run install (then toggle layouts ⌃⇧L twice):`))
           .child(cmdBox("1. Full-soundtrack file (auto-detected in herdrmon/music/ or ~/Music)",
             "node tools/install.mjs --music <file.mp3>\nYouTube source: https://www.youtube.com/watch?v=iLd1OoCQNLs"))
@@ -54,7 +54,7 @@ export default class Tracks {
             "node tools/install.mjs --music <audio> --tracks <timestamps.txt>"))
           .child(cmdBox("3. Folder of per-track files (mp3, m4a, wav, aiff, flac)",
             "node tools/install.mjs --music <folder/>"))
-          .child(div().font_family(UI).text_size(11).text_color("#a8c0d8").whitespace_normal()
+          .child(div().font_family(ui).text_size(11).text_color("#a8c0d8").whitespace_normal()
             .child("Works on macOS (afplay), Linux (ffplay/mpv/vlc), and Windows (PowerShell MediaPlayer). See README (Music).")));
     }
     const p = music.position(ix); this.n = p.n;
@@ -73,16 +73,16 @@ export default class Tracks {
       .on_mouse_down("left", stop)
       .when(!!tip, (e) => e.tooltip(tip))
       .on_click(onClick)
-      .child(div().font_family(UI).text_size(12.5).text_color(P.paper).child(label));
+      .child(div().font_family(ui).text_size(12.5).text_color(P.paper).child(label));
 
     const row = (t, i) => div().id(`hm-tr-${i}`).flex().items_center().gap(8).px(8).py(3).cursor_pointer()
       .bg(i === p.n ? P.pick : i === cur ? P.seaHi : i % 2 ? "#24578c" : P.sea)
       .border_l(3).border_color(i === cur ? P.gold : i === p.n ? P.gold : "#00000000")
       .hover((s) => s.bg(i === p.n ? P.pick : P.seaHi))
       .on_click(() => { this.sel = i; music.play(ix, i); })
-      .child(div().w(28).font_family(UI).text_size(12).text_color(i === p.n ? P.paper : "#a8c0d8").child(String(t.n).padStart(3, "0")))
+      .child(div().w(28).font_family(ui).text_size(12).text_color(i === p.n ? P.paper : "#a8c0d8").child(String(t.n).padStart(3, "0")))
       .child(div().flex_1().min_w(0).truncate().child(txt(upper(t.name), { size: 14, color: P.paper, shadow: P.line })))
-      .child(div().font_family(UI).text_size(12).text_color(i === p.n ? P.paper : "#a8c0d8").child(music.fmt(t.dur)));
+      .child(div().font_family(ui).text_size(12).text_color(i === p.n ? P.paper : "#a8c0d8").child(music.fmt(t.dur)));
 
     return div().id("hm-tracks").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
       .track_focus(this.focus)
@@ -104,7 +104,7 @@ export default class Tracks {
       })
       .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
         .child(txt(`${X.title} SOUNDTRACK`, { size: 16, color: P.paper, shadow: P.line }))
-        .child(div().font_family(UI).text_size(12).text_color("#d4e8fc").child(`${ix.tracks.length} tracks`)))
+        .child(div().font_family(ui).text_size(12).text_color("#d4e8fc").child(`${ix.tracks.length} tracks`)))
       // First item: transport & volume controls
       .child(div().flex_none().flex().items_center().justify_between().gap(6).px(8).py(6).bg(P.seaLo).border_b(2).border_color(P.line)
         .child(div().flex().items_center().gap(4)
@@ -114,7 +114,7 @@ export default class Tracks {
         .child(div().flex().items_center().gap(4)
           .child(ctrl("hm-tr-mute", speaker, () => music.toggleMute(ix), { tip: muted ? "Unmute" : "Mute" }))
           .child(ctrl("hm-tr-vdown", "−", (_e, c) => music.setVolume(ix, p.vol - 10, c), { tip: "Volume down" }))
-          .child(div().w(36).flex().justify_center().font_family(UI).text_size(12).text_color(muted ? "#88a8c8" : P.paper).child(`${p.vol}%`))
+          .child(div().w(36).flex().justify_center().font_family(ui).text_size(12).text_color(muted ? "#88a8c8" : P.paper).child(`${p.vol}%`))
           .child(ctrl("hm-tr-vup", "+", (_e, c) => music.setVolume(ix, p.vol + 10, c), { tip: "Volume up" }))))
       .when(themeIdx >= 0, (e) => e.child(div().id("hm-theme").px(10).py(6).bg("#2f6dad").border_b(2).border_color(P.line).cursor_pointer().hover((s) => s.bg(P.seaHi))
         .on_click(() => { this.sel = themeIdx; music.play(ix, themeIdx); })

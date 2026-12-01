@@ -3,7 +3,7 @@
 
 import { div } from "gpui-kit";
 import { keys } from "herdr";
-import { P, UI, txt } from "./kit.js";
+import { P, txt, uiFont } from "./kit.js";
 
 const toggle = (id) => (a) => /layout\.toggle/.test(a) && new RegExp(`["':\\s]${id}["'}\\s]|${id}$`).test(a);
 const cmd = (c) => (a) => a.includes(`herdrmon.${c}`);
@@ -38,6 +38,7 @@ export default class Keys {
   render() {
     const X = this.X;
     // Herdrmon's own layout section first, then any other that binds the same action.
+    const ui = uiFont();
     const all = this.demo ? [] : (keys() ?? []).map((b) => ({ ...b, a: typeof b.action === "string" ? b.action : JSON.stringify(b.action) }));
     const find = (m) => all.filter((b) => m(b.a)).sort((a, b) => (/herdrmon/i.test(b.section) ? 1 : 0) - (/herdrmon/i.test(a.section) ? 1 : 0));
     const rows = ROWS.map(([label, m]) => [label, find(m)]);
@@ -46,15 +47,15 @@ export default class Keys {
       .child(div().flex_1().min_w(0).truncate().child(txt(label, { size: 14, color: P.paper, shadow: P.line })))
       .child(b.length
         ? div().flex().gap(4).children(b.slice(0, 2).map((x) => div().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
-          .child(div().font_family(UI).text_size(13).text_color(P.gold).child(pretty(x.keys)))))
-        : div().font_family(UI).text_size(12).text_color("#a8c0d8").child("not bound"));
+          .child(div().font_family(ui).text_size(13).text_color(P.gold).child(pretty(x.keys)))))
+        : div().font_family(ui).text_size(12).text_color("#a8c0d8").child("not bound"));
     return div().id("hm-keys").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
       .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
         .child(txt(`${X.title} KEYS`, { size: 16, color: P.paper, shadow: P.line }))
-        .child(div().font_family(UI).text_size(12).text_color("#d4e8fc").child(`${bound}/${ROWS.length} bound`)))
+        .child(div().font_family(ui).text_size(12).text_color("#d4e8fc").child(`${bound}/${ROWS.length} bound`)))
       .child(div().flex_1().min_h(0).overflow_y_scroll().children(rows.map(row)))
       .child(div().px(10).py(6).bg(P.seaLo).border_t(2).border_color(P.line)
-        .child(div().font_family(UI).text_size(12).text_color("#d4e8fc").whitespace_normal().child(bound < ROWS.length
+        .child(div().font_family(ui).text_size(12).text_color("#d4e8fc").whitespace_normal().child(bound < ROWS.length
           ? "Not bound: ask your agent to merge KEYS.json into ~/.config/herdr-app/keys.json (README, Keys). Every action also runs as `herdr-app do herdrmon.<command>`."
           : "Change them in ~/.config/herdr-app/keys.json. Every action also runs as `herdr-app do herdrmon.<command>`.")));
   }

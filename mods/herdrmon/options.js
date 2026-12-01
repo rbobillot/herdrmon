@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { checking, closeOverlay, openOverlay, props, setShared, shared } from "herdr";
-import { P, UI, animPref, clip, txt, upper } from "./kit.js";
+import { P, animPref, clip, txt, uiFont, upper } from "./kit.js";
 import { netEnabled } from "./git.js";
 import { SPACE_SORTS } from "./spaces.js";
 import * as music from "./music.js";
@@ -45,6 +45,12 @@ export default class Options {
     openOverlay({ mod: "herdrmon", props: { role: "sprites", edition: this.X.key }, kind: "dialog", width: 860, height: 560 });
   }
 
+  openFonts() {
+    const id = props()?.overlay;
+    closeOverlay(id);
+    openOverlay({ mod: "herdrmon", props: { role: "fonts", edition: this.X.key }, kind: "dialog", width: 820, height: 540 });
+  }
+
   openKeys() {
     const id = props()?.overlay;
     closeOverlay(id);
@@ -53,6 +59,7 @@ export default class Options {
 
   render() {
     const X = this.X;
+    const ui = uiFont();
     const n = X.frameN?.() ?? 1;
     const pref = animPref();
     const sfxOn = shared("herdrmon.sfx") === true;
@@ -68,13 +75,13 @@ export default class Options {
       .on_mouse_down("left", stop)
       .when(!!tip, (e) => e.tooltip(tip))
       .on_click(onClick)
-      .child(div().font_family(UI).text_size(11).text_color(P.paper).child(label));
+      .child(div().font_family(ui).text_size(11).text_color(P.paper).child(label));
 
     const row = (id, label, right, onClick) => div().id(id)
       .flex().items_center().justify_between().gap(8).px(10).py(6).cursor_pointer()
       .bg(P.sea).hover((s) => s.bg(P.seaHi))
       .on_click(onClick)
-      .child(div().font_family(UI).text_size(12.5).text_color(P.paper).child(label))
+      .child(div().font_family(ui).text_size(12.5).text_color(P.paper).child(label))
       .when(!!right, (e) => e.child(right));
 
     const musicBlock = () => {
@@ -83,8 +90,8 @@ export default class Options {
         return div().id("hm-opt-music-empty").px(10).py(6).bg(P.sea).flex().items_center().justify_between().gap(8)
           .when(this.loaded, (e) => e.cursor_pointer().hover((s) => s.bg(P.seaHi)).on_click(() => this.openTracks())
             .tooltip("Click to see how to add your soundtrack (single file, --tracks, or folder)"))
-          .child(div().font_family(UI).text_size(12.5).text_color(P.paper).child("Soundtrack"))
-          .child(div().font_family(UI).text_size(11).text_color(this.loaded ? P.gold : "#a8c0d8")
+          .child(div().font_family(ui).text_size(12.5).text_color(P.paper).child("Soundtrack"))
+          .child(div().font_family(ui).text_size(11).text_color(this.loaded ? P.gold : "#a8c0d8")
             .child(this.loaded ? "No soundtrack: see README ›" : "Loading…"));
       }
       const p = music.position(ix), t = ix.tracks[p.n];
@@ -97,10 +104,10 @@ export default class Options {
           .on_click(() => this.openTracks())
           .tooltip("Open full soundtrack list")
           .child(div().flex().items_center().gap(5).min_w(0).flex_1()
-            .child(div().font_family(UI).text_size(11).text_color(p.playing ? P.gold : "#a8c0d8").child(p.playing ? "▶" : "⏸"))
-            .child(div().font_family(UI).text_size(12).text_color(P.paper).truncate()
+            .child(div().font_family(ui).text_size(11).text_color(p.playing ? P.gold : "#a8c0d8").child(p.playing ? "▶" : "⏸"))
+            .child(div().font_family(ui).text_size(12).text_color(P.paper).truncate()
               .child(`${String(t.n).padStart(3, "0")} ${clip(upper(t.name), 22)}`)))
-          .child(div().font_family(UI).text_size(10.5).text_color(P.gold).flex_none().child("Tracks ›")))
+          .child(div().font_family(ui).text_size(10.5).text_color(P.gold).flex_none().child("Tracks ›")))
         .child(div().flex().items_center().justify_between().gap(6)
           .child(div().flex().items_center().gap(3)
             .child(pill("hm-opt-tr-prev", "⏮", (e, cx) => { cx.stop_propagation(); music.skip(ix, -1); }, { tip: "Previous track" }))
@@ -109,7 +116,7 @@ export default class Options {
           .child(div().flex().items_center().gap(3)
             .child(pill("hm-opt-tr-mute", speaker, (e, cx) => { cx.stop_propagation(); music.toggleMute(ix); }, { tip: muted ? "Unmute" : "Mute" }))
             .child(pill("hm-opt-tr-vdown", "−", (e, c) => { c.stop_propagation(); music.setVolume(ix, p.vol - 10, c); }, { tip: "Volume down" }))
-            .child(div().w(34).flex().justify_center().font_family(UI).text_size(11).text_color(muted ? "#88a8c8" : P.paper).child(`${p.vol}%`))
+            .child(div().w(34).flex().justify_center().font_family(ui).text_size(11).text_color(muted ? "#88a8c8" : P.paper).child(`${p.vol}%`))
             .child(pill("hm-opt-tr-vup", "+", (e, c) => { c.stop_propagation(); music.setVolume(ix, p.vol + 10, c); }, { tip: "Volume up" }))));
     };
 
@@ -121,8 +128,12 @@ export default class Options {
       .child(musicBlock())
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-sprites", "Agent sprites…",
-        div().font_family(UI).text_size(11).text_color("#d4e8fc").child("Gen 1–3 / custom"),
+        div().font_family(ui).text_size(11).text_color("#d4e8fc").child("Gen 1–3 / custom"),
         () => this.openSprites()))
+      .child(div().h(1).bg(P.seaLo))
+      .child(row("hm-opt-fonts", "Fonts…",
+        div().font_family(ui).text_size(11).text_color("#d4e8fc").child("Region / Pixel / UI / Term"),
+        () => this.openFonts()))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-anim", "Animations",
         pill("hm-opt-anim-pill", pref ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.animations", !pref); }, { active: pref }),
@@ -139,19 +150,19 @@ export default class Options {
       .child(row("hm-opt-sort", "Sort spaces",
         div().flex().items_center().gap(4)
           .child(pill("hm-opt-sort-prev", "◂", (_e, cx) => { cx.stop_propagation(); stepSort(-1); }))
-          .child(div().w(56).flex().justify_center().font_family(UI).text_size(11.5).text_color(P.paper).child(sortCur.label))
+          .child(div().w(56).flex().justify_center().font_family(ui).text_size(11.5).text_color(P.paper).child(sortCur.label))
           .child(pill("hm-opt-sort-next", "▸", (_e, cx) => { cx.stop_propagation(); stepSort(1); })),
         () => stepSort(1)).tooltip("Order of spaces: Manual, Recent, Name, or Status (pinned always stay first)"))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-frame", "Window frame",
         div().flex().items_center().gap(4)
           .child(pill("hm-opt-fr-prev", "◂", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.frame", ((n + 18) % 20) + 1); }))
-          .child(div().w(48).flex().justify_center().font_family(UI).text_size(11.5).text_color(P.paper).child(`${n} / 20`))
+          .child(div().w(48).flex().justify_center().font_family(ui).text_size(11.5).text_color(P.paper).child(`${n} / 20`))
           .child(pill("hm-opt-fr-next", "▸", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.frame", (n % 20) + 1); })),
         () => setShared("herdrmon.frame", (n % 20) + 1)))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-keys", "Key bindings…",
-        div().font_family(UI).text_size(11).text_color("#d4e8fc").child("Shortcuts"),
+        div().font_family(ui).text_size(11).text_color("#d4e8fc").child("Shortcuts"),
         () => this.openKeys()));
   }
 }

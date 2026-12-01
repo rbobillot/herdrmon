@@ -10,7 +10,7 @@
 
 import { div, image } from "gpui-kit";
 import { checking, focused, nextCommand, panes, playSound, run, setAgentOrder, setShared, settings, shared, spaces, window } from "herdr";
-import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, partnerIcon, effect, flick, shinySparkle, textWindow, pick, front, animOn, shouldHop } from "./kit.js";
+import { D, P, txt, upper, clip, hash, walker, walkerSize, icon, partnerIcon, effect, flick, shinySparkle, textWindow, pick, front, animOn, shouldHop } from "./kit.js";
 import { cast, demoTown, towns, weather, levels, speciesAt, shinyOdds, START_LEVEL } from "./model.js";
 import { isShiny } from "./shiny.js";
 import { monLabel } from "./editions/pokedex.js";

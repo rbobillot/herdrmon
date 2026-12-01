@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { checking, focused, nextCommand, openOverlay, panes, run, setShared, spaces, window } from "herdr";
-import { P, UI, txt, upper, clip, frame, frameT, animPref, animOn, blockShown } from "./kit.js";
+import { P, txt, uiFont, upper, clip, frame, frameT, animPref, animOn, blockShown } from "./kit.js";
 import { cast, demoSpaces, demoTown, tabMeta, towns, weather } from "./model.js";
 import { gitStore } from "./git.js";
 import * as music from "./music.js";
@@ -12,7 +12,7 @@ import * as music from "./music.js";
 const stop = (_e, cx) => cx.stop_propagation();
 const knob = (id, label, onClick, { wide = false, tip = null } = {}) => div().id(id).flex_none().px(wide ? 8 : 6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
   .cursor_pointer().hover((s) => s.bg(P.sea)).on_mouse_down("left", stop).when(!!tip, (e) => e.tooltip(tip)).on_click(onClick)
-  .child(div().font_family(UI).text_size(13).text_color(P.paper).child(label));
+  .child(div().font_family(uiFont()).text_size(13).text_color(P.paper).child(label));
 
 export default class Bar {
   init(pr, X, cx) {
@@ -41,6 +41,7 @@ export default class Bar {
     if (c === "keys") return this.keyList();
     if (c === "fly") return this.openFly();
     if (c === "sprites") return this.openSprites();
+    if (c === "fonts") return this.openFonts();
     if (c === "options") return this.openOptions();
     if (!ix) return;
     if (c === "play") music.toggle(ix);
@@ -74,7 +75,7 @@ export default class Bar {
   openOptions() {
     const b = this.optionsBounds;
     const at = b ? { x: Math.max(8, Math.round(b.x + b.width - 304)), y: Math.round(b.y + b.height + 4) } : undefined;
-    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 304, height: 348, ...(at ? { at } : {}) });
+    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 304, height: 382, ...(at ? { at } : {}) });
   }
 
   openTabs(spaceId) {
@@ -86,6 +87,8 @@ export default class Bar {
   keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 360, height: 420 }); }
 
   openSprites() { openOverlay({ mod: "herdrmon", props: { role: "sprites", edition: this.X.key }, kind: "dialog", width: 860, height: 560 }); }
+
+  openFonts() { openOverlay({ mod: "herdrmon", props: { role: "fonts", edition: this.X.key }, kind: "dialog", width: 820, height: 540 }); }
 
   // Leaving the layout or quitting Herdr stops the music (the player lives in herdr-core).
   async close() { this.unsub?.(); await music.stop(); }
@@ -108,6 +111,7 @@ export default class Bar {
       return anim ? el.loop("opacity", { from: 0.55, to: 1, period: 900 }) : el;
     };
     const wInfo = window();
+    const ui = uiFont();
     const sysButtons = wInfo?.buttons !== false;
     const leftPad = !blockShown("party") && sysButtons ? 84 : 6;
     const winBtns = !sysButtons ? div().flex_none().flex().items_center().gap(3)
@@ -116,7 +120,7 @@ export default class Bar {
       .child(div().id("hm-win-close").flex_none().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
         .cursor_pointer().hover((s) => s.bg(P.blocked)).on_mouse_down("left", stop).tooltip("Close window")
         .on_click(() => run("window.close", {}))
-        .child(div().font_family(UI).text_size(13).text_color(P.paper).child("✕"))) : null;
+        .child(div().font_family(ui).text_size(13).text_color(P.paper).child("✕"))) : null;
     return div().id("hm-bar").size_full().flex().items_center().gap(8).pl(leftPad).pr(10).bg(P.emeraldLo)
       .child(div().id("hm-sign").flex_none().relative().h_full().py(0).cursor_pointer()
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.signBounds = e.bounds ?? null; })
@@ -128,20 +132,20 @@ export default class Bar {
       .child(this.tabsStrip(shown, list, ps))
       .when(!!w.text, (e) => e.child(txt(w.text, { size: 14, color: w.kind === "rain" ? "#a8d0ff" : "#ffd070", shadow: P.line })))
       .when(waiting.length > 0, (e) => e.child(waitChip()))
-      .child(div().font_family(UI).text_size(13).text_color(P.paper).child(`${w.working} working`))
+      .child(div().font_family(ui).text_size(13).text_color(P.paper).child(`${w.working} working`))
       .when(!this.demo && this.loaded && !this.index, (e) => e.child(div().id("hm-no-music").flex_none().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
         .cursor_pointer().hover((s) => s.bg(P.sea))
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.optionsBounds = e.bounds ?? null; })
         .on_click(() => this.openTracks())
         .tooltip("No soundtrack indexed — see README (Music) or click for install commands")
-        .child(div().font_family(UI).text_size(11.5).text_color("#a8c0d8").child("♪ no soundtrack: see README"))))
+        .child(div().font_family(ui).text_size(11.5).text_color("#a8c0d8").child("♪ no soundtrack: see README"))))
       .child(txt(clock, { size: 16, color: P.paper, shadow: P.line }))
       .child(div().id("hm-options").flex_none().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
         .cursor_pointer().hover((s) => s.bg(P.sea))
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.optionsBounds = e.bounds ?? null; })
         .on_click(() => this.openOptions())
-        .tooltip("Herdrmon settings (Soundtrack, Sprites, Animations, PRs, Frame, Keys)")
-        .child(div().flex().items_center().gap(4).font_family(UI).text_size(13).text_color(P.paper)
+        .tooltip("Herdrmon settings (Soundtrack, Sprites, Fonts, Animations, PRs, Frame, Keys)")
+        .child(div().flex().items_center().gap(4).font_family(ui).text_size(13).text_color(P.paper)
           .child("Herdrmon")
           .child(div().text_size(11).text_color(P.shade).child("▾"))))
       .child(knob("hm-settings", "Settings", () => run("app.settings", {}), { tip: "Open Herdr settings" }))
@@ -149,6 +153,7 @@ export default class Bar {
   }
 
   tabsStrip(shown, list, ps = []) {
+    const ui = uiFont();
     const tabs = shown?.tabs ?? [];
     const statusColor = { blocked: P.blocked, working: P.working, done: P.done };
     const tabsW = this.tabsW ?? 520;
@@ -188,9 +193,9 @@ export default class Bar {
           .on_click(() => { if (!this.demo) run("tab.select", { id: t.id }); })
           .child(svg(meta.icon).size(12).flex_none().text_color(active ? P.gold : "#9ec4ea"))
           .when(!!dot, (e) => e.child(div().w(6).h(6).rounded(3).flex_none().bg(dot)))
-          .child(div().font_family(UI).text_size(12.5).text_color(active ? P.paper : "#c8dcf0").child(label))
+          .child(div().font_family(ui).text_size(12.5).text_color(active ? P.paper : "#c8dcf0").child(label))
           .when(tabs.length > 1, (e) => e.child(div().id(`hm-tab-x-${t.id}`).flex_none().px(2).rounded(2)
-            .font_family(UI).text_size(11).text_color(active ? "#d8ecff" : "#88a8c8")
+            .font_family(ui).text_size(11).text_color(active ? "#d8ecff" : "#88a8c8")
             .hover((s) => s.text_color(P.blocked))
             .on_mouse_down("left", stop)
             .on_click((_e, cx) => { cx.stop_propagation(); if (!this.demo) run("tab.close", { id: t.id }); })
@@ -202,7 +207,7 @@ export default class Bar {
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.tabsMoreBounds = e.bounds ?? null; })
         .tooltip(`All ${tabs.length} tabs in this space`)
         .on_click(() => this.openTabs(shown?.id))
-        .child(div().flex().items_center().gap(4).font_family(UI).text_size(12).text_color(P.gold)
+        .child(div().flex().items_center().gap(4).font_family(ui).text_size(12).text_color(P.gold)
           .child(`Tabs (${tabs.length})`)
           .child(div().text_size(10.5).text_color(P.paper).child("▾")))))
       .when(!!shown, (e) => e.child(div().id("hm-tab-new").flex_none().px(6).py(2).rounded(4).cursor_pointer()
@@ -211,6 +216,6 @@ export default class Bar {
         .on_mouse_down("left", stop)
         .tooltip("New tab")
         .on_click(() => { if (!this.demo) run("tab.new", { space: shown.id }); })
-        .child(div().font_family(UI).text_size(12.5).text_color(P.paper).child("+"))));
+        .child(div().font_family(ui).text_size(12.5).text_color(P.paper).child("+"))));
   }
 }
