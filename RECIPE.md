@@ -21,7 +21,8 @@ pixel is 2 logical px. Top to bottom:
      `#d0d0c8` drop shadow one game pixel down-right) and `· TAB NAME` (14 px, `#707070`, cut at 24),
      inside the current text window frame.
    - The **player**: three 13 px knobs ⏮ ⏯ ⏭ (`#183c68`, 2 px `#303030` border, `#286098` on hover),
-     then `♪ paused` / `♪` and `006 LITTLEROOT TOWN` (14 px). Hidden when no soundtrack is indexed.
+     the track dropdown (`♪ paused` / `♪`, `006 LITTLEROOT TOWN`, `▾`, clipped at 20), and the volume
+     controls (`🔊`/`🔈`/`🔇`, `−`, percentage, `+`). Shows a README hint when no soundtrack is indexed.
    - On the right: the weather line (14 px, `The sunlight is extremely harsh!` in `#ffd070`,
      `It started to rain heavily!` in `#a8d0ff`), a red `N needs you!` chip (`#f85838`, opacity
      pulsing 0.55–1 every 900 ms) when agents wait, `N working` (Geist 13), the clock `HH:MM`
@@ -89,12 +90,15 @@ pixel is 2 logical px. Top to bottom:
   (`pane.focus`); party cards the same; a space in SPACES `space.select`; `N needs you!` focuses the
   first waiting agent; the pane buttons `pane.split` right / down, `pane.zoom`, `pane.close`;
   `Frame N` cycles the 20 window frames (`shared("herdrmon.frame")`); `Anim on/off` toggles animations
-  (`shared("herdrmon.animations")`); the track name opens the
-  track list popup (360×520): click a track to play from it, or the shown town's theme on top.
+  (`shared("herdrmon.animations")`); the track dropdown opens the
+  track list popup (360×520) anchored below it, scrolled to the playing track (↑ ↓ Enter Esc):
+  click a track to play from it, or the shown town's theme on top. `🔊`/`−`/`+` mute or adjust
+  volume (with a curved gain for `afplay -v`).
   `Keys` opens the key list popup (360×420): each command with its binding read live from
   `keys()`, or "not bound".
 - **Commands** (`herdrmon.<name>`, from keys or `herdr-app do`): `play`, `next`, `prev`, `stop`,
-  `tracks`, `theme`, `rayquaza`, `animations`, `frame`, `keys`. `KEYS.json` suggests ctrl-shift-p . , m y r a o k, plus
+  `tracks`, `theme`, `volume_up`, `volume_down`, `mute`, `rayquaza`, `animations`, `frame`, `keys`.
+  `KEYS.json` suggests ctrl-shift-p . , m y up down 0 r a o k, plus
   ctrl-shift-j / b for `layout.toggle` of `world` / `party`, only in `layout:Herdrmon-Emerald`.
 - **Music**: one full-soundtrack MP3 the person brings, indexed into tracks; ⏮ goes to this
   track's start after 3 s, else the one before. It plays to the end of the soundtrack and stops
@@ -126,9 +130,9 @@ pixel is 2 logical px. Top to bottom:
   `pane.close`), `nextCommand`, `openOverlay`, `setAgentOrder` (the overworld's order),
   `checking`, `appHome`, `readTextFile`, `hc`.
 - **Programs**: the music only. `music.js` runs `hc run --bg --no-parent --no-notify --rm --name
-  herdrmon-music -- sh mods/herdrmon/play.sh <mp3> <from> <to>…`, a hidden herdr-core terminal that
-  cuts byte ranges with `tail` / `head` into `$TMPDIR` and plays them with `afplay` (macOS); pause
-  is `hc kill` + `hc rm`. Its state is `shared("herdrmon.music")` (`{playing, n, at, since}`) and
+  herdrmon-music -- sh mods/herdrmon/play.sh <mp3> <vol> <from> <to>…`, a hidden herdr-core terminal that
+  cuts byte ranges with `tail` / `head` into `$TMPDIR` and plays them with `afplay -v` (macOS); pause
+  is `hc kill` + `hc rm`. Its state is `shared("herdrmon.music")` (`{playing, n, at, since, vol, muted}`) and
   the position is worked out from the clock. No network.
 - **Art**: none in the repo. `tools/build-art.mjs` (Node, no dependencies; PNG codec in
   `tools/lib/png.mjs`) sparse-clones [pret/pokeemerald](https://github.com/pret/pokeemerald) into

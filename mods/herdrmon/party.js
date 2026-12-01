@@ -6,7 +6,7 @@
 import { div } from "gpui-kit";
 import { focused, run, spaces } from "herdr";
 import { P, UI, txt, upper, clip, icon, walker, stateWord, animOn, shouldHop } from "./kit.js";
-import { cast, towns } from "./model.js";
+import { cast, demoTown, towns } from "./model.js";
 
 const small = (s, color = P.shade, size = 12) => div().font_family(UI).text_size(size).text_color(color).truncate().child(String(s ?? ""));
 
@@ -18,7 +18,7 @@ export default class Party {
     const shown = this.demo ? { id: "demo", name: "demo" } : all.find((s) => s.id === fs?.space) ?? all.find((s) => s.active);
     const list = cast(X, { space: shown?.id, demo: this.demo });
     const team = list.filter((p) => p.kind === "agent"), folk = list.filter((p) => p.kind === "shell");
-    const map = this.demo ? {} : towns(X), town = this.demo ? X.towns[0] : map[shown?.id];
+    const map = this.demo ? {} : towns(X), town = this.demo ? demoTown(X) : map[shown?.id];
     const anim = animOn();
     return div().id("hm-party").size_full().flex().flex_col().gap(6).p(6).bg(P.sea).overflow_hidden()
       .child(this.title("TEAM", town?.name ?? "", "agents in this space"))
