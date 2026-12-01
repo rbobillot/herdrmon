@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/rbobillot/herdrmon/compare/v0.4.0...v0.5.0) (2026-12-01)
+
+
+### Features
+
+* Gen 1-3 starters, custom sprite picker, and simplified UI ([#22](https://github.com/rbobillot/herdrmon/issues/22)) ([5c95f56](https://github.com/rbobillot/herdrmon/commit/5c95f569473dc4a51e93426b310a343b0fe15873))
+
 ## [0.4.0](https://github.com/rbobillot/herdrmon/compare/v0.3.0...v0.4.0) (2026-12-01)
 
 
