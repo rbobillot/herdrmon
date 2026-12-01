@@ -3,7 +3,7 @@
 
 import { div } from "gpui-kit";
 import { ScrollHandle } from "gpui-base";
-import { appHome, closeOverlay, focused, props, spaces } from "herdr";
+import { appHome, checking, closeOverlay, focused, props, spaces } from "herdr";
 import { P, UI, txt, upper } from "./kit.js";
 import { towns } from "./model.js";
 import * as music from "./music.js";
@@ -15,17 +15,19 @@ export default class Tracks {
     this.X = X; this.index = null; this.loaded = false; this.sel = null; this.scrolled = false;
     this.focus = cx.focus_handle();
     this.scroll = ScrollHandle.new();
-    this.focus.focus();
-    cx.spawn(async (cx) => {
-      this.index = await music.loadIndex(X.key);
-      this.loaded = true;
-      if (this.index) {
-        this.sel = music.position(this.index).n;
-        this.focus.focus();
-      }
-      cx.notify();
-    });
-    cx.timer.every(1000, (cx) => { if (this.index && music.position(this.index).n !== this.n) cx.notify(); });
+    if (!checking()) {
+      this.focus.focus();
+      cx.spawn(async (cx) => {
+        this.index = await music.loadIndex(X.key);
+        this.loaded = true;
+        if (this.index) {
+          this.sel = music.position(this.index).n;
+          this.focus.focus();
+        }
+        cx.notify();
+      });
+      cx.timer.every(1000, (cx) => { if (this.index && music.position(this.index).n !== this.n) cx.notify(); });
+    }
   }
 
   close() { this.scroll?.release(); }

@@ -241,6 +241,7 @@ export default class Sprites {
     const dex = this.X.pokedex ?? [];
     const genFilter = this.tab === "1" ? 1 : this.tab === "2" ? 2 : this.tab === "3" ? 3 : null;
     const out = [];
+    const cap = checking() ? 4 : dex.length;
     for (let i = 0; i < dex.length; i++) {
       const sp = dex[i];
       const num = i + 1;
@@ -252,6 +253,7 @@ export default class Sprites {
         if (!sp.includes(q) && !label.includes(q) && !numStr.includes(q) && String(num) !== q) continue;
       }
       out.push({ sp, num, gen, label: monLabel(sp) });
+      if (out.length >= cap) break;
     }
     this._monsKey = key;
     return (this._monsList = out);
@@ -350,7 +352,7 @@ export default class Sprites {
     };
 
     const mons = this.tab === "custom" ? [] : this.filteredMons();
-    const pageSize = checking() ? 8 : PAGE_SIZE;
+    const pageSize = checking() ? 4 : PAGE_SIZE;
     const totalPages = Math.max(1, Math.ceil(mons.length / pageSize));
     if (this.page >= totalPages) this.page = totalPages - 1;
     const pageMons = mons.slice(this.page * pageSize, (this.page + 1) * pageSize);

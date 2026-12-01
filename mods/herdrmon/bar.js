@@ -20,16 +20,18 @@ export default class Bar {
     this.signBounds = null; this.optionsBounds = null; this.tabsMoreBounds = null; this.tabsW = null;
     this.visible = window()?.visible !== false;
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
-    cx.timer.every(30000, (cx) => { if (window()?.visible !== false) cx.notify(); }); // the clock
-    cx.spawn(async (cx) => { this.index = await music.loadIndex(X.key); this.loaded = true; cx.notify(); });
-    // The player runs on its own: redraw only when its track or window visibility changes.
-    cx.timer.every(1000, (cx) => {
-      const v = window()?.visible !== false;
-      const n = this.index ? music.position(this.index).n : -1;
-      if (v !== this.visible || n !== this.track) { this.visible = v; this.track = n; cx.notify(); }
-    });
-    // Key commands (keys.json: "herdrmon.<command>"); README, "Commands".
-    if (!checking()) cx.spawn(async (cx) => { for (;;) { this.command(await nextCommand(), cx); cx.notify(); } });
+    if (!checking()) {
+      cx.timer.every(30000, (cx) => { if (window()?.visible !== false) cx.notify(); }); // the clock
+      cx.spawn(async (cx) => { this.index = await music.loadIndex(X.key); this.loaded = true; cx.notify(); });
+      // The player runs on its own: redraw only when its track or window visibility changes.
+      cx.timer.every(1000, (cx) => {
+        const v = window()?.visible !== false;
+        const n = this.index ? music.position(this.index).n : -1;
+        if (v !== this.visible || n !== this.track) { this.visible = v; this.track = n; cx.notify(); }
+      });
+      // Key commands (keys.json: "herdrmon.<command>"); README, "Commands".
+      cx.spawn(async (cx) => { for (;;) { this.command(await nextCommand(), cx); cx.notify(); } });
+    }
   }
 
   command(c, cx) {
@@ -72,7 +74,7 @@ export default class Bar {
   openOptions() {
     const b = this.optionsBounds;
     const at = b ? { x: Math.max(8, Math.round(b.x + b.width - 304)), y: Math.round(b.y + b.height + 4) } : undefined;
-    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 304, height: 314, ...(at ? { at } : {}) });
+    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 304, height: 348, ...(at ? { at } : {}) });
   }
 
   openTabs(spaceId) {

@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { Input, InputState, ScrollHandle } from "gpui-base";
-import { closeOverlay, focused, panes, props, run, shared, spaces } from "herdr";
+import { checking, closeOverlay, focused, panes, props, run, shared, spaces } from "herdr";
 import { P, UI, clip, stateWord, txt, upper } from "./kit.js";
 import { demoSpaces, towns } from "./model.js";
 import { gitStore } from "./git.js";
@@ -28,9 +28,11 @@ export default class Fly {
       cx.notify();
     });
     this.input.on("submit", () => this.flySelected());
-    this.unsub = this.demo ? null : gitStore.subscribe(cx);
-    this.input.focus();
-    cx.timer.after(40, () => this.input?.focus());
+    this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
+    if (!checking()) {
+      this.input.focus();
+      cx.timer.after(40, () => this.input?.focus());
+    }
   }
 
   close() {

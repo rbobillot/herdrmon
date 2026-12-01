@@ -9,7 +9,7 @@
 // plays the region's weather (Groudon's drought, Kyogre's rain, Rayquaza when the skies clear).
 
 import { div, image } from "gpui-kit";
-import { checking, focused, nextCommand, panes, run, setAgentOrder, setShared, settings, spaces, window } from "herdr";
+import { checking, focused, nextCommand, panes, playSound, run, setAgentOrder, setShared, settings, shared, spaces, window } from "herdr";
 import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, partnerIcon, effect, flick, shinySparkle, textWindow, pick, front, animOn, shouldHop } from "./kit.js";
 import { cast, demoTown, towns, weather, levels, speciesAt, shinyOdds, START_LEVEL } from "./model.js";
 import { isShiny } from "./shiny.js";
@@ -30,23 +30,26 @@ export default class World {
     this.wasBusy = false;
     this.visible = window()?.visible !== false;
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
-    // Messages expire on their own: redraw once a second only while one is up or due, and watch visibility.
-    cx.timer.every(1000, (cx) => {
-      const v = window()?.visible !== false, now = Date.now();
-      if (v !== this.visible || (v && this.msgs.some((m) => m.until > now - 1000))) {
-        this.visible = v;
-        cx.notify();
-      }
-    });
-    // herdrmon.rayquaza (a key, or herdr-app do): summon the flyover.
-    if (!checking()) cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "rayquaza" && !this.ray) { this.fly(cx); cx.notify(); } } });
+    if (!checking()) {
+      // Messages expire on their own: redraw once a second only while one is up or due, and watch visibility.
+      cx.timer.every(1000, (cx) => {
+        const v = window()?.visible !== false, now = Date.now();
+        if (v !== this.visible || (v && this.msgs.some((m) => m.until > now - 1000))) {
+          this.visible = v;
+          cx.notify();
+        }
+      });
+      // herdrmon.rayquaza (a key, or herdr-app do): summon the flyover.
+      cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "rayquaza" && !this.ray) { this.fly(cx); cx.notify(); } } });
+    }
   }
 
   // Levels and messages from status changes. Only the overworld writes levels, so a finished task
   // counts once however many copies are shown.
   observe(list, cx) {
     const lv = { ...levels() }, now = Date.now();
-    let changed = false;
+    const sfxOn = !this.demo && !checking() && shared("herdrmon.sfx") === true;
+    let changed = false, sfxDone = false, sfxBlocked = false;
     for (const p of list) {
       if (p.kind !== "agent") continue;
       const was = this.prev[p.address];
@@ -55,6 +58,7 @@ export default class World {
       if (was === "working" && (p.status === "done" || p.status === "idle")) {
         const before = lv[p.address] ?? START_LEVEL, after = before + 1;
         lv[p.address] = after; changed = true;
+        if (p.status === "done") sfxDone = true;
         if (p.line) {
           const a = speciesAt(p.line, before), b = speciesAt(p.line, after);
           this.say(`${upper(monLabel(a))} grew to Lv. ${after}!`, now);
@@ -63,9 +67,14 @@ export default class World {
           this.say(`${upper(p.displaySpecies ?? p.species)} grew to Lv. ${after}!`, now);
         }
       }
-      if (p.status === "blocked") this.say(`${upper(p.displaySpecies ?? p.species)} is waiting for your command…`, now);
+      if (p.status === "blocked") {
+        sfxBlocked = true;
+        this.say(`${upper(p.displaySpecies ?? p.species)} is waiting for your command…`, now);
+      }
     }
     if (changed && !this.demo) setShared("herdrmon.levels", lv);
+    if (sfxOn && sfxBlocked) playSound("blocked");
+    else if (sfxOn && sfxDone) playSound("done");
     // When the last agent stops working and nobody waits, Rayquaza crosses the sky.
     const w = weather(list), busy = w.working > 0;
     if (this.wasBusy && !busy && w.blocked === 0 && !this.ray) this.fly(cx);
