@@ -19,6 +19,7 @@ const ROWS = [
   ["Volume down", cmd("volume_down")],
   ["Mute / unmute", cmd("mute")],
   ["Rayquaza's flyover", cmd("rayquaza")],
+  ["Animations on / off", cmd("animations")],
   ["Next window frame", cmd("frame")],
   ["Show / hide the overworld", toggle("world")],
   ["Show / hide the left column", toggle("party")],

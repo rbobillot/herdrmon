@@ -2,8 +2,28 @@
 // Art is baked ×4 (tools/build-art.mjs) and drawn ×2: one game pixel is 2 logical px on screen.
 
 import { div, image } from "gpui-kit";
+import { layout, shared, window } from "herdr";
 import emerald from "./editions/emerald.js";
 import emeraldArt from "./art/emerald/manifest.js";
+
+export const animPref = () => shared("herdrmon.animations") !== false;
+
+function findShown(node, id, parentHidden = false) {
+  if (!node || typeof node !== "object") return null;
+  const hidden = parentHidden || !!node.hidden;
+  if (node.id === id) return !hidden;
+  if (Array.isArray(node.children)) {
+    for (const c of node.children) {
+      const r = findShown(c, id, hidden);
+      if (r !== null) return r;
+    }
+  }
+  return null;
+}
+
+export const blockShown = (id) => findShown(layout(), id) !== false;
+export const animOn = (block) => animPref() && window()?.visible !== false && (!block || blockShown(block));
+export const shouldHop = (p, anim = true) => (!anim || !p ? false : p.status === "working" ? "fast" : p.status === "blocked" && p.focused);
 
 export const EDITIONS = { emerald: { ed: emerald, art: emeraldArt } };
 export const D = 2; // logical px per game pixel
@@ -105,9 +125,9 @@ export function icon(X, species, hop = false, id = species) {
 export const front = (X, species, size = 64 * D) => image(`${X.dir}/${(X.art.mons[species] ?? X.art.mons.kecleon).front}`).w(size).h(size).flex_none();
 
 /** A field effect (emote, grass, sparkle), animated between two frames when it has them. */
-export function effect(X, key, id, period = 400) {
+export function effect(X, key, id, period = 500, animate = true) {
   const e = X.art.effects[key];
-  return flick(X, e.file, e.fw, e.fh, e.frames, 0, e.frames > 1 ? 1 : null, period, id);
+  return flick(X, e.file, e.fw, e.fh, e.frames, 0, animate && e.frames > 1 ? 1 : null, period, id);
 }
 
 // ---- window frames --------------------------------------------------------------------------------
