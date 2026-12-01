@@ -8,11 +8,16 @@
 //   shell      → a townsperson, dressed for what runs in it (a hiker builds, a scientist tests…)
 
 import { agents, machines, panes, spaces, terminals, shared, setShared } from "herdr";
-import { hash, pick } from "./kit.js";
+import { pick } from "./kit.js";
+import { SHINY_ODDS, isShiny } from "./shiny.js";
 import { assignTowns, whereOf } from "./spaces.js";
 import { monLabel } from "./editions/pokedex.js";
 
 export const START_LEVEL = 5;
+export const shinyOdds = () => {
+  const v = Number(shared("herdrmon.shinyOdds"));
+  return Number.isFinite(v) && v >= 0 ? v : SHINY_ODDS;
+};
 
 // What a card says first: the tab's name if someone named it, else the pane's, else the terminal's
 // title (agents set it to their task) without its leading spinner or symbol, else the folder.
@@ -93,7 +98,7 @@ export function tabMeta(t, i, list = [], ps = []) {
   ])];
   const running = people.length
     ? people.map((p) => p.kind === "agent"
-      ? `${p.program?.name ?? "Agent"} · ${String(p.displaySpecies ?? p.species).toUpperCase()} Lv ${p.level} (${p.status})`
+      ? `${p.program?.name ?? "Agent"} · ${String(p.displaySpecies ?? p.species).toUpperCase()}${p.shiny ? " ★" : ""} Lv ${p.level} (${p.status})`
       : `${p.program?.name ?? "shell"} (${p.status})`)
     : tabPanes.map((p) => p.program?.name || p.mod || p.title || "pane");
   const cwd = tabPanes.find((p) => p.cwd)?.cwd;
@@ -130,7 +135,7 @@ const _demoSpacesCache = {};
 /** Everyone, for one space or all of them. */
 export function cast(X, { space = null, demo = false } = {}) {
   if (demo) return (_demoCastCache[X.key] ??= demoCast(X));
-  const lv = levels(), ov = customPartners(), tabSpace = {}, tabs = {}, all = spaces(), paneById = {}, termByAddr = {};
+  const lv = levels(), ov = customPartners(), odds = shinyOdds(), tabSpace = {}, tabs = {}, all = spaces(), paneById = {}, termByAddr = {};
   for (const s of all) for (const t of s.tabs) { tabSpace[t.id] = s; tabs[t.id] = t; }
   const ps = panes(), ts = terminals();
   for (const p of ps) paneById[p.pane] = p;
@@ -147,14 +152,14 @@ export function cast(X, { space = null, demo = false } = {}) {
       tabNamed: Boolean(tabs[a.tab]?.named), tabName: label(tabs[a.tab], a.pane_name, a.title, pane?.cwd),
       paneName: a.pane_name ?? pane?.name ?? null, title: a.title || pane?.title || "", cwd: pane?.cwd ?? null,
       status: a.status, focused: a.focused, name: a.pane_name ?? a.program?.name ?? "Agent", program: a.program,
-      trainer: pick(X.trainers, a.address), level, ...partner, subs: [],
+      trainer: pick(X.trainers, a.address), level, ...partner, shiny: !partner.customFile && isShiny(a.address, odds), subs: [],
     });
   }
   const byAddress = Object.fromEntries(people.map((p) => [p.address, p]));
   for (const t of ts) {
     const parent = t.parent && byAddress[t.parent];
     if (!parent) continue;
-    parent.subs.push({ address: t.address, status: t.status ?? "idle", species: pick(X.party, t.address), name: t.name ?? "" });
+    parent.subs.push({ address: t.address, status: t.status ?? "idle", species: pick(X.party, t.address), shiny: isShiny(t.address, odds), name: t.name ?? "" });
   }
   for (const p of ps) {
     if (!p.terminal || p.status) continue; // agents are above; mod panes have no one
@@ -197,8 +202,8 @@ function demoCast(X) {
       paneName: null, title: tab, cwd: "/demo/herdrmon", shellBin: "zsh",
       status, focused: i === 0, name: program.name, program,
       trainer: kind === "agent" ? X.trainers[i % X.trainers.length] : jobOf(X, program) ?? X.townsfolk[i % X.townsfolk.length],
-      partnerKey: key, customFile: null, customName: null, line, level, species, displaySpecies: monLabel(species),
-      subs: subs.map((s, j) => ({ address: `demo${i}-${j}`, status: s, species: X.party[(i * 7 + j * 5) % X.party.length], name: "" })),
+      partnerKey: key, customFile: null, customName: null, line, level, species, displaySpecies: monLabel(species), shiny: kind === "agent" && i === 3,
+      subs: subs.map((s, j) => ({ address: `demo${i}-${j}`, status: s, species: X.party[(i * 7 + j * 5) % X.party.length], shiny: false, name: "" })),
     };
   };
   return [

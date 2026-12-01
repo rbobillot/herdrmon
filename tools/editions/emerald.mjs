@@ -19,7 +19,7 @@ export default {
       "!/data/tilesets/**/anim/",
       "/src/data/object_events/", "/src/event_object_movement.c", "/src/pokemon_icon.c",
       `/${P}/people/`, `/${P}/pokemon/`, "/graphics/object_events/palettes/",
-      "/graphics/pokemon/", "!/graphics/pokemon/**/footprint.png", "!/graphics/pokemon/**/back.png", "!/graphics/pokemon/**/shiny.pal",
+      "/graphics/pokemon/", "!/graphics/pokemon/**/footprint.png", "!/graphics/pokemon/**/back.png",
       "!/graphics/pokemon/unown/[b-z]/**", "!/graphics/pokemon/unown/*_mark/**",
       "/graphics/text_window/", "/graphics/field_effects/pics/",
     ],

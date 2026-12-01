@@ -140,17 +140,58 @@ function iconPalettes() {
   return out;
 }
 
+function shinyIconPal(iconPal, normalPal, shinyPal, front) {
+  const freq = new Float64Array(normalPal.length);
+  let opaque = 0;
+  if (front.index) {
+    for (let i = 0; i < front.index.length; i++) {
+      const idx = front.index[i];
+      if (idx > 0) { freq[idx]++; opaque++; }
+    }
+  }
+  const total = Math.max(1, opaque);
+  const dist2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+  return iconPal.map((c, i) => {
+    if (i === 0) return c;
+    let best = -1, bestScore = Infinity, rawD = Infinity;
+    for (let k = 1; k < normalPal.length; k++) {
+      const d = dist2(c, normalPal[k]);
+      const f = freq[k] / total;
+      // Prefer body colors that actually appear often on the sprite when breaking close ties.
+      const score = d - Math.min(4500, f * 25000);
+      if (score < bestScore) { bestScore = score; best = k; rawD = d; }
+    }
+    if (best > 0 && rawD <= 14000 && shinyPal[best] && dist2(normalPal[best], shinyPal[best]) > 0) {
+      return shinyPal[best];
+    }
+    return c;
+  });
+}
+
 function bakeMon(name, iconPal) {
   const dir = `graphics/pokemon/${name}`, out = {};
   const iconFile = existsSync(join(SRC, `${dir}/icon.png`)) ? `${dir}/icon.png` : `${dir}/a/icon.png`;
+  const iconP = pal(`graphics/pokemon/icon_palettes/icon_palette_${iconPal[name] ?? 0}.pal`);
   const icon = png(iconFile);
-  recolor(icon, pal(`graphics/pokemon/icon_palettes/icon_palette_${iconPal[name] ?? 0}.pal`));
+  recolor(icon, iconP);
   out.icon = save(`mons/${name}-icon.png`, scale(keyOut(icon), K));
   const frontDir = existsSync(join(SRC, `${dir}/normal/normal.pal`)) ? `${dir}/normal` : existsSync(join(SRC, `${dir}/a/front.png`)) ? `${dir}/a` : dir;
   const palFile = existsSync(join(SRC, `${frontDir}/normal.pal`)) ? `${frontDir}/normal.pal` : `${dir}/normal.pal`;
-  const front = png(existsSync(join(SRC, `${frontDir}/anim_front.png`)) ? `${frontDir}/anim_front.png` : `${frontDir}/front.png`);
-  recolor(front, pal(palFile));
+  const shinyPalFile = existsSync(join(SRC, `${frontDir}/shiny.pal`)) ? `${frontDir}/shiny.pal` : `${dir}/shiny.pal`;
+  const normalP = pal(palFile);
+  const frontSrc = existsSync(join(SRC, `${frontDir}/anim_front.png`)) ? `${frontDir}/anim_front.png` : `${frontDir}/front.png`;
+  const front = png(frontSrc);
+  recolor(front, normalP);
   out.front = save(`mons/${name}-front.png`, scale(keyOut(crop(front, 0, 0, 64, 64)), K));
+  if (existsSync(join(SRC, shinyPalFile))) {
+    const shinyP = pal(shinyPalFile);
+    const shinyIcon = png(iconFile);
+    recolor(shinyIcon, shinyIconPal(iconP, normalP, shinyP, front));
+    out.iconShiny = save(`mons/${name}-icon-shiny.png`, scale(keyOut(shinyIcon), K));
+    const shinyFront = png(frontSrc);
+    recolor(shinyFront, shinyP);
+    out.frontShiny = save(`mons/${name}-front-shiny.png`, scale(keyOut(crop(shinyFront, 0, 0, 64, 64)), K));
+  }
   return out;
 }
 

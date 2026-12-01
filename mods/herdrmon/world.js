@@ -10,8 +10,9 @@
 
 import { div, image } from "gpui-kit";
 import { checking, focused, nextCommand, panes, run, setAgentOrder, setShared, settings, spaces, window } from "herdr";
-import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, partnerIcon, effect, flick, textWindow, pick, front, animOn, shouldHop } from "./kit.js";
-import { cast, demoTown, towns, weather, levels, speciesAt, START_LEVEL } from "./model.js";
+import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, partnerIcon, effect, flick, shinySparkle, textWindow, pick, front, animOn, shouldHop } from "./kit.js";
+import { cast, demoTown, towns, weather, levels, speciesAt, shinyOdds, START_LEVEL } from "./model.js";
+import { isShiny } from "./shiny.js";
 import { monLabel } from "./editions/pokedex.js";
 import { gitStore } from "./git.js";
 
@@ -156,17 +157,33 @@ export default class World {
       const px = (s.x + 1) * T - 16, py = (s.y + 1) * T - 32 * D + 4;
       out.push(div().id(`${id}-p`).absolute().left(px).top(py).cursor_pointer().on_click(focus)
         .child(partnerIcon(X, p, shouldHop(p, anim), `${id}-pi`)));
+      if (p.shiny) {
+        const sp = shinySparkle(X, `${id}-psp`, anim);
+        if (sp) out.push(div().absolute().left(px - 2).top(py).child(sp));
+      }
       if (working) {
-        const wild = pick(X.wild, `${p.address}:${Math.floor(Date.now() / 60000)}`);
-        out.push(div().absolute().left((s.x + 2) * T + 8).top(py).child(icon(X, wild, anim, `${id}-wild`)));
+        const wildKey = `${p.address}:${Math.floor(Date.now() / 60000)}`;
+        const wild = pick(X.wild, wildKey);
+        const wildShiny = !this.demo && isShiny(`wild:${wildKey}`, shinyOdds());
+        const wx = (s.x + 2) * T + 8;
+        out.push(div().absolute().left(wx).top(py).child(icon(X, wild, anim, `${id}-wild`, D, wildShiny)));
+        if (wildShiny) {
+          const wsp = shinySparkle(X, `${id}-wsp`, anim);
+          if (wsp) out.push(div().absolute().left(wx - 2).top(py).child(wsp));
+        }
         out.push(div().absolute().left((s.x + 2) * T + 16).top(s.y * T + 8).child(effect(X, "tall_grass", `${id}-g`, 600, anim)));
       }
       // Sub-agents: the rest of the party, around the trainer.
       const ring = [[-1, 0], [-1, 1], [0, 1], [1, 1], [2, 1], [-2, 0], [-2, 1], [3, 0]];
       p.subs.slice(0, ring.length).forEach((sub, i) => {
         const [dx, dy] = ring[i];
-        out.push(div().id(`${id}-s${i}`).absolute().left((s.x + dx) * T - 16).top((s.y + dy + 1) * T - 32 * D + 4)
-          .child(icon(X, sub.species, anim && sub.status === "working" ? "fast" : false, `${id}-si${i}`)));
+        const sx = (s.x + dx) * T - 16, sy = (s.y + dy + 1) * T - 32 * D + 4;
+        out.push(div().id(`${id}-s${i}`).absolute().left(sx).top(sy)
+          .child(icon(X, sub.species, anim && sub.status === "working" ? "fast" : false, `${id}-si${i}`, D, !!sub.shiny)));
+        if (sub.shiny) {
+          const ssp = shinySparkle(X, `${id}-ssp${i}`, anim);
+          if (ssp) out.push(div().absolute().left(sx - 2).top(sy).child(ssp));
+        }
       });
       // Emotes: "!" and "♥" bob directly above the partner Pokémon's head; "zZz" floats over sleeping partners.
       const bubbleLeft = px + (32 * D - 16 * D) / 2;

@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { panes, props, run } from "herdr";
-import { P, txt, upper, clip, partnerIcon, walker, stateWord, animOn, shouldHop } from "./kit.js";
+import { P, UI, txt, upper, clip, partnerIcon, walker, stateWord, animOn, shouldHop } from "./kit.js";
 import { cast } from "./model.js";
 
 const button = (id, label, cmd, args) => div().id(id).px(5).bg(P.cream).border(2).border_color(P.line).cursor_pointer()
@@ -25,6 +25,7 @@ export default class PaneHead {
       : who.kind === "agent"
         ? div().flex().items_center().gap(6)
           .child(div().h(28).w(32).overflow_hidden().child(div().mt(who.customFile ? -2 : -6).child(partnerIcon(X, who, shouldHop(who, anim), `hm-ph-${pane}`, 1))))
+          .when(!!who.shiny, (e) => e.child(div().font_family(UI).text_size(12).text_color(P.gold).child("★")))
           .child(txt(upper(who.displaySpecies ?? who.species), { size: 15 })).child(txt(`Lv${who.level}`, { size: 13 }))
           .child(div().px(6).py(1).bg(P.line).rounded(3).child(stateWord(who.status)))
         : div().flex().items_center().gap(6)
