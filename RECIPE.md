@@ -30,7 +30,7 @@ pixel is 2 logical px. Top to bottom:
        joins the team.";
      - `TOWNSFOLK` and one row per shell: its townsperson sprite, the tab name, `running cargo` or
        `idle shell`;
-     - `SPACES` (toolbar with `/`, `PRs`, `Map`): workspaces grouped by repository (collapsible
+     - `SPACES` (toolbar with `/`, `PRs on`/`PRs off`, `Map`): workspaces grouped by repository (collapsible
        linked worktrees under their main checkout or a ghost repo row), repo colour stripes,
        unusual git state (`branch`, `↑n`, `↓n`, `*n`), optional Gym PR badge (`★#N` / `✓#N` / `⚔#N` /
        `✕#N` / `#N`), machine grouping when remotes exist, drag-to-reorder, keyboard navigation
@@ -69,8 +69,8 @@ pixel is 2 logical px. Top to bottom:
 - **Worktrees & Town Map (Fly)**: `gitStore` (`git.js`) hydrates from `localStorage` (`herdrmon.git.v1`)
   for instant frame-0 grouping, runs Phase 1 (`git rev-parse --show-toplevel --git-common-dir`) in
   a parallel pool of 10 (~20–40 ms) followed by Phase 2 (`git status --porcelain=v2 --branch`) in a
-  pool of 6, and watches local `.git` directories (`watchFolder`). Opting into `PRs` (`herdrmon.net`)
-  additionally runs `gh pr view` and periodic `git fetch --quiet`. `Fly` (`fly.js`, 660×480 popup)
+  pool of 6, and watches local `.git` directories (`watchFolder`). With `PRs on` (default; `herdrmon.net !== false`),
+  it additionally runs `gh pr view` and periodic `git fetch --quiet`. `Fly` (`fly.js`, 660×480 popup)
   draws the Hoenn map with interactive town pins and a filterable list.
 - **Agents are trainers with a partner.** The trainer class is hashed from the terminal address
   (Brendan, May, Expert, Psychic, Hex Maniac…). The partner line comes from the program: Claude
@@ -153,7 +153,7 @@ pixel is 2 logical px. Top to bottom:
   `setAgentOrder` (the overworld's order), `checking`, `appHome`, `readTextFile`, `exec`, `watchFolder`,
   `localStorage`, `hc`, `Input`, `ScrollHandle`, `FocusHandle`, `blockShown`.
 - **Programs**: local `git` (`rev-parse`, `status`) by default; `gh pr view` and `git fetch --quiet`
-  only when the user opts into `PRs` (`shared("herdrmon.net")`); and the music player (`hc run --bg
+  unless turned off via `PRs off` (`shared("herdrmon.net") === false`); and the music player (`hc run --bg
   --no-parent --no-notify --rm --name herdrmon-music -- sh mods/herdrmon/play.sh <mp3> <vol> <from>
   <to>…`), a hidden herdr-core terminal that cuts byte ranges with `tail` / `head` into `$TMPDIR`
   and plays them with `afplay -v` (macOS); pause is `hc kill` + `hc rm`. Its state is

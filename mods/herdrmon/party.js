@@ -200,7 +200,7 @@ export default class Party {
         .child(txt("SPACES", { size: 15, color: P.paper, shadow: P.line }))
         .child(div().flex().items_center().gap(3)
           .child(miniBtn("hm-sp-filter", "/", (_e, cx) => this.toggleFilter(cx), { active: this.filtering, tip: "Filter spaces" }))
-          .child(miniBtn("hm-sp-net", netOn ? "PRs on" : "PRs", () => setShared("herdrmon.net", !netOn), { active: netOn, tip: netOn ? "PR checks & git fetch enabled (click to turn off)" : "Enable GitHub PR badges & git fetch (uses network)" }))
+          .child(miniBtn("hm-sp-net", netOn ? "PRs on" : "PRs off", () => setShared("herdrmon.net", !netOn), { active: netOn, tip: netOn ? "PR checks & git fetch enabled (click to turn off)" : "PR checks & git fetch disabled (click to turn on)" }))
           .child(miniBtn("hm-sp-fly", "Map", () => this.openFly(), { tip: "Open Hoenn Town Map (Fly)" }))))
       .child(small(`${this.X.region} · ${count} space${count === 1 ? "" : "s"}`, "#a8c0d8", 11));
   }

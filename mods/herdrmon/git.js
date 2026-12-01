@@ -1,7 +1,7 @@
-// Blazing-fast parallel git & optional PR/fetch store shared by every Herdrmon role.
+// Blazing-fast parallel git & PR/fetch store shared by every Herdrmon role.
 // Phase 1 runs `git rev-parse` across up to 10 spaces in parallel (~20-40ms) so worktrees group
-// immediately; Phase 2 runs `git status` in parallel for dirty/ahead/behind; optional network
-// (gh PRs + git fetch) stays off by default (`shared("herdrmon.net") === true` enables it).
+// immediately; Phase 2 runs `git status` in parallel for dirty/ahead/behind; GitHub PR badges
+// and periodic `git fetch` are on by default (`shared("herdrmon.net") === false` turns them off).
 
 import { checking, exec, machines, panes, shared, spaces, watchFolder, window } from "herdr";
 import * as S from "./spaces.js";
@@ -11,7 +11,7 @@ const QUIET = ["GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -o BatchMode=yes"];
 const STATUS_FALLBACK_MS = 60 * 1000;
 const FETCH_EVERY_MS = 10 * 60 * 1000;
 
-export const netEnabled = () => shared("herdrmon.net") === true;
+export const netEnabled = () => shared("herdrmon.net") !== false;
 
 async function pool(items, limit, fn) {
   let i = 0;
@@ -417,6 +417,7 @@ class GitStore {
       }
       let changed = false;
       await pool(prKeys, 4, async ([k, g]) => {
+        if (!netEnabled()) return;
         const [, cwd] = JSON.parse(k);
         const seen = this.prs[k];
         this.prs[k] = { branch: g.branch, at: Date.now(), pr: seen?.branch === g.branch ? seen.pr : null };
@@ -445,6 +446,7 @@ class GitStore {
       }
       if (toFetch.length) {
         await pool(toFetch, 3, async (g) => {
+          if (!netEnabled()) return;
           await exec("env", [...QUIET, "git", "fetch", "--quiet"], { cwd: g.top, timeout: 45000 }).catch(() => null);
         });
       }

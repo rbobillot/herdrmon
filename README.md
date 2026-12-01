@@ -51,7 +51,7 @@ what the mod does outside its folder:
   under their repository.
 - **No network by default.** Outside the Herdr home it reads only your MP3 and local `.git`
   directories, and writes only the playing track to a temporary file in `$TMPDIR`. Opt-in PR
-  badges and `git fetch` (`PRs` toggle in SPACES or the right-click menu) run `gh pr view` and
+  badges and periodic `git fetch` (`PRs on` / `PRs off` in SPACES or the right-click menu) run `gh pr view` and
   `git fetch` only when you turn them on.
 
 Here the agent doesn't just copy `layouts/` and `mods/`: the art isn't in the repository, so it
@@ -110,7 +110,7 @@ game's palettes, window frames and field effects. No dependencies beyond Node.
 | Overworld | a trainer or its partner | focuses that agent (`agent.focus`), or that shell's pane (`pane.focus`) |
 | Left column, TEAM | an agent's card | focuses that agent |
 | Left column, TOWNSFOLK | a shell's card | focuses that shell's pane |
-| Left column, SPACES | a space / PR chip / `▸`/`▾` / `/` / `PRs` / `Map` | selects space (`space.select`), opens PR in browser, folds worktrees, filters, toggles PRs & fetch, opens Town Map; right-click opens space menu (new/open/remove worktree, rename, close); drag reorders |
+| Left column, SPACES | a space / PR chip / `▸`/`▾` / `/` / `PRs on` / `Map` | selects space (`space.select`), opens PR in browser, folds worktrees, filters, toggles PRs & fetch, opens Town Map; right-click opens space menu (new/open/remove worktree, rename, close); drag reorders |
 | Left column header | `Fly` / `+` | opens the Town Map (`Fly`), or creates a new space |
 | Top bar | the map-name sign | opens the Town Map (`Fly`) |
 | Top bar | **N need(s) you!** (when agents wait) | focuses the first agent waiting on you |
@@ -197,9 +197,9 @@ terminal named `herdrmon-music`. Leaving the layout stops it.
   (`herdrmon.git.v1`) for instant startup.
   To reset levels, delete that key from `~/.config/herdr-app/shared.json`
   while Herdr is closed.
-- By default the mod makes no network calls: it runs local `git` (`rev-parse`, `status`) to nest
-  worktrees and `hc run … play.sh` (`tail`, `head`, `afplay`) only when you press play. Turning on
-  `PRs` in SPACES enables `gh pr view` and periodic `git fetch --quiet`. Only the install script
+- Local `git` (`rev-parse`, `status`) nests worktrees and watches `.git` folders, while `PRs on`
+  (default; click `PRs on` to switch to `PRs off`) runs `gh pr view` and periodic `git fetch --quiet`.
+  `hc run … play.sh` (`tail`, `head`, `afplay`) runs only when you press play. Only the install script
   fetches `pokeemerald` on first setup (`git`).
 
 ## Credits
