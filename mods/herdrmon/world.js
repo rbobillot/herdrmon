@@ -10,7 +10,7 @@
 
 import { div, image } from "gpui-kit";
 import { checking, focused, nextCommand, panes, run, setAgentOrder, setShared, settings, spaces, window } from "herdr";
-import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, partnerIcon, effect, textWindow, pick, front, animOn, shouldHop } from "./kit.js";
+import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, partnerIcon, effect, flick, textWindow, pick, front, animOn, shouldHop } from "./kit.js";
 import { cast, demoTown, towns, weather, levels, speciesAt, START_LEVEL } from "./model.js";
 import { monLabel } from "./editions/pokedex.js";
 import { gitStore } from "./git.js";
@@ -84,13 +84,16 @@ export default class World {
 
   // Spots: each person gets a free walkable block of the town, stable for its address, kept two
   // blocks from everyone else (partners and sub-agents stand beside it).
-  place(list, town, seed = "") {
-    const [ox, oy, w, h] = town.town, inTown = town.walk.filter(([x, y]) => x >= ox + 1 && y >= oy + 2 && x < ox + w - 2 && y < oy + h - 1);
+  place(list, town, seed = "", demo = false) {
+    const [ox, oy, w, h] = town.town;
+    const inTown = demo
+      ? town.walk.filter(([x, y]) => x >= ox + 2 && y >= oy + 12 && x < ox + w - 3 && y <= oy + 17)
+      : town.walk.filter(([x, y]) => x >= ox + 1 && y >= oy + 2 && x < ox + w - 2 && y < oy + h - 1);
     const spots = inTown.length ? inTown : town.walk, taken = [], out = {};
     for (const p of [...list].sort((a, b) => (a.address < b.address ? -1 : 1))) {
       let i = hash(seed ? `${seed}:${p.address}` : p.address) % spots.length, tries = 0, s;
       do { s = spots[i]; i = (i + 37) % spots.length; tries++; }
-      while (tries < spots.length && taken.some(([x, y]) => Math.abs(x - s[0]) < 3 && Math.abs(y - s[1]) < 2));
+      while (tries < spots.length && taken.some(([x, y]) => Math.abs(x - s[0]) < (demo ? 4 : 3) && Math.abs(y - s[1]) < (demo ? 3 : 2)));
       taken.push(s);
       out[p.address] = { x: s[0], y: s[1], grass: s[2] === 1 };
     }
@@ -106,17 +109,17 @@ export default class World {
     if (!this.demo) setAgentOrder(list.filter((p) => p.kind === "agent").map((p) => p.address));
     const townInfo = this.demo ? demoTown(X) : (towns(X, allSpaces, gitStore.snapshot(), ps)[spaceId] ?? X.towns[0]);
     const town = X.art.towns[townInfo.key];
-    const spots = this.place(list, town, townInfo.linked ? spaceId : "");
+    const spots = this.place(list, town, townInfo.linked ? spaceId : "", this.demo);
     const z = Number(settings().zoom ?? 1) || 1;
     const vw = this.size.width / z, vh = this.size.height / z, mw = town.w * T, mh = town.h * T;
 
     // Camera: on the focused person, else the middle of the town; never past the map's edge.
     const me = list.find((p) => p.focused) ?? list[0];
     const [ox, oy, tw, th] = town.town;
-    const at = me ? spots[me.address] : { x: ox + tw / 2, y: oy + th / 2 };
+    const at = this.demo ? { x: 33, y: 20 } : me ? spots[me.address] : { x: ox + tw / 2, y: oy + th / 2 };
     const camX = mw <= vw ? Math.round((mw - vw) / 2) : Math.round(Math.max(0, Math.min(mw - vw, at.x * T - vw / 2)));
     const camY = mh <= vh ? Math.round((mh - vh) / 2) : Math.round(Math.max(0, Math.min(mh - vh, at.y * T - vh / 2)));
-    const w = weather(list), now = Date.now(), anim = animOn("world");
+    const w = weather(list), now = Date.now(), rayAnim = animOn("world"), anim = rayAnim && !this.ray;
     const msg = this.msgs.find((m) => m.from <= now && m.until > now);
 
     // People sort by their feet so the lower one is drawn in front.
@@ -129,7 +132,7 @@ export default class World {
       .child(anim ? mapEl.transition("left", { duration: 700, easing: "ease-out" }).transition("top", { duration: 700, easing: "ease-out" }) : mapEl)
       .when(w.kind === "drought", (e) => e.children(this.drought(vw, vh, anim)))
       .when(w.kind === "rain", (e) => e.children(this.rain(vw, vh, anim)))
-      .when(!!this.ray, (e) => e.child(this.rayquaza(vw, anim)))
+      .when(!!this.ray, (e) => e.children(this.rayquaza(vw, vh, rayAnim)))
       .when(!!msg, (e) => e.child(div().absolute().left(8).right(8).bottom(8).child(
         textWindow(X, this.frameN(), txt(msg.text, { size: 16 }).whitespace_normal()))));
   }
@@ -165,19 +168,22 @@ export default class World {
         out.push(div().id(`${id}-s${i}`).absolute().left((s.x + dx) * T - 16).top((s.y + dy + 1) * T - 32 * D + 4)
           .child(icon(X, sub.species, anim && sub.status === "working" ? "fast" : false, `${id}-si${i}`)));
       });
-      // Emotes: "!" bobs just above the partner Pokémon; "♥" over the trainer's head.
-      const head = (el) => div().absolute().left(left + (sw - 16 * D) / 2).top(top - 16 * D).child(el);
+      // Emotes: "!" and "♥" bob directly above the partner Pokémon's head; "zZz" floats over sleeping partners.
+      const bubbleLeft = px + (32 * D - 16 * D) / 2;
+      const bubbleTop = py - (p.customFile ? 12 : 6) * D;
       if (p.status === "blocked") {
-        const exLeft = px + (32 * D - 16 * D) / 2;
-        const exTop = py - (p.customFile ? 16 : 10) * D;
-        const ex = div().absolute().left(exLeft).top(exTop).child(effect(X, "exclamation", `${id}-ex`));
-        out.push(anim ? ex.loop("top", { from: exTop, to: exTop - 6, period: 500 }) : ex);
+        const iconEl = div().id(`${id}-exb`).relative().child(effect(X, "exclamation", `${id}-ex`));
+        out.push(div().absolute().left(bubbleLeft).top(bubbleTop).child(anim ? iconEl.loop("top", { from: 0, to: -6, period: 500 }) : iconEl));
       }
       if (p.status === "done") {
-        out.push(head(effect(X, "heart", `${id}-hx`)));
-        out.push(div().absolute().left(px).top(py - 8).child(effect(X, "sparkle", `${id}-sp`, 500, false)));
+        const heartEl = div().id(`${id}-hxb`).relative().child(effect(X, "heart", `${id}-hx`));
+        const sp = X.art.effects.sparkle;
+        out.push(div().absolute().left(bubbleLeft).top(bubbleTop).child(anim ? heartEl.loop("top", { from: 0, to: -4, period: 700 }) : heartEl));
+        out.push(div().absolute().left(px + 18 * D).top(py + 4).child(flick(X, sp.file, sp.fw, sp.fh, sp.frames, 2, anim ? 3 : null, 500, `${id}-sp`)));
       }
-      if (p.status === "idle") out.push(div().absolute().left(px + 44).top(py - 6).font_family(FONT).text_size(14).text_color(P.paper).whitespace_nowrap().child("zZz"));
+      if (p.status === "idle") {
+        out.push(div().absolute().left(px + 18 * D).top(py - 4 * D).child(txt("zZz", { size: 14, color: P.paper, shadow: P.line })));
+      }
     }
     // A nameplate under the focused one.
     if (p.focused) out.push(div().absolute().left(left - 40).w(sw + 80).top(top + sh + 2).flex().justify_center()
@@ -218,11 +224,14 @@ export default class World {
   }
 
   // Its overworld frames are the Sky Pillar awakening (coiled), so it flies as its battle sprite,
-  // gliding right to left with a slow bob.
-  rayquaza(vw, anim) {
+  // gliding right to left with a slow bob over a darkened sky.
+  rayquaza(vw, vh, anim) {
     const left = this.ray.phase === 0 ? vw + 40 : -280;
     const bob = div().id("hm-ray-bob").relative().child(front(this.X, "rayquaza", 64 * D));
     const el = div().id("hm-ray").absolute().top(4).left(left).child(anim ? bob.loop("top", { from: 0, to: 18, period: 1400 }) : bob);
-    return anim ? el.transition("left", { duration: 6500, easing: "linear" }) : el;
+    return [
+      div().absolute().left(0).top(0).w(vw).h(vh).bg("#06101c68"),
+      anim ? el.transition("left", { duration: 6500, easing: "linear" }) : el,
+    ];
   }
 }

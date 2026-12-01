@@ -1,13 +1,13 @@
 // Hoenn Town Map / FLY picker (bar map-name sign, SPACES Map button, or herdrmon.fly).
 // Shows Hoenn's 12 towns with active/blocked badges and a filterable keyboard-navigable space list.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { Input, InputState, ScrollHandle } from "gpui-base";
-import { closeOverlay, focused, panes, props, run, spaces } from "herdr";
+import { closeOverlay, focused, panes, props, run, shared, spaces } from "herdr";
 import { P, UI, clip, stateWord, txt, upper } from "./kit.js";
 import { demoSpaces, towns } from "./model.js";
 import { gitStore } from "./git.js";
-import { HOENN_MAP, filterBlocks, gymBadge, nestSpaces, placeText, repoColor, toBlocks, whereOf } from "./spaces.js";
+import { HOENN_MAP, filterBlocks, gymBadge, nestSpaces, pinKeyOf, placeText, repoColor, sortBlocks, toBlocks, whereOf } from "./spaces.js";
 
 const CELL = 20;
 
@@ -47,14 +47,18 @@ export default class Fly {
     const map = this.demo ? demoData.map : towns(X, all, git, ps);
     const list = all.map((w, i) => ({ w, i, g: git[this.demo ? w.folder : whereOf(w, ps)] ?? null }));
     const nested = nestSpaces(list);
-    let blocks = toBlocks(nested);
+    const sortMode = this.demo ? "manual" : (shared("herdrmon.sort") ?? "manual");
+    const pinnedSet = new Set(this.demo ? [] : (Array.isArray(shared("herdrmon.pinned")) ? shared("herdrmon.pinned") : []));
+    const recentMap = this.demo ? {} : (shared("herdrmon.recent") ?? {});
+    const activeId = this.demo ? demoData.all[0]?.id : (focused()?.space ?? all.find((s) => s.active)?.id ?? null);
+    let blocks = sortBlocks(toBlocks(nested), { sort: sortMode, pinned: pinnedSet, recent: recentMap, activeId });
     if (this.townFilter) {
       blocks = blocks.filter((b) => b.some((r) => !r.ghost && map[r.w.id]?.key === this.townFilter));
     }
     const prOf = (r) => (r.g ? (this.demo ? demoData.prFor(r.w.folder) : gitStore.prFor(whereOf(r.w, ps))) : null);
     blocks = filterBlocks(blocks, this.query, (w) => map[w.id], prOf);
     const flat = blocks.flat().filter((r) => !r.ghost);
-    return { map, ps, flat, all, demoData };
+    return { map, ps, flat, all, demoData, pinnedSet };
   }
 
   flyTo(spaceId) {
@@ -70,7 +74,7 @@ export default class Fly {
   }
 
   render() {
-    const X = this.X, fs = focused(), { map, ps, flat, all, demoData } = this.rows();
+    const X = this.X, fs = focused(), { map, ps, flat, all, demoData, pinnedSet } = this.rows();
     if (this.sel >= flat.length) this.sel = Math.max(0, flat.length - 1);
 
     // Group spaces per town key for the Hoenn map pins.
@@ -115,6 +119,7 @@ export default class Fly {
           .when(hasBlocked, (e) => e.child(div().absolute().right(-4).top(-5).w(8).h(8).rounded(4).bg(P.blocked).border(1).border_color(P.paper)));
       }).filter(Boolean));
 
+    const prToneColor = { merged: "#c084fc", closed: P.blocked, draft: "#9aa4b2", pass: P.working, pending: P.gold, fail: P.blocked, open: "#78c0f8", gold: P.gold, dim: "#9aa4b2" };
     const townObj = this.townFilter ? X.towns.find((t) => t.key === this.townFilter) : null;
     const rowEl = (r, i) => {
       const { w, g, tree, route } = r;
@@ -124,23 +129,24 @@ export default class Fly {
       const tail = g ? placeText({ name: w.name, repo: g.name, branch: g.branch, tree }).tail : "";
       const selected = i === this.sel;
       const color = repoColor(g?.repo ?? w.folder ?? w.id);
-      return div().id(`hm-fly-row-${w.id}`).flex().items_center().gap(6).px(8).py(4).cursor_pointer()
-        .bg(selected ? P.cream : w.active ? "#eef4e8" : P.paper)
-        .border_l(3).border_color(selected ? P.pick : color)
-        .hover((s) => s.bg(P.cream))
+      return div().id(`hm-fly-row-${w.id}`).flex().items_center().gap(6).px(8).py(5).cursor_pointer()
+        .bg(selected ? P.seaHi : w.active ? "#2f6dad" : P.sea)
+        .border_l(3).border_color(selected ? P.gold : color)
+        .hover((s) => s.bg(P.seaHi))
         .on_click(() => this.flyTo(w.id))
-        .child(div().w(14).font_family(UI).text_size(11).text_color("#808080").child(tree ?? "●"))
+        .child(div().w(14).font_family(UI).text_size(11).text_color("#a8c0d8").child(tree ?? "●"))
         .child(div().flex_1().min_w(0).flex().flex_col().gap(1)
           .child(div().flex().items_center().gap(6).min_w(0)
-            .child(txt(clip(w.name, 22), { size: 14, color: P.ink, shadow: null }))
-            .when(!!tail, (e) => e.child(div().min_w(0).truncate().font_family(UI).text_size(11).text_color("#707070").child(tail)))
-            .when(!!gb, (e) => e.child(div().px(4).rounded(3).bg(P.seaLo).font_family(UI).text_size(10).text_color(P.gold).child(gb.text))))
-          .child(div().font_family(UI).text_size(11).text_color("#707070").truncate()
+            .when(pinnedSet.has(pinKeyOf(r)), (e) => e.child(svg("mods/herdrmon/icons/pin.svg").size(11).flex_none().text_color(P.gold)))
+            .child(txt(clip(w.name, 22), { size: 14, color: P.paper, shadow: P.line }))
+            .when(!!tail, (e) => e.child(div().min_w(0).truncate().font_family(UI).text_size(11).text_color("#d4e8fc").child(tail)))
+            .when(!!gb, (e) => e.child(div().px(4).rounded(3).bg(P.line).font_family(UI).text_size(10).text_color(prToneColor[gb.tone] ?? P.paper).child(gb.text))))
+          .child(div().font_family(UI).text_size(11).text_color("#a8c0d8").truncate()
             .child(`${t?.name ?? "HOENN"}${route ? ` · ${route}` : ""}`)))
         .when(!!w.status, (e) => e.child(stateWord(w.status, 11)));
     };
 
-    return div().id("hm-fly").size_full().flex().flex_col().bg(P.paper)
+    return div().id("hm-fly").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
       .track_focus(this.focus)
       .on_key_down((e, cx) => {
         if (e.key === "escape") { cx.stop_propagation(); return closeOverlay(props()?.overlay); }
@@ -149,10 +155,10 @@ export default class Fly {
         else if (e.key === "up") { this.sel = (this.sel + flat.length - 1) % flat.length; this.scroll.scroll_to_item(this.sel); cx.stop_propagation(); cx.notify(); }
         else if (e.key === "enter") { cx.stop_propagation(); this.flySelected(); }
       })
-      .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.emeraldLo)
+      .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
         .child(txt(`${X.region} TOWN MAP · FLY`, { size: 16, color: P.paper, shadow: P.line }))
-        .child(div().font_family(UI).text_size(12).text_color(P.shade).child(`${all.length} spaces`)))
-      .child(div().flex().items_center().gap(10).p(8).bg(P.seaLo)
+        .child(div().font_family(UI).text_size(12).text_color("#d4e8fc").child(`${all.length} spaces`)))
+      .child(div().flex().items_center().gap(10).p(8).bg(P.seaLo).border_b(2).border_color(P.line)
         .child(mapBox)
         .child(div().flex_1().min_w(0).flex().flex_col().gap(6)
           .child(txt("PICK A TOWN", { size: 14, color: P.gold, shadow: P.line }))
@@ -165,6 +171,6 @@ export default class Fly {
       .child(div().id("hm-fly-list").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll)
         .children(flat.length
           ? flat.map(rowEl)
-          : [div().p(16).font_family(UI).text_size(12).text_color("#707070").child("No matching spaces.")]));
+          : [div().p(16).font_family(UI).text_size(12).text_color("#d4e8fc").child("No matching spaces.")]));
   }
 }

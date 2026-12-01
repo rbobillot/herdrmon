@@ -24,9 +24,10 @@ First edition: **Emerald** (Hoenn).
   Lv. 6!"; idle = the partner asleep (`zZz`).
 - **The legendaries are the weather:** Groudon's drought when 3+ agents work, Kyogre's rain when
   2+ wait on you, and Rayquaza crosses the sky when everything is done.
-- **The left column is the POKéMON party screen** (full window height): TEAM, TOWNSFOLK, and
-  SPACES with nested git worktrees (`Route 101`…), repo colours, branch/dirty state, optional
-  Gym-badge PR chips, filtering, drag-reordering, and a right-click menu.
+- **The left column is the POKéMON party screen** (full window height): TEAM (with split-pane tab
+  grouping), TOWNSFOLK (showing running shell binaries), and SPACES (with `Fly` and `+ New`, nested
+  git worktrees `Route 101`…, repo colours, branch/dirty state, optional Gym-badge PR chips,
+  pinned spaces, sorting, drag-reordering, and a right-click menu).
 - **Town Map (Fly)** opens an interactive map of Hoenn with pins for every town — click a pin
   or pick a space to travel there (`ctrl-shift-f` or click the map-name sign).
 - **The soundtrack plays in the bar**, track by track, from your own MP3 (see Music).
@@ -59,9 +60,9 @@ what the mod does outside its folder:
   and local `git` (`rev-parse` and `status`, plus `.git` folder watching) to group worktrees
   under their repository.
 - **No network by default.** Outside the Herdr home it reads only your MP3 and local `.git`
-  directories, and writes only the playing track to a temporary file in `$TMPDIR`. Opt-in PR
-  badges and periodic `git fetch` (`PRs on` / `PRs off` in SPACES or the right-click menu) run `gh pr view` and
-  `git fetch` only when you turn them on.
+  directories, and writes only the playing track to a temporary file in `$TMPDIR`. PR
+  badges and periodic `git fetch` (`PRs & git fetch` in **Herdrmon ▾** or the space right-click
+  menu) run `gh pr view` and `git fetch` only when turned on.
 
 Here the agent doesn't just copy `layouts/` and `mods/`: the art isn't in the repository, so it
 clones it and runs `tools/install.sh`, which fetches the game's decompilation once with git, bakes
@@ -119,13 +120,13 @@ game's palettes, window frames and field effects. No dependencies beyond Node.
 | Overworld | a trainer or its partner | focuses that agent (`agent.focus`), or that shell's pane (`pane.focus`) |
 | Left column, TEAM | an agent's card | focuses that agent |
 | Left column, TOWNSFOLK | a shell's card | focuses that shell's pane |
-| Left column, SPACES | a space / PR chip / `▸`/`▾` / `/` / `PRs on` / `Map` | selects space (`space.select`), opens PR in browser, folds worktrees, filters, toggles PRs & fetch, opens Town Map; right-click opens space menu (new/open/remove worktree, rename, close); drag reorders |
-| Left column header | `Fly` / `+ New` | opens the Town Map (`Fly`) to jump to a space, or creates a new space |
+| Left column, SPACES | `Fly` / `+ New` / space / PR chip / `▸`/`▾` / pin | opens Town Map (`Fly`), creates a space, selects space (`space.select`), opens PR in browser, folds worktrees, unpins; right-click opens space menu (pin, new/open/remove worktree, rename, PRs & fetch, close); drag reorders (in Manual sort) |
+| Left column header | `Fly` / `+ New` (when no spaces exist) | opens the Town Map (`Fly`) to jump to a space, or creates a new space |
 | Left column sections | `TEAM` / `TOWNSFOLK` / `SPACES` | click a section header to collapse or expand it |
 | Top bar | the map-name sign | opens the Town Map (`Fly`) |
+| Top bar | space tabs / `+` / `Tabs (N) ▾` | switches tabs, opens a new tab, or opens the overflow tabs menu |
 | Top bar | **N need(s) you!** (when agents wait) | focuses the first agent waiting on you |
-| Top bar | the music pill (`▶ 006 LITTLEROOT TOWN 100% ▾`) | opens the soundtrack dropdown with playback & volume controls (`⏮ ⏯ ⏭`, `🔊 −/+`), town theme, and track list |
-| Top bar | **Herdrmon ▾** | opens Herdrmon settings: **Agent sprites…**, **Animations** on/off, **Window frame** (1–20), and **Key bindings…** |
+| Top bar | **Herdrmon ▾** | opens Herdrmon settings: **Soundtrack** (`⏮ ⏯ ⏭`, `🔊 −/+`, **Tracks ›**), **Agent sprites…**, **Animations**, **PRs & git fetch**, **Sort spaces** (Manual / Recent / Name / Status), **Window frame** (1–20), and **Key bindings…** |
 | Top bar | **Settings** | opens Herdr's settings (`app.settings`) |
 | Pane header | ▸ ▾ □ ✕ | split right, split down, zoom, close |
 | Anywhere else on the top bar | drag / double-click | moves / maximises the window |
@@ -200,15 +201,16 @@ terminal named `herdrmon-music`. Leaving the layout stops it.
 - Herdr's live data (spaces, agents, terminals, panes, machines) and its shared state, where
   it keeps levels (`herdrmon.levels`, by terminal address), custom agent sprite bindings
   (`herdrmon.partners`, by program key), towns (`herdrmon.towns`, by space id), folded repos
-  (`herdrmon.shut`), optional network PR/fetch toggle (`herdrmon.net`), the frame type
+  (`herdrmon.shut`), pinned spaces (`herdrmon.pinned`), space sort & recency (`herdrmon.sort`,
+  `herdrmon.recent`), network PR/fetch toggle (`herdrmon.net`), the frame type
   (`herdrmon.frame`, 1-20), animations (`herdrmon.animations`, on/off) and the player
   (`herdrmon.music`: track, position, playing, volume, muted), plus a `localStorage` git cache
   (`herdrmon.git.v1`) for instant startup. User-uploaded custom sprite images are copied into
   `~/.config/herdr-app/herdrmon/sprites/` so updates keep them.
   To reset levels, delete that key from `~/.config/herdr-app/shared.json`
   while Herdr is closed.
-- Local `git` (`rev-parse`, `status`) nests worktrees and watches `.git` folders, while `PRs on`
-  (default; click `PRs on` to switch to `PRs off`) runs `gh pr view` and periodic `git fetch --quiet`.
+- Local `git` (`rev-parse`, `status`) nests worktrees and watches `.git` folders, while `PRs & git fetch`
+  (toggle in **Herdrmon ▾** or the space right-click menu) runs `gh pr view` and periodic `git fetch --quiet`.
   `hc run … play.sh` (`tail`, `head`, `afplay`) runs only when you press play. Only the install script
   fetches `pokeemerald` on first setup (`git`).
 
