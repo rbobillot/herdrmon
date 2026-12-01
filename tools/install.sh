@@ -39,7 +39,11 @@ fi
 if [ -z "$MUSIC" ] && [ ! -f "$REPO/mods/herdrmon/music/emerald.json" ]; then
   MUSIC=$(find "$HOME/Downloads" "$HOME/Music" -maxdepth 2 -iname '*emerald*soundtrack*.mp3' 2>/dev/null | head -n 1)
 fi
-if [ -n "$MUSIC" ]; then node "$REPO/tools/music-index.mjs" "$MUSIC"; fi
+if [ -n "$MUSIC" ]; then node "$REPO/tools/music-index.mjs" "$MUSIC"
+elif [ ! -f "$REPO/mods/herdrmon/music/emerald.json" ]; then
+  echo "No soundtrack found: the player stays empty. Bring a full Emerald soundtrack MP3 and run:"
+  echo "  tools/install.sh --music <file.mp3>     (README, Music)"
+fi
 
 mkdir -p "$DEST/mods" "$DEST/layouts" "$DEST/themes"
 rsync -a --delete --exclude '.DS_Store' "$REPO/mods/herdrmon/" "$DEST/mods/herdrmon/"

@@ -149,6 +149,14 @@ to: it checks you don't use those keys already):
 
 ## Music
 
+The soundtrack isn't in the repository: you bring the file. With none, the bar's player says
+"no soundtrack" and the installer prints the command below.
+
+1. Get a full-soundtrack MP3 with the tracklist of [this video](https://www.youtube.com/watch?v=iLd1OoCQNLs).
+2. Name it `*Emerald*Soundtrack*.mp3` in `~/Downloads` or `~/Music`, or keep it anywhere.
+3. Run `tools/install.sh --music <file.mp3>` (or just `tools/install.sh` for the first two places),
+   then switch to the layout again.
+
 The bar has a soundtrack player (⏮ ⏯ ⏭, click the track name for the list and the shown
 town's theme). Bring your own full-soundtrack MP3 (the tracklist matches
 [this one](https://www.youtube.com/watch?v=iLd1OoCQNLs)): `tools/install.sh` finds a

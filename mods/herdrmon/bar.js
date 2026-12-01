@@ -18,7 +18,7 @@ export default class Bar {
   init(pr, X, cx) {
     this.X = X; this.demo = !!pr.demo; this.index = null; this.track = -1;
     cx.timer.every(30000, (cx) => cx.notify()); // the clock
-    cx.spawn(async (cx) => { this.index = await music.loadIndex(X.key); cx.notify(); });
+    cx.spawn(async (cx) => { this.index = await music.loadIndex(X.key); this.loaded = true; cx.notify(); });
     // The player runs on its own: redraw only when its track changes.
     cx.timer.every(1000, (cx) => { if (!this.index) return; const n = music.position(this.index).n; if (n !== this.track) { this.track = n; cx.notify(); } });
     // Key commands (keys.json: "herdrmon.<command>"); README, "Commands".
@@ -77,7 +77,7 @@ export default class Bar {
   // ◀◀ ▶/❚❚ ▶▶ and the track's name; the name opens the track list.
   player(town) {
     const ix = this.index;
-    if (!ix) return div();
+    if (!ix) return this.loaded && !this.demo ? div().font_family(UI).text_size(12).text_color(P.shade).child("♪ no soundtrack: see README, Music") : div();
     const p = music.position(ix), t = ix.tracks[p.n];
     return div().flex().items_center().gap(4)
       .child(knob("hm-prev", "⏮", () => music.skip(ix, -1)))
