@@ -36,33 +36,33 @@ JXA
 }
 
 play_file() {
-  f=$1; vol=$2; start=${3:-0}; dur=${4:-0}
+  _pf_file=$1; _pf_vol=$2; _pf_start=${3:-0}; _pf_dur=${4:-0}
   if command -v afplay >/dev/null 2>&1; then
-    if awk "BEGIN { exit !($start < 0.5 && $dur <= 0) }"; then
-      afplay -v "$vol" "$f"
+    if awk "BEGIN { exit !($_pf_start < 0.5 && $_pf_dur <= 0) }"; then
+      afplay -v "$_pf_vol" "$_pf_file"
     else
-      play_macos_segment "$f" "$vol" "$start" "$dur"
+      play_macos_segment "$_pf_file" "$_pf_vol" "$_pf_start" "$_pf_dur"
     fi
     return
   fi
-  pct=$(pct_vol "$vol")
+  _pf_pct=$(pct_vol "$_pf_vol")
   if command -v ffplay >/dev/null 2>&1; then
-    set -- ffplay -nodisp -autoexit -loglevel quiet -volume "$pct"
-    awk "BEGIN { exit !($start > 0) }" && set -- "$@" -ss "$start"
-    awk "BEGIN { exit !($dur > 0) }" && set -- "$@" -t "$dur"
-    "$@" "$f"
+    set -- ffplay -nodisp -autoexit -loglevel quiet -volume "$_pf_pct"
+    awk "BEGIN { exit !($_pf_start > 0) }" && set -- "$@" -ss "$_pf_start"
+    awk "BEGIN { exit !($_pf_dur > 0) }" && set -- "$@" -t "$_pf_dur"
+    "$@" "$_pf_file"
   elif command -v mpv >/dev/null 2>&1; then
-    set -- mpv --no-video --really-quiet "--volume=$pct"
-    awk "BEGIN { exit !($start > 0) }" && set -- "$@" "--start=$start"
-    awk "BEGIN { exit !($dur > 0) }" && set -- "$@" "--length=$dur"
-    "$@" "$f"
+    set -- mpv --no-video --really-quiet "--volume=$_pf_pct"
+    awk "BEGIN { exit !($_pf_start > 0) }" && set -- "$@" "--start=$_pf_start"
+    awk "BEGIN { exit !($_pf_dur > 0) }" && set -- "$@" "--length=$_pf_dur"
+    "$@" "$_pf_file"
   elif command -v cvlc >/dev/null 2>&1; then
-    set -- cvlc --play-and-exit --quiet "--gain=$vol"
-    awk "BEGIN { exit !($start > 0) }" && set -- "$@" "--start-time=$start"
-    awk "BEGIN { exit !($dur > 0) }" && set -- "$@" "--run-time=$dur"
-    "$@" "$f"
-  elif command -v mpg123 >/dev/null 2>&1 && awk "BEGIN { exit !($dur <= 0 && $start < 0.5) }"; then
-    mpg123 -q "$f"
+    set -- cvlc --play-and-exit --quiet "--gain=$_pf_vol"
+    awk "BEGIN { exit !($_pf_start > 0) }" && set -- "$@" "--start-time=$_pf_start"
+    awk "BEGIN { exit !($_pf_dur > 0) }" && set -- "$@" "--run-time=$_pf_dur"
+    "$@" "$_pf_file"
+  elif command -v mpg123 >/dev/null 2>&1 && awk "BEGIN { exit !($_pf_dur <= 0 && $_pf_start < 0.5) }"; then
+    mpg123 -q "$_pf_file"
   else
     echo "No supported audio player found (macOS: afplay; Linux: install ffplay, mpv, or vlc)" >&2
     exit 1
@@ -72,34 +72,40 @@ play_file() {
 mode=$1
 case "$mode" in
   ranges)
-    f=$2; vol=$3; shift 3
+    src_file=$2; src_vol=$3; shift 3
     tmp="${TMPDIR:-/tmp}/herdrmon-track-$$.mp3"
     while [ $# -ge 2 ]; do
-      tail -c +"$(($1 + 1))" "$f" | head -c "$(($2 - $1))" > "$tmp"
-      play_file "$tmp" "$vol" 0 0
+      len=$(($2 - $1))
+      if [ "$len" -gt 0 ]; then
+        tail -c +"$(($1 + 1))" "$src_file" | head -c "$len" > "$tmp"
+        play_file "$tmp" "$src_vol" 0 0
+      fi
       shift 2
     done
     ;;
   segments)
-    f=$2; vol=$3; shift 3
+    src_file=$2; src_vol=$3; shift 3
     while [ $# -ge 2 ]; do
-      play_file "$f" "$vol" "$1" "$2"
+      play_file "$src_file" "$src_vol" "$1" "$2"
       shift 2
     done
     ;;
   files)
-    vol=$2; shift 2
+    src_vol=$2; shift 2
     while [ $# -ge 2 ]; do
-      play_file "$2" "$vol" "$1" 0
+      play_file "$2" "$src_vol" "$1" 0
       shift 2
     done
     ;;
   *)
-    f=$1; vol=$2; shift 2
+    src_file=$1; src_vol=$2; shift 2
     tmp="${TMPDIR:-/tmp}/herdrmon-track-$$.mp3"
     while [ $# -ge 2 ]; do
-      tail -c +"$(($1 + 1))" "$f" | head -c "$(($2 - $1))" > "$tmp"
-      play_file "$tmp" "$vol" 0 0
+      len=$(($2 - $1))
+      if [ "$len" -gt 0 ]; then
+        tail -c +"$(($1 + 1))" "$src_file" | head -c "$len" > "$tmp"
+        play_file "$tmp" "$src_vol" 0 0
+      fi
       shift 2
     done
     ;;

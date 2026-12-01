@@ -59,7 +59,7 @@ if (!existsSync(DEST)) {
 
 const manifestPath = join(REPO, "mods", "herdrmon", "art", "emerald", "manifest.js");
 const manifestTxt = existsSync(manifestPath) ? readFileSync(manifestPath, "utf8") : "";
-const needsBake = REBUILD || !manifestTxt || !manifestTxt.includes("iconShiny") || !manifestTxt.includes("brendan_red") || !manifestTxt.includes("fly_bird");
+const needsBake = REBUILD || !manifestTxt || !manifestTxt.includes("iconShiny") || !manifestTxt.includes("iconCols") || !manifestTxt.includes("walkVer") || !manifestTxt.includes("brendan_red") || !manifestTxt.includes("fly_bird");
 if (needsBake) {
   const args = [join(REPO, "tools", "build-art.mjs")];
   if (DECOMP) args.push("--decomp", DECOMP);

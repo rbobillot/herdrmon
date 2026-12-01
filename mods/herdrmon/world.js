@@ -2,17 +2,17 @@
 //
 //   agents     appear as Pokémon alone on walkable tiles (with sub-agents and wild encounters)
 //   shells     appear as townsfolk dressed for what runs in them
-//   player     one trainer (Brendan or May, chosen in settings) dressed in Red / Green / Blue
-//              according to the target Pokémon's type (Fire / Grass / Water, or random color with
-//              type-colored Running Shoes). Switching agents in the same town runs along walkable
-//              tiles; switching to another town plays the Gen 3 Fly animation.
+//   player     one trainer (Brendan or May, and Green / Red / Blue outfit, chosen in settings).
+//              Switching agents in the same town runs along walkable tiles; switching to another
+//              town plays the Gen 3 Fly animation.
 
 import { div, image } from "gpui-kit";
 import { checking, focused, nextCommand, panes, playSound, run, setAgentOrder, setShared, settings, shared, spaces, window } from "herdr";
-import { D, P, txt, upper, clip, hash, walker, walkerSize, icon, partnerIcon, effect, flick, shinySparkle, textWindow, pick, front, animOn, shouldHop } from "./kit.js";
+import { D, P, txt, upper, clip, hash, walker, walkerSize, icon, partnerIcon, effect, flick, koStars, renderAttack, shinySparkle, textWindow, pick, front, animOn, shouldHop } from "./kit.js";
+import { pickAttack } from "./attacks.js";
 import { cast, demoTown, towns, weather, levels, speciesAt, shinyOdds, START_LEVEL } from "./model.js";
 import { isShiny } from "./shiny.js";
-import { monLabel, monTypes } from "./editions/pokedex.js";
+import { monLabel } from "./editions/pokedex.js";
 import { gitStore } from "./git.js";
 
 const T = 16 * D; // one map block on screen
@@ -29,34 +29,21 @@ const faceToward = (ax, ay, bx, by) => {
   return dy >= 0 ? "down" : "up";
 };
 
-function playerAppearance(target, prev = null) {
-  if (target?.kind === "agent") {
-    const types = target.customFile ? ["normal"] : monTypes(target.species);
-    const elem = types.find((t) => t === "fire" || t === "grass" || t === "water");
-    const color = elem === "fire" ? "red"
-      : elem === "grass" ? "green"
-      : elem === "water" ? "blue"
-      : ["red", "green", "blue"][hash(target.address) % 3];
-    return { color, shoeType: elem ? null : (types[0] || "normal") };
-  }
-  return prev ?? { color: "green", shoeType: null };
-}
-
-function playerLook(target, prev = null) {
+function playerLook() {
   const gender = shared("herdrmon.trainerGender") === "may" ? "may" : "brendan";
-  const { color, shoeType } = playerAppearance(target, prev);
+  const c = shared("herdrmon.trainerColor");
+  const color = c === "red" || c === "blue" ? c : "green";
   return {
     gender,
     color,
-    shoeType,
     walkKey: `${gender}_${color}`,
     runKey: `${gender}_run_${color}`,
-    walkShoeKey: shoeType ? `${gender}_shoes_${shoeType}` : null,
-    runShoeKey: shoeType ? `${gender}_run_shoes_${shoeType}` : null,
+    walkShoeKey: null,
+    runShoeKey: null,
   };
 }
 
-function bfsPath(walkSet, sx, sy, gx, gy) {
+function bfsPath(walkSet, sx, sy, gx, gy, blocked = null) {
   const start = keyOf(sx, sy), goal = keyOf(gx, gy);
   if (start === goal) return [[sx, sy]];
   if (!walkSet.has(start) || !walkSet.has(goal)) return null;
@@ -67,6 +54,7 @@ function bfsPath(walkSet, sx, sy, gx, gy) {
     for (const [dx, dy] of dirs) {
       const nx = x + dx, ny = y + dy, k = keyOf(nx, ny);
       if (!walkSet.has(k) || parent.has(k)) continue;
+      if (blocked && k !== goal && blocked.has(k)) continue;
       parent.set(k, [x, y]);
       if (k === goal) {
         const path = [[gx, gy]];
@@ -121,12 +109,12 @@ export default class World {
     this.demo = !!pr.demo;
     this.size = { width: 1200, height: 320 };
     this.prev = {};      // address → last status, to see tasks finish
+    this.prevKind = {};  // address → last kind ("agent" | "shell"), to spot crashes
     this.msgs = [];      // { text, until }
     this.ray = null;     // Rayquaza's flight: { phase, until }
     this.wasBusy = false;
     this.visible = window()?.visible !== false;
     this.player = null;  // { spaceId, townKey, targetAddr, x, y, face, mode, path, stepMs, startedAt, tx, ty, endFace }
-    this.lastAppearance = null;
     this.animLoop = false;
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
     if (!checking()) {
@@ -164,7 +152,16 @@ export default class World {
     const sfxOn = !this.demo && !checking() && shared("herdrmon.sfx") === true;
     let changed = false, sfxDone = false, sfxBlocked = false;
     for (const p of list) {
-      if (p.kind !== "agent") continue;
+      const wasKind = this.prevKind[p.address];
+      this.prevKind[p.address] = p.kind;
+      if (p.kind !== "agent") {
+        if (wasKind === "agent" && p.kind === "shell" && p.ko) {
+          sfxBlocked = true;
+          this.say(`Oh no! ${upper(p.ko.displaySpecies ?? p.ko.species)} fainted!`, now);
+        }
+        delete this.prev[p.address];
+        continue;
+      }
       const was = this.prev[p.address];
       this.prev[p.address] = p.status;
       if (was == null || was === p.status) continue;
@@ -215,47 +212,82 @@ export default class World {
       : town.walk.filter(([x, y]) => x >= ox + 1 && y >= oy + 2 && x < ox + w - 2 && y < oy + h - 1);
     const spots = inTown.length ? inTown : town.walk;
     const occupied = new Set();
+    const entityTiles = new Set();
     const anchors = [];
     const out = {};
 
-    const trainerDirs = [[-1, 0], [1, 0], [0, 1], [0, -1]];
-    const wildDirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+    const wildDirs = [
+      [2, 0], [-2, 0], [1, 0], [-1, 0],
+      [2, -1], [-2, -1], [2, 1], [-2, 1],
+      [0, -1], [0, 1],
+      [1, -1], [-1, -1], [1, 1], [-1, 1],
+    ];
 
     const tryAgentAnchor = (s, subCount, requireSpacing, requireBothNeighbors) => {
       const [ax, ay] = s;
       if (occupied.has(keyOf(ax, ay))) return null;
       if (requireSpacing && anchors.some(([x, y]) => Math.abs(x - ax) < (demo ? 4 : 3) && Math.abs(y - ay) < (demo ? 3 : 2))) return null;
-      const localUsed = new Set([keyOf(ax, ay)]);
-      let trainerSpot = null;
-      for (const [dx, dy] of trainerDirs) {
-        const tx = ax + dx, ty = ay + dy, tk = keyOf(tx, ty);
-        if (walkSet.has(tk) && !occupied.has(tk) && !localUsed.has(tk)) {
-          trainerSpot = { x: tx, y: ty };
-          localUsed.add(tk);
-          break;
-        }
-      }
-      if (!trainerSpot) return null;
+      const battleBlocked = new Set([keyOf(ax, ay)]);
       let wildSpot = null;
       for (const [dx, dy] of wildDirs) {
         const wx = ax + dx, wy = ay + dy, wk = keyOf(wx, wy);
-        if (walkSet.has(wk) && !occupied.has(wk) && !localUsed.has(wk)) {
-          wildSpot = { x: wx, y: wy };
-          localUsed.add(wk);
+        if (!walkSet.has(wk) || occupied.has(wk) || battleBlocked.has(wk)) continue;
+        if (Math.abs(dx) === 2 && dy === 0) {
+          const midK = keyOf(ax + dx / 2, ay);
+          if (!walkSet.has(midK) || occupied.has(midK) || battleBlocked.has(midK)) continue;
+          battleBlocked.add(midK);
+        }
+        wildSpot = { x: wx, y: wy };
+        battleBlocked.add(wk);
+        break;
+      }
+      if (requireBothNeighbors && !wildSpot) return null;
+      const wdx = wildSpot ? Math.sign(wildSpot.x - ax) : 1;
+      const h1 = wdx ? -wdx : -1, h2 = -h1;
+      // When working, stay horizontal behind the Pokémon if possible, moving above only if left/right are blocked.
+      const battleTrainerOrder = [
+        [h1, 0], [0, -1], [h1, -1], [h2, -1],
+        [h1, 1], [0, 1], [h2, 1], [h2, 0],
+      ];
+      let battleTrainerSpot = null;
+      for (const [dx, dy] of battleTrainerOrder) {
+        const tx = ax + dx, ty = ay + dy, tk = keyOf(tx, ty);
+        if (walkSet.has(tk) && !occupied.has(tk) && !battleBlocked.has(tk)) {
+          battleTrainerSpot = { x: tx, y: ty };
           break;
         }
       }
-      if (requireBothNeighbors && !wildSpot) return null;
+      // When not working, always prefer the same horizontal row (left or right), just like townsfolk.
+      const idleTrainerOrder = [
+        [h1, 0], [h2, 0], [0, -1], [0, 1],
+        [h1, -1], [h2, -1], [h1, 1], [h2, 1],
+      ];
+      let trainerSpot = null;
+      for (const [dx, dy] of idleTrainerOrder) {
+        const tx = ax + dx, ty = ay + dy, tk = keyOf(tx, ty);
+        if (walkSet.has(tk) && !occupied.has(tk) && keyOf(ax, ay) !== tk) {
+          trainerSpot = { x: tx, y: ty };
+          break;
+        }
+      }
+      if (!trainerSpot) trainerSpot = battleTrainerSpot;
+      if (!battleTrainerSpot) battleTrainerSpot = trainerSpot;
+      if (!trainerSpot) return null;
+      const localUsed = new Set(battleBlocked);
+      localUsed.add(keyOf(trainerSpot.x, trainerSpot.y));
+      localUsed.add(keyOf(battleTrainerSpot.x, battleTrainerSpot.y));
       const subCoords = nearbyWalkable(walkSet, ax, ay, occupied, localUsed, subCount);
       if (requireBothNeighbors && subCoords.length < subCount) return null;
       return {
         x: ax, y: ay, grass: s[2] === 1,
         trainerSpot,
+        battleTrainerSpot,
         wildSpot: wildSpot ?? trainerSpot,
         subSpots: subCoords.map(([x, y]) => ({ x, y })),
       };
     };
 
+    const trainerDirs = [[-1, 0], [1, 0], [0, 1], [0, -1]];
     const sorted = [...list].sort((a, b) => {
       if (a.kind !== b.kind) return a.kind === "agent" ? -1 : 1;
       return a.address < b.address ? -1 : 1;
@@ -278,29 +310,46 @@ export default class World {
         }
         if (!chosen) {
           const s = spots[start];
-          chosen = { x: s[0], y: s[1], grass: s[2] === 1, trainerSpot: { x: s[0], y: s[1] }, wildSpot: { x: s[0], y: s[1] }, subSpots: [] };
+          chosen = { x: s[0], y: s[1], grass: s[2] === 1, trainerSpot: { x: s[0], y: s[1] }, battleTrainerSpot: { x: s[0], y: s[1] }, wildSpot: { x: s[0], y: s[1] }, subSpots: [] };
         }
         anchors.push([chosen.x, chosen.y]);
         occupied.add(keyOf(chosen.x, chosen.y));
         occupied.add(keyOf(chosen.trainerSpot.x, chosen.trainerSpot.y));
+        occupied.add(keyOf(chosen.battleTrainerSpot.x, chosen.battleTrainerSpot.y));
         occupied.add(keyOf(chosen.wildSpot.x, chosen.wildSpot.y));
-        for (const sb of chosen.subSpots) occupied.add(keyOf(sb.x, sb.y));
+        entityTiles.add(keyOf(chosen.x, chosen.y));
+        if (p.status === "working") entityTiles.add(keyOf(chosen.wildSpot.x, chosen.wildSpot.y));
+        for (const sb of chosen.subSpots) { occupied.add(keyOf(sb.x, sb.y)); entityTiles.add(keyOf(sb.x, sb.y)); }
         out[p.address] = chosen;
       } else {
         const tryShellAnchor = (cand, requireSpacing, requireNeighbor) => {
           const [sx, sy] = cand;
           if (occupied.has(keyOf(sx, sy))) return null;
           if (requireSpacing && anchors.some(([x, y]) => Math.abs(x - sx) < (demo ? 4 : 3) && Math.abs(y - sy) < (demo ? 3 : 2))) return null;
+          const localUsed = new Set([keyOf(sx, sy)]);
           let trainerSpot = null;
           for (const [dx, dy] of trainerDirs) {
             const tx = sx + dx, ty = sy + dy, tk = keyOf(tx, ty);
-            if (walkSet.has(tk) && !occupied.has(tk)) {
+            if (walkSet.has(tk) && !occupied.has(tk) && !localUsed.has(tk)) {
               trainerSpot = { x: tx, y: ty };
+              localUsed.add(tk);
               break;
             }
           }
           if (requireNeighbor && !trainerSpot) return null;
-          return { x: sx, y: sy, grass: cand[2] === 1, trainerSpot: trainerSpot ?? { x: sx, y: sy } };
+          let koSpot = null;
+          if (p.ko) {
+            for (const [dx, dy] of wildDirs) {
+              const kx = sx + dx, ky = sy + dy, kk = keyOf(kx, ky);
+              if (walkSet.has(kk) && !occupied.has(kk) && !localUsed.has(kk)) {
+                koSpot = { x: kx, y: ky };
+                localUsed.add(kk);
+                break;
+              }
+            }
+            if (requireNeighbor && !koSpot) return null;
+          }
+          return { x: sx, y: sy, grass: cand[2] === 1, trainerSpot: trainerSpot ?? { x: sx, y: sy }, koSpot: koSpot ?? (p.ko ? (trainerSpot ?? { x: sx, y: sy }) : null) };
         };
         let chosen = null;
         for (const [reqSpace, reqAdj] of [[true, true], [false, true], [true, false], [false, false]]) {
@@ -315,19 +364,21 @@ export default class World {
         }
         if (!chosen) {
           const s = spots[start];
-          chosen = { x: s[0], y: s[1], grass: s[2] === 1, trainerSpot: { x: s[0], y: s[1] } };
+          chosen = { x: s[0], y: s[1], grass: s[2] === 1, trainerSpot: { x: s[0], y: s[1] }, koSpot: p.ko ? { x: s[0], y: s[1] } : null };
         }
         anchors.push([chosen.x, chosen.y]);
         occupied.add(keyOf(chosen.x, chosen.y));
         occupied.add(keyOf(chosen.trainerSpot.x, chosen.trainerSpot.y));
+        entityTiles.add(keyOf(chosen.x, chosen.y));
+        if (chosen.koSpot) { occupied.add(keyOf(chosen.koSpot.x, chosen.koSpot.y)); entityTiles.add(keyOf(chosen.koSpot.x, chosen.koSpot.y)); }
         out[p.address] = chosen;
       }
     }
-    return { out, walkSet };
+    return { out, walkSet, entityTiles };
   }
 
   // Computes current interpolated player trainer state & handles same-town Run vs cross-town Fly transitions.
-  syncPlayer(spaceId, townKey, walkSet, target, targetSpot, anim, now, cx) {
+  syncPlayer(spaceId, townKey, walkSet, entityTiles, target, targetSpot, anim, now, cx) {
     if (!target || !targetSpot) {
       if (spaceId) {
         this.player = { spaceId, townKey, targetAddr: null, mode: "idle", x: 0, y: 0, tx: 0, ty: 0, face: "down", endFace: "down", path: null, stepMs: 125, startedAt: now };
@@ -354,7 +405,7 @@ export default class World {
         this.ensureAnimTicker(cx);
       } else {
         const sx = Math.round(cur.x), sy = Math.round(cur.y);
-        const path = bfsPath(walkSet, sx, sy, tx, ty);
+        const path = bfsPath(walkSet, sx, sy, tx, ty, entityTiles) ?? bfsPath(walkSet, sx, sy, tx, ty);
         if (path && path.length > 1) {
           const steps = path.length - 1;
           const stepMs = steps > 16 ? Math.max(70, Math.round(2000 / steps)) : 125;
@@ -417,15 +468,18 @@ export default class World {
     const placed = this.demo
       ? (this._demoPlaced ??= this.place(list, town, "", true))
       : this.place(list, town, townInfo.linked ? spaceId : "", false);
-    const { out: spots, walkSet } = placed;
+    const { out: spots, walkSet, entityTiles } = placed;
     const z = Number(settings().zoom ?? 1) || 1;
     const vw = this.size.width / z, vh = this.size.height / z, mw = town.w * T, mh = town.h * T;
 
     const w = weather(list), now = Date.now(), rayAnim = animOn("world"), anim = rayAnim && !this.ray;
     const target = list.find((p) => p.focused) ?? list.find((p) => p.kind === "agent") ?? list[0] ?? null;
-    if (target?.kind === "agent") this.lastAppearance = playerAppearance(target, this.lastAppearance);
-    const look = target ? playerLook(target, this.lastAppearance) : null;
-    const playerState = this.syncPlayer(spaceId, townInfo.key, walkSet, target, target ? spots[target.address] : null, anim, now, cx);
+    const look = target ? playerLook() : null;
+    const rawTargetSpot = target ? spots[target.address] : null;
+    const targetSpot = target && rawTargetSpot && target.kind === "agent" && target.status === "working"
+      ? { ...rawTargetSpot, trainerSpot: rawTargetSpot.battleTrainerSpot ?? rawTargetSpot.trainerSpot }
+      : rawTargetSpot;
+    const playerState = this.syncPlayer(spaceId, townInfo.key, walkSet, entityTiles, target, targetSpot, anim, now, cx);
 
     // Camera: on the focused person (or target), else the middle of the town; never past the map's edge.
     const me = target;
@@ -442,11 +496,12 @@ export default class World {
     }
     drawList.sort((a, b) => a.y - b.y);
 
+    const groundedPlayer = playerState && playerState.mode !== "fly" ? playerState : null;
     const mapEl = div().id("hm-map").absolute().left(-camX).top(-camY).w(mw).h(mh)
       .child(image(`${X.dir}/${town.file}`).absolute().left(0).top(0).w(mw).h(mh))
       .children(drawList.map((item) => item.kind === "player"
         ? this.renderPlayer(item.p, item.ps, item.look, anim)
-        : this.person(item.p, spots[item.p.address], anim, target?.address === item.p.address && playerState?.mode === "idle")))
+        : this.person(item.p, spots[item.p.address], anim, target?.address === item.p.address && playerState?.mode === "idle", groundedPlayer)))
       .when(!!(playerState && target && playerState.mode === "fly"), (e) => e.children(this.renderFly(target, playerState, look)));
 
     return div().id("hm-world").relative().size_full().overflow_hidden().bg(P.night)
@@ -524,11 +579,12 @@ export default class World {
       : [playerEl, birdEl].filter(Boolean);
   }
 
-  person(p, s, anim, greeted = false) {
+  person(p, s, anim, greeted = false, playerPos = null) {
     const X = this.X, id = `hm-${p.address}`;
     const focus = (_e, cx) => { cx.stop_propagation?.(); run(p.kind === "agent" ? "agent.focus" : "pane.focus", p.kind === "agent" ? { terminal: p.address } : { pane: p.pane }); };
     const working = p.status === "working";
     const out = [];
+    const faceX = (ax, bx, fallbackX = ax) => (bx > ax ? "right" : bx < ax ? "left" : (fallbackX > ax ? "right" : "left"));
 
     if (p.kind === "shell") {
       const { w: sw, h: sh } = walkerSize(X, p.trainer);
@@ -538,16 +594,33 @@ export default class World {
         : "down";
       out.push(div().id(`${id}-t`).absolute().left(left).top(top).cursor_pointer().on_click(focus)
         .child(walker(X, p.trainer, face, anim && working, `${id}-w`)));
+      if (p.ko && s.koSpot) {
+        const kx = s.koSpot.x * T + (T - 32 * D) / 2;
+        const ky = (s.koSpot.y + 1) * T - 32 * D + 4 + 4 * D;
+        const koFace = faceX(s.koSpot.x, s.x);
+        const koEl = div().id(`${id}-ko`).absolute().left(kx).top(ky).cursor_pointer().on_click(focus)
+          .child(partnerIcon(X, p.ko, false, `${id}-koi`, D, koFace));
+        out.push(anim ? koEl.loop("opacity", { from: 0.45, to: 0.78, period: 1100 }) : koEl.opacity(0.65));
+        out.push(div().id(`${id}-kost`).absolute().left(kx + 16 * D).top(ky - 2 * D).children(koStars(`${id}-kost-i`, anim, 1.3)));
+        out.push(div().id(`${id}-kotag`).absolute().left(kx + 20 * D).top(ky + 20 * D).px(3).bg(P.blocked).border(1).border_color(P.line).rounded(2)
+          .child(txt("KO", { size: 9, color: P.paper, shadow: null, scale: false })));
+      }
       if (p.focused) out.push(div().absolute().left(left - 40).w(sw + 80).top(top + sh + 2).flex().justify_center()
         .child(div().px(4).bg("#000000a0").child(txt(clip(upper(p.tabName || p.name), 14), { size: 12, color: P.paper, shadow: "#000000" }))));
       return div().absolute().left(0).top(0).children(out);
     }
 
-    // Agent Pokémon stands alone on its walkable tile (no random trainer).
+    // Agent Pokémon stands alone on its walkable tile (no random trainer), facing its opponent when
+    // working, or else facing the player trainer.
+    const spotTrainer = working ? (s.battleTrainerSpot ?? s.trainerSpot) : s.trainerSpot;
+    const trainerX = playerPos ? playerPos.x : (spotTrainer?.x ?? s.x);
+    const monFace = working && s.wildSpot
+      ? faceX(s.x, s.wildSpot.x, s.x + 1)
+      : faceX(s.x, trainerX, spotTrainer?.x ?? s.x);
     const px = s.x * T + (T - 32 * D) / 2;
     const py = (s.y + 1) * T - 32 * D + 4;
     out.push(div().id(`${id}-p`).absolute().left(px).top(py).cursor_pointer().on_click(focus)
-      .child(partnerIcon(X, p, shouldHop(p, anim), `${id}-pi`)));
+      .child(partnerIcon(X, p, shouldHop(p, anim), `${id}-pi`, D, monFace)));
     if (p.shiny) {
       const sp = shinySparkle(X, `${id}-psp`, anim);
       if (sp) out.push(div().absolute().left(px - 2).top(py).child(sp));
@@ -558,12 +631,35 @@ export default class World {
       const wildShiny = !this.demo && isShiny(`wild:${wildKey}`, shinyOdds());
       const wx = s.wildSpot.x * T + (T - 32 * D) / 2;
       const wy = (s.wildSpot.y + 1) * T - 32 * D + 4;
+      const wildFace = faceX(s.wildSpot.x, s.x, s.wildSpot.x - 1);
       out.push(div().id(`${id}-g`).absolute().left(s.wildSpot.x * T + (T - 16 * D) / 2).top(s.wildSpot.y * T + 4)
         .child(effect(X, "tall_grass", `${id}-ge`, 600, anim)));
-      out.push(div().id(`${id}-wild`).absolute().left(wx).top(wy).child(icon(X, wild, anim, `${id}-wi`, D, wildShiny)));
+      out.push(div().id(`${id}-wild`).absolute().left(wx).top(wy).child(icon(X, wild, anim ? "fast" : false, `${id}-wi`, D, wildShiny, wildFace)));
       if (wildShiny) {
         const wsp = shinySparkle(X, `${id}-wsp`, anim);
         if (wsp) out.push(div().absolute().left(wx - 2).top(wy).child(wsp));
+      }
+      const move = pickAttack(p.species, p.customFile, p.address);
+      if (move) {
+        const dx = s.wildSpot.x - s.x, dy = s.wildSpot.y - s.y;
+        const distTiles = Math.hypot(dx, dy);
+        const vert = Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? 1 : -1) : 0;
+        const atkScale = distTiles >= 1.8 ? 1.9 : 1.6;
+        const boxW = Math.round(56 * atkScale), boxH = Math.round(46 * atkScale);
+        const ax = s.x * T + T / 2, ay = s.y * T + T / 2;
+        const bx = s.wildSpot.x * T + T / 2, by = s.wildSpot.y * T + T / 2;
+        const midX = (ax + bx) / 2;
+        const midY = (ay + by) / 2 - 4;
+        out.push(div().id(`${id}-atk`).absolute()
+          .left(Math.round(midX - boxW / 2)).top(Math.round(midY - boxH / 2))
+          .w(boxW).h(boxH).overflow_hidden()
+          .children(renderAttack(move, anim, `${id}-atki`, { scale: atkScale, mirrorX: !vert && dx < 0, vertical: vert, outline: P.line, minSize: 7, minOpacity: 0.4 })));
+        const hitColor = move.layers?.[0]?.bg ?? P.gold;
+        const hitEl = div().id(`${id}-hit`).absolute().left(Math.round(bx - 10)).top(Math.round(by - 12)).w(20).h(20)
+          .child(div().absolute().left(1).top(8).w(18).h(4).rounded(2).bg(hitColor).border(1).border_color(P.line))
+          .child(div().absolute().left(8).top(1).w(4).h(18).rounded(2).bg(hitColor).border(1).border_color(P.line))
+          .child(div().absolute().left(7).top(7).w(6).h(6).rounded(3).bg(P.paper).border(1).border_color(P.line));
+        out.push(anim ? hitEl.loop("opacity", { from: -0.2, to: 1.1, period: 420, easing: "linear" }) : hitEl.opacity(0.85));
       }
     }
     // Sub-agents: placed strictly on verified walkable neighbor tiles.
@@ -572,8 +668,11 @@ export default class World {
       if (!sub) return;
       const sx = sb.x * T + (T - 32 * D) / 2;
       const sy = (sb.y + 1) * T - 32 * D + 4;
+      const subFace = working && s.wildSpot
+        ? faceX(sb.x, s.wildSpot.x, s.x)
+        : faceX(sb.x, trainerX, s.trainerSpot?.x ?? sb.x);
       out.push(div().id(`${id}-s${i}`).absolute().left(sx).top(sy).cursor_pointer().on_click(focus)
-        .child(icon(X, sub.species, anim && sub.status === "working" ? "fast" : false, `${id}-si${i}`, D, !!sub.shiny)));
+        .child(icon(X, sub.species, anim && sub.status === "working" ? "fast" : false, `${id}-si${i}`, D, !!sub.shiny, subFace)));
       if (sub.shiny) {
         const ssp = shinySparkle(X, `${id}-ssp${i}`, anim);
         if (ssp) out.push(div().absolute().left(sx - 2).top(sy).child(ssp));
@@ -593,10 +692,16 @@ export default class World {
       out.push(div().absolute().left(px + 18 * D).top(py + 4).child(flick(X, sp.file, sp.fw, sp.fh, sp.frames, 2, anim ? 3 : null, 500, `${id}-sp`)));
     }
     if (p.status === "idle") {
-      out.push(div().absolute().left(px + 18 * D).top(py - 4 * D).child(txt("zZz", { size: 14, color: P.paper, shadow: P.line })));
+      const zzzEl = div().id(`${id}-zb`).relative()
+        .child(txt("zZz", { size: 14, color: P.paper, shadow: P.line }));
+      out.push(div().absolute().left(px + 20 * D).top(py + 2 * D)
+        .child(anim
+          ? zzzEl.loop("top", { from: 0, to: -6 * D, period: 1400 }).loop("opacity", { from: 0.45, to: 1, period: 1400 })
+          : zzzEl.opacity(0.85)));
     }
-    // A nameplate under the focused Pokémon.
-    if (p.focused) out.push(div().absolute().left(px - 32).w(32 * D + 64).top((s.y + 1) * T + 2).flex().justify_center()
+    // A nameplate under the focused Pokémon (shifted below wildSpot if the opponent is directly underneath).
+    const nameY = working && s.wildSpot && s.wildSpot.y > s.y && Math.abs(s.wildSpot.x - s.x) <= 1 ? s.wildSpot.y : s.y;
+    if (p.focused) out.push(div().absolute().left(px - 32).w(32 * D + 64).top((nameY + 1) * T + 2).flex().justify_center()
       .child(div().px(4).bg("#000000a0").child(txt(clip(upper(p.tabName || p.name), 14), { size: 12, color: P.paper, shadow: "#000000" }))));
     return div().absolute().left(0).top(0).children(out);
   }

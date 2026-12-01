@@ -21,6 +21,7 @@ export default class Tracks {
         this.index = await music.loadIndex(X.key);
         this.loaded = true;
         if (this.index) {
+          await music.sync(this.index);
           this.sel = music.position(this.index).n;
           this.focus.focus();
         }

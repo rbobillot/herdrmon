@@ -16,17 +16,25 @@ const knob = (id, label, onClick, { wide = false, tip = null } = {}) => div().id
 
 export default class Bar {
   init(pr, X, cx) {
-    this.X = X; this.demo = !!pr.demo; this.index = null; this.track = -1;
+    this.X = X; this.demo = !!pr.demo; this.index = null; this.track = -1; this.syncTick = 0;
     this.signBounds = null; this.optionsBounds = null; this.tabsMoreBounds = null; this.tabsW = null;
     this.visible = window()?.visible !== false;
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
     if (!checking()) {
       cx.timer.every(30000, (cx) => { if (window()?.visible !== false) cx.notify(); }); // the clock
-      cx.spawn(async (cx) => { this.index = await music.loadIndex(X.key); this.loaded = true; cx.notify(); });
+      cx.spawn(async (cx) => {
+        this.index = await music.loadIndex(X.key);
+        this.loaded = true;
+        await music.sync(this.index);
+        cx.notify();
+      });
       // The player runs on its own: redraw only when its track or window visibility changes.
       cx.timer.every(1000, (cx) => {
         const v = window()?.visible !== false;
         const n = this.index ? music.position(this.index).n : -1;
+        if (this.index && music.state().playing && (n !== this.track || ++this.syncTick % 10 === 0)) {
+          music.sync(this.index).then(() => cx.notify());
+        }
         if (v !== this.visible || n !== this.track) { this.visible = v; this.track = n; cx.notify(); }
       });
       // Key commands (keys.json: "herdrmon.<command>"); README, "Commands".
@@ -75,7 +83,7 @@ export default class Bar {
   openOptions() {
     const b = this.optionsBounds;
     const at = b ? { x: Math.max(8, Math.round(b.x + b.width - 304)), y: Math.round(b.y + b.height + 4) } : undefined;
-    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 304, height: 416, ...(at ? { at } : {}) });
+    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 320, height: 448, ...(at ? { at } : {}) });
   }
 
   openTabs(spaceId) {

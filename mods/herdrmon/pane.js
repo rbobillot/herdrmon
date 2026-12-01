@@ -30,6 +30,9 @@ export default class PaneHead {
           .child(div().px(6).py(1).bg(P.line).rounded(3).child(stateWord(who.status)))
         : div().flex().items_center().gap(6)
           .child(div().h(28).w(18).overflow_hidden().child(div().mt(-7).ml(1).child(walker(X, who.trainer, "down", false, `hm-pw-${pane}`, 1))))
+          .when(!!who.ko, (e) => e.child(div().flex().items_center().gap(4)
+            .child(div().h(28).w(28).overflow_hidden().opacity(0.65).child(div().mt(-4).child(partnerIcon(X, who.ko, false, `hm-pko-${pane}`, 1))))
+            .child(div().px(4).py(1).bg(P.blocked).border(1).border_color(P.line).rounded(3).child(txt("KO", { size: 10, color: P.paper, shadow: null })))))
           .child(txt(upper(who.program?.name ?? "SHELL"), { size: 15 }));
     return div().id("hm-pane").size_full().flex().items_center().gap(8).px(8)
       .bg(isFocused ? P.cream : "#d8d8c0").border_b(2).border_color(P.line)

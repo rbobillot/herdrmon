@@ -18,6 +18,7 @@
 | `herdrmon.animations` | `boolean` (default `true`) | Global animations preference. |
 | `herdrmon.sfx` | `boolean` (default `false`) | Optional mod-driven `playSound("done" \| "blocked")` on agent transitions in `World.observe()`. |
 | `herdrmon.trainerGender` | `"brendan" \| "may"` (default `"brendan"`) | Overworld player trainer choice in `Options`. |
+| `herdrmon.trainerColor` | `"green" \| "red" \| "blue"` (default `"green"`) | Overworld trainer outfit color choice in `Options`. |
 | `herdrmon.fontRegion` | `string` (default `"Silkscreen"`) | Font family for `PartyHead` region header (`HOENN`). |
 | `herdrmon.fontRegionSize` | `number` (default `15`, range `8..28`) | Font size for `PartyHead` region header (`HOENN`). |
 | `herdrmon.fontPixel` | `string` (default `"Pixelify Sans"`) | Pixel display font for `txt()` and `HP` badges. |

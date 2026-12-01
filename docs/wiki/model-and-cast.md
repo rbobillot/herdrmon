@@ -6,11 +6,11 @@
 
 | Herdr Entity | Pokémon Concept | Details |
 |---|---|---|
-| Focused terminal (you) | Player Trainer (`Brendan` / `May`) | Single human trainer in `World` (`herdrmon.trainerGender`), dressed by the focused Pokémon's type (`Red` Fire, `Green` Grass, `Blue` Water, or deterministic outfit + type-colored Running Shoes). Runs inside a town and uses Gen 3 Fly across towns to any focused Pokémon or townsperson. |
+| Focused terminal (you) | Player Trainer (`Brendan` / `May`) | Single human trainer in `World` (`herdrmon.trainerGender`, `herdrmon.trainerColor` `green` / `red` / `blue` in `Options`). Runs inside a town and uses Gen 3 Fly across towns to any focused Pokémon or townsperson. |
 | Space | Town / Route | `towns()` delegates to `assignTowns()` (`spaces.js`); first-seen order across 12 towns, linked worktrees inherit main repo's town with `Route 101–134`. |
 | Agent | Partner Pokémon (alone) | Appears alone on verified walkable tiles in `World` (no per-agent random trainer); species line comes from `partnerOf()` (`shared("herdrmon.partners")` override or `X.partners[key]`), with types baked into `editions/pokedex.js` (`TYPES` / `monTypes()`). |
 | Sub-agent (`t.parent`) | Party Pokémon | Up to 8 shown on verified walkable neighbor tiles around the agent Pokémon in `World`; species picked from `X.party` via `hash(t.address)`. |
-| Plain shell | Townsperson | Dressed by `jobOf()` (`X.jobs` regexes matching `program.key` / `name`: hiker, scientist, artist, fisherman, sailor, cameraman, nurse) or hashed from `X.townsfolk`; turns to face `Brendan` / `May` when visited. |
+| Plain shell | Townsperson | Dressed by `jobOf()` (`X.jobs` regexes matching `program.key` / `name`: hiker, scientist, artist, fisherman, sailor, cameraman, nurse) or hashed from `X.townsfolk`; turns to face `Brendan` / `May` when visited. When an agent crashes back to a shell (detected via `revive.agent` label on `terminals()` or live `working`/`blocked → shell` transition in `_lastAgents`), `cast()` attaches `ko` (the fainted partner Pokémon, level, and shiny flag) to the shell entry. |
 
 ## Levels & Evolutions
 

@@ -60,6 +60,7 @@ function tileset(symbol) {
     pals: Array.from({ length: 16 }, (_, i) => { const p = `${dir}/palettes/${String(i).padStart(2, "0")}.pal`; return existsSync(join(SRC, p)) ? pal(p) : null; }),
     metatiles: Array.from({ length: mt.length / 16 }, (_, i) => Array.from({ length: 8 }, (_, k) => mt.readUInt16LE(i * 16 + k * 2))),
     behaviors: Array.from({ length: at.length / 2 }, (_, i) => at.readUInt16LE(i * 2) & 0xff),
+    layerTypes: Array.from({ length: at.length / 2 }, (_, i) => (at.readUInt16LE(i * 2) >> 12) & 0xf),
   });
 }
 
@@ -84,7 +85,7 @@ function bakeTown(town, layouts) {
   // The town sits in a field of its border blocks (trees, water), as the game draws past a map's
   // edge, so it fills a wide window: at least 64×28 blocks, 12 on each side, 6 above and below.
   const TW = Math.max(W + 24, 64), TH = Math.max(H + 12, 28), ox = (TW - W) >> 1, oy = (TH - H) >> 1;
-  const img = blank(TW * 16, TH * 16), walk = [];
+  const img = blank(TW * 16, TH * 16), rawWalk = new Map();
   for (let ty = 0; ty < TH; ty++) for (let tx = 0; tx < TW; tx++) {
     const mx = tx - ox, my = ty - oy, inside = mx >= 0 && my >= 0 && mx < W && my < H;
     const v = inside ? blocks.readUInt16LE((my * W + mx) * 2) : border.readUInt16LE((((my & 1) * 2) + (mx & 1)) * 2);
@@ -94,10 +95,30 @@ function bakeTown(town, layouts) {
     if (!m) continue;
     for (let layer = 0; layer < 2; layer++) for (let k = 0; k < 4; k++)
       drawTile(img, ts, m[layer * 4 + k], pals, tx * 16 + (k & 1) * 8, ty * 16 + (k >> 1) * 8, layer === 0);
-    // A spot a trainer/Pokémon can stand on: passable ground, grass, sand, or wooden bridge (not water or doors).
-    const b = set.behaviors[mid];
-    if (collision === 0 && WALK_BEHAVIORS.has(b)) walk.push([tx, ty, b === 2 ? 1 : 0]);
+    // Walkable ground: exclude normal-layer foreground overhangs (roofs, tree tops, signs) unless bridge (120).
+    const b = set.behaviors[mid], ltype = set.layerTypes[mid];
+    const hasL1 = ((m[4] | m[5] | m[6] | m[7]) & 0x3ff) !== 0;
+    if (collision === 0 && WALK_BEHAVIORS.has(b) && !(ltype === 0 && hasL1 && b !== 120)) {
+      rawWalk.set(`${tx},${ty}`, [tx, ty, b === 2 ? 1 : 0]);
+    }
   }
+  // Keep only the largest 4-connected walkable component so isolated water/cliff pockets are unreachable.
+  const seen = new Set();
+  let best = [];
+  for (const k of rawWalk.keys()) {
+    if (seen.has(k)) continue;
+    const comp = [k];
+    seen.add(k);
+    for (let i = 0; i < comp.length; i++) {
+      const [cx, cy] = rawWalk.get(comp[i]);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nk = `${cx + dx},${cy + dy}`;
+        if (rawWalk.has(nk) && !seen.has(nk)) { seen.add(nk); comp.push(nk); }
+      }
+    }
+    if (comp.length > best.length) best = comp;
+  }
+  const walk = best.map((k) => rawWalk.get(k));
   return { file: save(`towns/${town.key}.png`, scale(img, K)), w: TW, h: TH, town: [ox, oy, W, H], walk };
 }
 
@@ -203,13 +224,23 @@ function shinyIconPal(iconPal, normalPal, shinyPal, front) {
   });
 }
 
+function bakeIconSheet(img) {
+  const fw = img.w, fh = Math.floor(img.h / 2);
+  const sheet = blank(fw * 2, fh * 2);
+  blit(sheet, img, 0, 0);
+  blit(sheet, flipX(crop(img, 0, 0, fw, fh)), fw, 0);
+  blit(sheet, flipX(crop(img, 0, fh, fw, fh)), fw, fh);
+  return scale(sheet, K);
+}
+
 function bakeMon(name, iconPal) {
   const dir = `graphics/pokemon/${name}`, out = {};
   const iconFile = existsSync(join(SRC, `${dir}/icon.png`)) ? `${dir}/icon.png` : `${dir}/a/icon.png`;
   const iconP = pal(`graphics/pokemon/icon_palettes/icon_palette_${iconPal[name] ?? 0}.pal`);
   const icon = png(iconFile);
   recolor(icon, iconP);
-  out.icon = save(`mons/${name}-icon.png`, scale(keyOut(icon), K));
+  out.icon = save(`mons/${name}-icon.png`, bakeIconSheet(keyOut(icon)));
+  out.iconCols = 2;
   const frontDir = existsSync(join(SRC, `${dir}/normal/normal.pal`)) ? `${dir}/normal` : existsSync(join(SRC, `${dir}/a/front.png`)) ? `${dir}/a` : dir;
   const palFile = existsSync(join(SRC, `${frontDir}/normal.pal`)) ? `${frontDir}/normal.pal` : `${dir}/normal.pal`;
   const shinyPalFile = existsSync(join(SRC, `${frontDir}/shiny.pal`)) ? `${frontDir}/shiny.pal` : `${dir}/shiny.pal`;
@@ -222,7 +253,7 @@ function bakeMon(name, iconPal) {
     const shinyP = pal(shinyPalFile);
     const shinyIcon = png(iconFile);
     recolor(shinyIcon, shinyIconPal(iconP, normalP, shinyP, front));
-    out.iconShiny = save(`mons/${name}-icon-shiny.png`, scale(keyOut(shinyIcon), K));
+    out.iconShiny = save(`mons/${name}-icon-shiny.png`, bakeIconSheet(keyOut(shinyIcon)));
     const shinyFront = png(frontSrc);
     recolor(shinyFront, shinyP);
     out.frontShiny = save(`mons/${name}-front-shiny.png`, scale(keyOut(crop(shinyFront, 0, 0, 64, 64)), K));
@@ -259,7 +290,7 @@ function bakeEffect(key, file, frameW) {
 
 fetchDecomp();
 rmSync(OUT, { recursive: true, force: true });
-const manifest = { edition: EDITION, scale: K, towns: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
+const manifest = { edition: EDITION, scale: K, walkVer: 2, towns: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
 
 const layouts = JSON.parse(text("data/layouts/layouts.json")).layouts.filter((l) => l.id);
 for (const town of ed.towns) { manifest.towns[town.key] = { name: town.name, ...bakeTown(town, layouts) }; process.stdout.write("."); }
