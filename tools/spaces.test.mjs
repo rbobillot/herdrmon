@@ -4,6 +4,7 @@ import * as S from "../mods/herdrmon/spaces.js";
 import { isShiny, SHINY_ODDS } from "../mods/herdrmon/shiny.js";
 import { matchTrackFiles, parseAfinfoDuration, parseTimestamp, parseTracksFile } from "../tools/lib/music.mjs";
 import { lintWiki } from "../tools/wiki-lint.mjs";
+import { transformWikiPage } from "../tools/wiki-sync.mjs";
 
 test("parseRevParse detects main checkout vs linked worktree", () => {
   const main = S.parseRevParse("/Users/a/repo\n/Users/a/repo/.git\nmain\n");
@@ -189,4 +190,13 @@ test("lintWiki passes on the repository wiki with zero broken links or orphans",
   const res = lintWiki();
   assert.equal(res.ok, true, res.errors.join("; "));
   assert.ok(res.pages.length >= 8);
+});
+
+test("transformWikiPage rewrites wiki and repo-relative links without touching code spans", () => {
+  const src = "See [Roles](architecture-and-roles.md), [Home](index.md#pages), [Agents](../../AGENTS.md), and `[x](keep.md)`.";
+  const out = transformWikiPage(src);
+  assert.equal(
+    out,
+    "See [Roles](architecture-and-roles), [Home](Home#pages), [Agents](https://github.com/rbobillot/herdrmon/blob/main/AGENTS.md), and `[x](keep.md)`.",
+  );
 });
