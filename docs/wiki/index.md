@@ -4,10 +4,10 @@ A cross-linked knowledge base for `herdrmon` contributors and coding agents. Kep
 
 ## Pages
 
-- [Architecture & UI Roles](architecture-and-roles.md) — Layout grid (`layouts/Herdrmon-Emerald.json`), mod entrypoint (`main.js`), all 13 UI roles, and `kit.js` rendering primitives.
-- [Model & Cast](model-and-cast.md) — `model.js` casting, partner starter lines & evolutions, `shiny.js` 1-in-128 shiny rolls, townsfolk jobs, and `demo: true` fixtures.
+- [Architecture & UI Roles](architecture-and-roles.md) — Layout grid (`layouts/Herdrmon-Emerald.json`), mod entrypoint (`main.js`), all 14 UI roles, and `kit.js` rendering primitives.
+- [Model & Cast](model-and-cast.md) — `model.js` casting (standalone agent/sub-agent Pokémon, player trainer `Brendan`/`May`, townsfolk), partner starter lines & evolutions, `shiny.js` 1-in-128 shiny rolls, townsfolk jobs, and `demo: true` fixtures.
 - [Spaces, Git & PRs](spaces-git-and-prs.md) — `spaces.js` pure logic, `gitStore` 2-phase polling & folder watches, worktree nesting, Gym PR badges, pinning, sorting, `Fly`, and `SpaceMenu`.
-- [Overworld & Weather](overworld-and-weather.md) — `world.js` trainer placement, tall-grass wild encounters, shiny sparkles, emotes, Groudon/Kyogre/Rayquaza weather, and animation gating.
+- [Overworld & Weather](overworld-and-weather.md) — `world.js` collision-free walkable placement, standalone Pokémon, type-colored `Brendan`/`May` running & Gen 3 Fly, tall-grass wild encounters, shiny sparkles, emotes, Groudon/Kyogre/Rayquaza weather, and animation gating.
 - [Art & Music Pipeline](art-and-music-pipeline.md) — `build-art.mjs` sparse decomp baking (including `shinyIconPal`), `music-index.mjs` (`ranges`/`segments`/`files`), `play.sh`, `install.sh`, and `screenshots.sh`.
 - [State & Invariants](state-and-invariants.md) — `shared.json` & `localStorage` keys, QuickJS step-budget limits, `checking()` / `demo` guards, verification commands, and release workflow.
 
