@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { focused, run, spaces } from "herdr";
-import { P, UI, txt, upper, clip, icon, walker, stateWord } from "./kit.js";
+import { P, UI, txt, upper, clip, icon, walker, stateWord, animOn, shouldHop } from "./kit.js";
 import { cast, towns } from "./model.js";
 
 const small = (s, color = P.shade, size = 12) => div().font_family(UI).text_size(size).text_color(color).truncate().child(String(s ?? ""));
@@ -19,13 +19,14 @@ export default class Party {
     const list = cast(X, { space: shown?.id, demo: this.demo });
     const team = list.filter((p) => p.kind === "agent"), folk = list.filter((p) => p.kind === "shell");
     const map = this.demo ? {} : towns(X), town = this.demo ? X.towns[0] : map[shown?.id];
+    const anim = animOn();
     return div().id("hm-party").size_full().flex().flex_col().gap(6).p(6).bg(P.sea).overflow_hidden()
       .child(this.title("TEAM", town?.name ?? "", "agents in this space"))
       .child(div().id("hm-slots").flex_none().flex().flex_col().gap(4)
-        .children(team.map((p) => this.slot(p)))
+        .children(team.map((p) => this.slot(p, anim)))
         .when(!team.length, (e) => e.child(div().p(8).bg(P.slotLo).rounded(6).child(small("No agent in this space yet. Start one and its Pokémon joins the team.", P.paper)).whitespace_normal())))
       .when(folk.length > 0, (e) => e.child(this.title("TOWNSFOLK", "", "shells in this space"))
-        .child(div().flex_none().flex().flex_col().gap(3).children(folk.map((p) => this.townsperson(p)))))
+        .child(div().flex_none().flex().flex_col().gap(3).children(folk.map((p) => this.townsperson(p, anim)))))
       .when(!this.demo, (e) => e.child(this.title("SPACES", X.region, "click to travel"))
         .child(div().id("hm-towns").flex_1().min_h(0).flex().flex_col().gap(2).overflow_y_scroll().children(all.map((s) => this.town(s, map[s.id])))));
   }
@@ -38,13 +39,13 @@ export default class Party {
       .child(small(hint, "#a8c0d8", 11));
   }
 
-  slot(p) {
+  slot(p, anim) {
     const X = this.X, me = p.focused;
     return div().id(`hm-slot-${p.address}`).flex_none().flex().items_center().gap(6).pl(2).pr(8).py(4)
       .bg(me ? P.pick : P.slot).border(2).border_color(me ? P.pickLo : P.slotLo).rounded(6).cursor_pointer()
       .hover((s) => s.border_color(P.gold))
       .on_click(() => run("agent.focus", { terminal: p.address }))
-      .child(icon(X, p.species, p.status === "working" ? "fast" : p.status !== "idle", `hm-si-${p.address}`))
+      .child(icon(X, p.species, shouldHop(p, anim), `hm-si-${p.address}`))
       .child(div().flex().flex_col().gap(3).flex_1().min_w(0)
         .child(txt(clip(p.tabName || p.name, 20), { size: 16, color: P.paper, shadow: P.line }))
         .child(small(`${upper(p.species)}  Lv ${p.level}  ·  ${p.program?.name ?? "agent"}`, P.paper))
@@ -53,10 +54,10 @@ export default class Party {
           .when(p.subs.length > 0, (e) => e.child(small(`+${p.subs.length} sub-agent${p.subs.length > 1 ? "s" : ""}`, P.gold)))));
   }
 
-  townsperson(p) {
+  townsperson(p, anim) {
     return div().id(`hm-folk-${p.address}`).flex_none().flex().items_center().gap(6).pr(8).bg(p.focused ? P.pick : P.slotLo).border(2).border_color(P.line).rounded(4)
       .cursor_pointer().on_click(() => run("pane.focus", { pane: p.pane }))
-      .child(div().h(36).w(32).overflow_hidden().child(walker(this.X, p.trainer, "down", p.status === "working", `hm-fw-${p.address}`)))
+      .child(div().h(36).w(32).overflow_hidden().child(walker(this.X, p.trainer, "down", anim && p.status === "working", `hm-fw-${p.address}`)))
       .child(div().flex().flex_col().min_w(0).flex_1()
         .child(small(p.tabName || "shell", P.paper, 13))
         .child(small(p.status === "working" ? `running ${p.program?.name}` : "idle shell")));

@@ -6,6 +6,7 @@
     "ctrl-shift-m": "herdrmon.tracks",
     "ctrl-shift-y": "herdrmon.theme",
     "ctrl-shift-r": "herdrmon.rayquaza",
+    "ctrl-shift-a": "herdrmon.animations",
     "ctrl-shift-o": "herdrmon.frame",
     "ctrl-shift-k": "herdrmon.keys",
     "ctrl-shift-j": { "command": "layout.toggle", "args": { "id": "world" } },

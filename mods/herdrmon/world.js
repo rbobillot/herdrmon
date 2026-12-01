@@ -9,8 +9,8 @@
 // plays the region's weather (Groudon's drought, Kyogre's rain, Rayquaza when the skies clear).
 
 import { div, image } from "gpui-kit";
-import { checking, focused, nextCommand, run, setAgentOrder, setShared, spaces } from "herdr";
-import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, effect, textWindow, pick, front } from "./kit.js";
+import { checking, focused, nextCommand, run, setAgentOrder, setShared, spaces, window } from "herdr";
+import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, effect, textWindow, pick, front, animOn, shouldHop } from "./kit.js";
 import { cast, towns, weather, levels, speciesAt, START_LEVEL } from "./model.js";
 
 const T = 16 * D; // one map block on screen
@@ -25,8 +25,15 @@ export default class World {
     this.msgs = [];      // { text, until }
     this.ray = null;     // Rayquaza's flight: { phase, until }
     this.wasBusy = false;
-    // Messages expire on their own: redraw once a second only while one is up or due.
-    cx.timer.every(1000, (cx) => { const now = Date.now(); if (this.msgs.some((m) => m.until > now - 1000)) cx.notify(); });
+    this.visible = window()?.visible !== false;
+    // Messages expire on their own: redraw once a second only while one is up or due, and watch visibility.
+    cx.timer.every(1000, (cx) => {
+      const v = window()?.visible !== false, now = Date.now();
+      if (v !== this.visible || (v && this.msgs.some((m) => m.until > now - 1000))) {
+        this.visible = v;
+        cx.notify();
+      }
+    });
     // herdrmon.rayquaza (a key, or herdr-app do): summon the flyover.
     if (!checking()) cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "rayquaza" && !this.ray) { this.fly(cx); cx.notify(); } } });
   }
@@ -97,27 +104,27 @@ export default class World {
     const [ox, oy, tw, th] = town.town;
     const at = me ? spots[me.address] : { x: ox + tw / 2, y: oy + th / 2 };
     const camX = Math.round(Math.max(0, Math.min(mw - vw, at.x * T - vw / 2))), camY = Math.round(Math.max(0, Math.min(mh - vh, at.y * T - vh / 2)));
-    const w = weather(list), now = Date.now();
+    const w = weather(list), now = Date.now(), anim = animOn("world");
     const msg = this.msgs.find((m) => m.from <= now && m.until > now);
 
     // People sort by their feet so the lower one is drawn in front.
     const order = [...list].sort((a, b) => spots[a.address].y - spots[b.address].y);
+    const mapEl = div().id("hm-map").absolute().left(-camX).top(-camY).w(mw).h(mh)
+      .child(image(`${X.dir}/${town.file}`).absolute().left(0).top(0).w(mw).h(mh))
+      .children(order.map((p) => this.person(p, spots[p.address], anim)));
     return div().id("hm-world").relative().size_full().overflow_hidden().bg(P.night)
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
-      .child(div().id("hm-map").absolute().left(-camX).top(-camY).w(mw).h(mh)
-        .transition("left", { duration: 700, easing: "ease-out" }).transition("top", { duration: 700, easing: "ease-out" })
-        .child(image(`${X.dir}/${town.file}`).absolute().left(0).top(0).w(mw).h(mh))
-        .children(order.map((p) => this.person(p, spots[p.address]))))
-      .when(w.kind === "drought", (e) => e.children(this.drought(vw, vh)))
-      .when(w.kind === "rain", (e) => e.children(this.rain(vw, vh)))
-      .when(!!this.ray, (e) => e.child(this.rayquaza(vw)))
+      .child(anim ? mapEl.transition("left", { duration: 700, easing: "ease-out" }).transition("top", { duration: 700, easing: "ease-out" }) : mapEl)
+      .when(w.kind === "drought", (e) => e.children(this.drought(vw, vh, anim)))
+      .when(w.kind === "rain", (e) => e.children(this.rain(vw, vh, anim)))
+      .when(!!this.ray, (e) => e.child(this.rayquaza(vw, anim)))
       .when(!!msg, (e) => e.child(div().absolute().left(8).right(8).bottom(8).child(
         textWindow(X, this.frameN(), txt(msg.text, { size: 16 }).whitespace_normal()))));
   }
 
   frameN() { return this.X.frameN?.() ?? 1; }
 
-  person(p, s) {
+  person(p, s, anim) {
     const X = this.X, { w: sw, h: sh } = walkerSize(X, p.trainer);
     const left = s.x * T + (T - sw) / 2, top = (s.y + 1) * T - sh;
     const working = p.status === "working", id = `hm-${p.address}`;
@@ -127,34 +134,36 @@ export default class World {
 
     // The trainer.
     out.push(div().id(`${id}-t`).absolute().left(left).top(top).cursor_pointer().on_click(focus)
-      .child(walker(X, p.trainer, face, working, `${id}-w`)));
+      .child(walker(X, p.trainer, face, anim && working, `${id}-w`)));
 
     if (p.kind === "agent") {
       // The partner beside it, and a wild Pokémon out of the grass while it works.
       const px = (s.x + 1) * T - 16, py = (s.y + 1) * T - 32 * D + 4;
       out.push(div().id(`${id}-p`).absolute().left(px).top(py).cursor_pointer().on_click(focus)
-        .child(icon(X, p.species, working ? "fast" : p.status === "idle" ? false : true, `${id}-pi`)));
+        .child(icon(X, p.species, shouldHop(p, anim), `${id}-pi`)));
       if (working) {
         const wild = pick(X.wild, `${p.address}:${Math.floor(Date.now() / 60000)}`);
-        out.push(div().absolute().left((s.x + 2) * T + 8).top(py).child(icon(X, wild, true, `${id}-wild`)
-          .loop("opacity", { from: 0.35, to: 1, period: 700 })));
-        out.push(div().absolute().left((s.x + 2) * T + 16).top(s.y * T + 8).child(effect(X, "tall_grass", `${id}-g`, 600)));
+        out.push(div().absolute().left((s.x + 2) * T + 8).top(py).child(icon(X, wild, anim, `${id}-wild`)));
+        out.push(div().absolute().left((s.x + 2) * T + 16).top(s.y * T + 8).child(effect(X, "tall_grass", `${id}-g`, 600, anim)));
       }
       // Sub-agents: the rest of the party, around the trainer.
       const ring = [[-1, 0], [-1, 1], [0, 1], [1, 1], [2, 1], [-2, 0], [-2, 1], [3, 0]];
       p.subs.slice(0, ring.length).forEach((sub, i) => {
         const [dx, dy] = ring[i];
         out.push(div().id(`${id}-s${i}`).absolute().left((s.x + dx) * T - 16).top((s.y + dy + 1) * T - 32 * D + 4)
-          .child(icon(X, sub.species, sub.status === "working" ? "fast" : sub.status !== "idle", `${id}-si${i}`)));
+          .child(icon(X, sub.species, anim && sub.status === "working" ? "fast" : false, `${id}-si${i}`)));
       });
       // Emotes over the trainer's head.
       const head = (el) => div().absolute().left(left + (sw - 16 * D) / 2).top(top - 16 * D).child(el);
-      if (p.status === "blocked") out.push(head(effect(X, "exclamation", `${id}-ex`)).loop("top", { from: top - 16 * D, to: top - 16 * D - 6, period: 500 }));
+      if (p.status === "blocked") {
+        const ex = head(effect(X, "exclamation", `${id}-ex`));
+        out.push(anim ? ex.loop("top", { from: top - 16 * D, to: top - 16 * D - 6, period: 500 }) : ex);
+      }
       if (p.status === "done") {
         out.push(head(effect(X, "heart", `${id}-hx`)));
-        out.push(div().absolute().left(px).top(py - 8).child(effect(X, "sparkle", `${id}-sp`, 500)));
+        out.push(div().absolute().left(px).top(py - 8).child(effect(X, "sparkle", `${id}-sp`, 500, false)));
       }
-      if (p.status === "idle") out.push(div().absolute().left(px + 44).top(py - 6).font_family(FONT).text_size(14).text_color(P.paper).frames(["z", "zZ", "zZz", ""], 700));
+      if (p.status === "idle") out.push(div().absolute().left(px + 44).top(py - 6).font_family(FONT).text_size(14).text_color(P.paper).whitespace_nowrap().child("zZz"));
     }
     // A nameplate under the focused one.
     if (p.focused) out.push(div().absolute().left(left - 40).w(sw + 80).top(top + sh + 2).flex().justify_center()
@@ -162,28 +171,33 @@ export default class World {
     return div().absolute().left(0).top(0).children(out);
   }
 
-  drought(vw, vh) {
+  drought(vw, vh, anim) {
     const X = this.X;
     return [
-      div().absolute().left(0).top(0).w(vw).h(vh).bg("#ffb02822").loop("opacity", { from: 0.6, to: 1, period: 2400 }),
-      div().absolute().right(24).top(12).child(this.big("groudon", 0, 1, 900)).opacity(0.85),
+      div().absolute().left(0).top(0).w(vw).h(vh).bg("#ffb02822"),
+      div().absolute().right(24).top(12).child(this.big("groudon", 0, 1, 900, anim)).opacity(0.85),
     ];
   }
 
-  rain(vw, vh) {
+  rain(vw, vh, anim) {
     const drops = Array.from({ length: Math.ceil(vw / 40) }, (_, i) => i);
     return [
       div().absolute().left(0).top(0).w(vw).h(vh).bg("#1838781e"),
-      ...drops.map((i) => div().absolute().left(i * 40 + (i % 3) * 11).w(2).h(18).bg("#c8e0ff90")
-        .loop("top", { from: -20 - (i % 5) * 30, to: vh, period: 500 + (i % 4) * 90, easing: "linear" })),
-      div().absolute().right(24).bottom(12).child(this.big("kyogre", 0, 1, 900)).opacity(0.85),
+      ...drops.map((i) => {
+        const d = div().absolute().left(i * 40 + (i % 3) * 11).w(2).h(18).bg("#c8e0ff90");
+        return anim
+          ? d.loop("top", { from: -20 - (i % 5) * 30, to: vh, period: 500 + (i % 4) * 90, easing: "linear" })
+          : d.top(((i * 67) % Math.max(60, Math.round(vh) - 20)));
+      }),
+      div().absolute().right(24).bottom(12).child(this.big("kyogre", 0, 1, 900, anim)).opacity(0.85),
     ];
   }
 
-  big(key, a, b, period) {
+  big(key, a, b, period, anim) {
     const X = this.X, w = X.art.walkers[key], n = w.frames >= 9 ? w.frames + 3 : w.frames, cw = w.fw * D, ch = w.fh * D;
     const one = (i, sid) => div().id(sid).relative().w(cw).h(ch).overflow_hidden()
       .child(image(`${X.dir}/${w.file}`).absolute().left(-i * cw).top(0).w(n * cw).h(ch));
+    if (!anim) return one(a, `${key}-a`);
     return div().relative().w(cw).h(ch)
       .child(one(a, `${key}-a`).absolute().left(0).top(0).loop("opacity", { from: 7, to: -6, period, easing: "linear" }))
       .child(one(b, `${key}-b`).absolute().left(0).top(0).loop("opacity", { from: -6, to: 7, period, easing: "linear" }));
@@ -191,9 +205,10 @@ export default class World {
 
   // Its overworld frames are the Sky Pillar awakening (coiled), so it flies as its battle sprite,
   // gliding right to left with a slow bob.
-  rayquaza(vw) {
+  rayquaza(vw, anim) {
     const left = this.ray.phase === 0 ? vw + 40 : -280;
-    return div().id("hm-ray").absolute().top(4).left(left).transition("left", { duration: 6500, easing: "linear" })
-      .child(div().id("hm-ray-bob").relative().loop("top", { from: 0, to: 18, period: 1400 }).child(front(this.X, "rayquaza", 64 * D)));
+    const bob = div().id("hm-ray-bob").relative().child(front(this.X, "rayquaza", 64 * D));
+    const el = div().id("hm-ray").absolute().top(4).left(left).child(anim ? bob.loop("top", { from: 0, to: 18, period: 1400 }) : bob);
+    return anim ? el.transition("left", { duration: 6500, easing: "linear" }) : el;
   }
 }

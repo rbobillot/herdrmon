@@ -16,6 +16,7 @@ const ROWS = [
   ["Track list", cmd("tracks")],
   ["Play the town's theme", cmd("theme")],
   ["Rayquaza's flyover", cmd("rayquaza")],
+  ["Animations on / off", cmd("animations")],
   ["Next window frame", cmd("frame")],
   ["Show / hide the overworld", toggle("world")],
   ["Show / hide the left column", toggle("party")],

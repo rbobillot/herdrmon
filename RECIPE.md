@@ -25,7 +25,7 @@ pixel is 2 logical px. Top to bottom:
    - On the right: the weather line (14 px, `The sunlight is extremely harsh!` in `#ffd070`,
      `It started to rain heavily!` in `#a8d0ff`), a red `N needs you!` chip (`#f85838`, opacity
      pulsing 0.55–1 every 900 ms) when agents wait, `N working` (Geist 13), the clock `HH:MM`
-     (16 px), and a `Frame N` knob.
+     (16 px), an `Anim on/off` switch, a `Frame N` knob, and `Keys`.
 2. **Middle row**, 6 px padding and gap:
    - **Left column** (280 px, 200–420), the party screen on `#286098`, 6 px padding:
      - a `TEAM` title card (`#183c68`, 2 px `#303030` border, radius 4) with the town name in gold
@@ -65,11 +65,14 @@ pixel is 2 logical px. Top to bottom:
   `TORCHIC grew to Lv. 17!`, then the evolution message when the species changes.
 - **Statuses**, in the overworld / party / pane header:
   - working: the trainer faces right and walks in place, the partner hops fast (every 260 ms), a
-    wild Hoenn Pokémon (changes each minute) flickers at it out of the tall grass;
-  - blocked: a `!` bobs over the trainer's head, the message box says
+    wild Hoenn Pokémon (changes each minute) hops out of the tall grass;
+  - blocked: a `!` bobs over the trainer's head, the partner hops when focused, the message box says
     `MUDKIP is waiting for your command…`, the top bar shows `1 needs you!`;
-  - done: a heart over the head and sparkles on the partner;
-  - idle: standing still, the partner still, `z` `zZ` `zZz` beside it.
+  - done: a heart over the head and a still sparkle on the partner (sprite stands still);
+  - idle: standing still, the partner still, static `zZz` beside it.
+  When animations are off (`shared("herdrmon.animations") === false`), or the window is hidden
+  (`window()?.visible === false`), or the `world` block is toggled off, every sprite stands still
+  with no animation loops running.
 - **Sub-agents** (`terminals()` with a `parent`) are the trainer's other Pokémon, up to 8 around it,
   species hashed from their address.
 - **Shells are townsfolk**, dressed for what runs: a hiker builds (cargo, npm, make…), a scientist
@@ -85,12 +88,13 @@ pixel is 2 logical px. Top to bottom:
 - **Clicks**: a trainer or its partner focuses that agent (`agent.focus`), a townsperson its pane
   (`pane.focus`); party cards the same; a space in SPACES `space.select`; `N needs you!` focuses the
   first waiting agent; the pane buttons `pane.split` right / down, `pane.zoom`, `pane.close`;
-  `Frame N` cycles the 20 window frames (`shared("herdrmon.frame")`); the track name opens the
+  `Frame N` cycles the 20 window frames (`shared("herdrmon.frame")`); `Anim on/off` toggles animations
+  (`shared("herdrmon.animations")`); the track name opens the
   track list popup (360×520): click a track to play from it, or the shown town's theme on top.
   `Keys` opens the key list popup (360×420): each command with its binding read live from
   `keys()`, or "not bound".
 - **Commands** (`herdrmon.<name>`, from keys or `herdr-app do`): `play`, `next`, `prev`, `stop`,
-  `tracks`, `theme`, `rayquaza`, `frame`, `keys`. `KEYS.json` suggests ctrl-shift-p . , m y r o k, plus
+  `tracks`, `theme`, `rayquaza`, `animations`, `frame`, `keys`. `KEYS.json` suggests ctrl-shift-p . , m y r a o k, plus
   ctrl-shift-j / b for `layout.toggle` of `world` / `party`, only in `layout:Herdrmon-Emerald`.
 - **Music**: one full-soundtrack MP3 the person brings, indexed into tracks; ⏮ goes to this
   track's start after 3 s, else the one before. It plays to the end of the soundtrack and stops
@@ -156,7 +160,7 @@ pixel is 2 logical px. Top to bottom:
   redraws once a second only while a message is up.
 - **Updates replace the files and keep the state.** Herdr never updates a layout from the
   gallery: people run `tools/install.sh` again. What they built up lives in `shared.json`
-  (`herdrmon.levels`, `herdrmon.towns`, `herdrmon.frame`, `herdrmon.music`), so keep those keys,
+  (`herdrmon.levels`, `herdrmon.towns`, `herdrmon.frame`, `herdrmon.animations`, `herdrmon.music`), so keep those keys,
   the `herdrmon` mod name and `Herdrmon-Emerald.json` stable across versions; a change of shape
   reads the old value and migrates it, never starts over.
 - Only the overworld writes levels, so a finished task counts once however many copies show.

@@ -108,6 +108,7 @@ game's palettes, window frames and field effects. No dependencies beyond Node.
 | Top bar | **N need(s) you!** (when agents wait) | focuses the first agent waiting on you |
 | Top bar | ⏮ ⏯ ⏭ | previous track (or the start of this one, after 3 s), play/pause, next track |
 | Top bar | the track's name | opens the track list: click a track to play from it, or the shown town's theme at the top |
+| Top bar | **Anim on / off** | toggle sprite and weather animations on / off |
 | Top bar | **Frame N** | the next of the game's 20 text-window frames, around the terminal and the message box |
 | Top bar | **Keys** | opens the key list: what each command is bound to in your `keys.json`, or "not bound" |
 | Pane header | ▸ ▾ □ ✕ | split right, split down, zoom, close |
@@ -126,6 +127,7 @@ terminal with `herdr-app do herdrmon.<command>`. They reach the layout while it 
 | `herdrmon.tracks` | open the track list |
 | `herdrmon.theme` | play the shown town's theme |
 | `herdrmon.rayquaza` | summon Rayquaza's flyover (it also comes by itself when all the work is done) |
+| `herdrmon.animations` | toggle sprite and weather animations on / off |
 | `herdrmon.frame` | the next window frame type |
 | `herdrmon.keys` | open the key list |
 
@@ -145,6 +147,7 @@ to: it checks you don't use those keys already):
 | `ctrl-shift-m` | `herdrmon.tracks` |
 | `ctrl-shift-y` | `herdrmon.theme` |
 | `ctrl-shift-r` | `herdrmon.rayquaza` |
+| `ctrl-shift-a` | `herdrmon.animations` |
 | `ctrl-shift-o` | `herdrmon.frame` |
 | `ctrl-shift-k` | `herdrmon.keys` |
 | `ctrl-shift-j` | show / hide the overworld |
@@ -172,7 +175,8 @@ terminal named `herdrmon-music`. Leaving the layout stops it.
 
 - Herdr's live data (spaces, agents, terminals, panes) and its shared state, where it keeps
   levels (`herdrmon.levels`, by terminal address), towns (`herdrmon.towns`, by space id), the frame
-  type (`herdrmon.frame`, 1-20) and the player (`herdrmon.music`: track, position, playing).
+  type (`herdrmon.frame`, 1-20), animations (`herdrmon.animations`, on/off) and the player
+  (`herdrmon.music`: track, position, playing).
   To reset levels, delete that key from `~/.config/herdr-app/shared.json`
   while Herdr is closed.
 - The mod makes no network calls. It runs one program: the music player (`hc run … play.sh`, which
