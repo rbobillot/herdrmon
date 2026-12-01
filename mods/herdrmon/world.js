@@ -29,17 +29,26 @@ const faceToward = (ax, ay, bx, by) => {
   return dy >= 0 ? "down" : "up";
 };
 
-function playerLook(agent) {
+function playerAppearance(target, prev = null) {
+  if (target?.kind === "agent") {
+    const types = target.customFile ? ["normal"] : monTypes(target.species);
+    const elem = types.find((t) => t === "fire" || t === "grass" || t === "water");
+    const color = elem === "fire" ? "red"
+      : elem === "grass" ? "green"
+      : elem === "water" ? "blue"
+      : ["red", "green", "blue"][hash(target.address) % 3];
+    return { color, shoeType: elem ? null : (types[0] || "normal") };
+  }
+  return prev ?? { color: "green", shoeType: null };
+}
+
+function playerLook(target, prev = null) {
   const gender = shared("herdrmon.trainerGender") === "may" ? "may" : "brendan";
-  const types = agent.customFile ? ["normal"] : monTypes(agent.species);
-  const elem = types.find((t) => t === "fire" || t === "grass" || t === "water");
-  const color = elem === "fire" ? "red"
-    : elem === "grass" ? "green"
-    : elem === "water" ? "blue"
-    : ["red", "green", "blue"][hash(agent.address) % 3];
-  const shoeType = elem ? null : (types[0] || "normal");
+  const { color, shoeType } = playerAppearance(target, prev);
   return {
     gender,
+    color,
+    shoeType,
     walkKey: `${gender}_${color}`,
     runKey: `${gender}_run_${color}`,
     walkShoeKey: shoeType ? `${gender}_shoes_${shoeType}` : null,
@@ -116,7 +125,8 @@ export default class World {
     this.ray = null;     // Rayquaza's flight: { phase, until }
     this.wasBusy = false;
     this.visible = window()?.visible !== false;
-    this.player = null;  // { spaceId, townKey, agentAddr, x, y, face, mode, path, stepMs, startedAt, tx, ty, endFace }
+    this.player = null;  // { spaceId, townKey, targetAddr, x, y, face, mode, path, stepMs, startedAt, tx, ty, endFace }
+    this.lastAppearance = null;
     this.animLoop = false;
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
     if (!checking()) {
@@ -277,31 +287,50 @@ export default class World {
         for (const sb of chosen.subSpots) occupied.add(keyOf(sb.x, sb.y));
         out[p.address] = chosen;
       } else {
-        let i = start, tries = 0, s = spots[start];
-        while (tries < spots.length) {
-          const cand = spots[i], k = keyOf(cand[0], cand[1]);
-          const tooClose = anchors.some(([x, y]) => Math.abs(x - cand[0]) < (demo ? 4 : 3) && Math.abs(y - cand[1]) < (demo ? 3 : 2));
-          if (!occupied.has(k) && !tooClose) { s = cand; break; }
-          i = (i + 37) % spots.length;
-          tries++;
+        const tryShellAnchor = (cand, requireSpacing, requireNeighbor) => {
+          const [sx, sy] = cand;
+          if (occupied.has(keyOf(sx, sy))) return null;
+          if (requireSpacing && anchors.some(([x, y]) => Math.abs(x - sx) < (demo ? 4 : 3) && Math.abs(y - sy) < (demo ? 3 : 2))) return null;
+          let trainerSpot = null;
+          for (const [dx, dy] of trainerDirs) {
+            const tx = sx + dx, ty = sy + dy, tk = keyOf(tx, ty);
+            if (walkSet.has(tk) && !occupied.has(tk)) {
+              trainerSpot = { x: tx, y: ty };
+              break;
+            }
+          }
+          if (requireNeighbor && !trainerSpot) return null;
+          return { x: sx, y: sy, grass: cand[2] === 1, trainerSpot: trainerSpot ?? { x: sx, y: sy } };
+        };
+        let chosen = null;
+        for (const [reqSpace, reqAdj] of [[true, true], [false, true], [true, false], [false, false]]) {
+          let i = start, tries = 0;
+          while (tries < spots.length) {
+            chosen = tryShellAnchor(spots[i], reqSpace, reqAdj);
+            if (chosen) break;
+            i = (i + 37) % spots.length;
+            tries++;
+          }
+          if (chosen) break;
         }
-        if (occupied.has(keyOf(s[0], s[1]))) {
-          const free = spots.find(([x, y]) => !occupied.has(keyOf(x, y)));
-          if (free) s = free;
+        if (!chosen) {
+          const s = spots[start];
+          chosen = { x: s[0], y: s[1], grass: s[2] === 1, trainerSpot: { x: s[0], y: s[1] } };
         }
-        anchors.push([s[0], s[1]]);
-        occupied.add(keyOf(s[0], s[1]));
-        out[p.address] = { x: s[0], y: s[1], grass: s[2] === 1 };
+        anchors.push([chosen.x, chosen.y]);
+        occupied.add(keyOf(chosen.x, chosen.y));
+        occupied.add(keyOf(chosen.trainerSpot.x, chosen.trainerSpot.y));
+        out[p.address] = chosen;
       }
     }
     return { out, walkSet };
   }
 
   // Computes current interpolated player trainer state & handles same-town Run vs cross-town Fly transitions.
-  syncPlayer(spaceId, townKey, walkSet, targetAgent, targetSpot, anim, now, cx) {
-    if (!targetAgent || !targetSpot) {
+  syncPlayer(spaceId, townKey, walkSet, target, targetSpot, anim, now, cx) {
+    if (!target || !targetSpot) {
       if (spaceId) {
-        this.player = { spaceId, townKey, agentAddr: null, mode: "idle", x: 0, y: 0, tx: 0, ty: 0, face: "down", endFace: "down", path: null, stepMs: 125, startedAt: now };
+        this.player = { spaceId, townKey, targetAddr: null, mode: "idle", x: 0, y: 0, tx: 0, ty: 0, face: "down", endFace: "down", path: null, stepMs: 125, startedAt: now };
       }
       return null;
     }
@@ -310,18 +339,18 @@ export default class World {
     const endFace = faceToward(tx, ty, targetSpot.x, targetSpot.y);
 
     if (this.demo || checking() || !anim || !this.player) {
-      this.player = { spaceId, townKey, agentAddr: targetAgent.address, mode: "idle", x: tx, y: ty, tx, ty, face: endFace, endFace, path: null, stepMs: 125, startedAt: now };
+      this.player = { spaceId, townKey, targetAddr: target.address, mode: "idle", x: tx, y: ty, tx, ty, face: endFace, endFace, path: null, stepMs: 125, startedAt: now };
       return { x: tx, y: ty, face: endFace, mode: "idle", progress: 0 };
     }
 
     // Advance current running / flying position before evaluating any target change.
     const cur = this.playerPos(now);
     const sameSpace = this.player.spaceId === spaceId;
-    const targetChanged = this.player.tx !== tx || this.player.ty !== ty || this.player.agentAddr !== targetAgent.address || !sameSpace;
+    const targetChanged = this.player.tx !== tx || this.player.ty !== ty || this.player.targetAddr !== target.address || !sameSpace;
 
     if (targetChanged) {
       if (!sameSpace) {
-        this.player = { spaceId, townKey, agentAddr: targetAgent.address, mode: "fly", x: tx, y: ty, tx, ty, face: "left", endFace, path: null, stepMs: 125, startedAt: now };
+        this.player = { spaceId, townKey, targetAddr: target.address, mode: "fly", x: tx, y: ty, tx, ty, face: "left", endFace, path: null, stepMs: 125, startedAt: now };
         this.ensureAnimTicker(cx);
       } else {
         const sx = Math.round(cur.x), sy = Math.round(cur.y);
@@ -330,13 +359,13 @@ export default class World {
           const steps = path.length - 1;
           const stepMs = steps > 16 ? Math.max(70, Math.round(2000 / steps)) : 125;
           const f0 = faceToward(path[0][0], path[0][1], path[1][0], path[1][1]);
-          this.player = { spaceId, townKey, agentAddr: targetAgent.address, mode: "run", x: sx, y: sy, tx, ty, face: f0, endFace, path, stepMs, startedAt: now };
+          this.player = { spaceId, townKey, targetAddr: target.address, mode: "run", x: sx, y: sy, tx, ty, face: f0, endFace, path, stepMs, startedAt: now };
           this.ensureAnimTicker(cx);
         } else if (sx !== tx || sy !== ty) {
-          this.player = { spaceId, townKey, agentAddr: targetAgent.address, mode: "fly", x: tx, y: ty, tx, ty, face: "left", endFace, path: null, stepMs: 125, startedAt: now };
+          this.player = { spaceId, townKey, targetAddr: target.address, mode: "fly", x: tx, y: ty, tx, ty, face: "left", endFace, path: null, stepMs: 125, startedAt: now };
           this.ensureAnimTicker(cx);
         } else {
-          this.player = { spaceId, townKey, agentAddr: targetAgent.address, mode: "idle", x: tx, y: ty, tx, ty, face: endFace, endFace, path: null, stepMs: 125, startedAt: now };
+          this.player = { spaceId, townKey, targetAddr: target.address, mode: "idle", x: tx, y: ty, tx, ty, face: endFace, endFace, path: null, stepMs: 125, startedAt: now };
         }
       }
     }
@@ -393,11 +422,13 @@ export default class World {
     const vw = this.size.width / z, vh = this.size.height / z, mw = town.w * T, mh = town.h * T;
 
     const w = weather(list), now = Date.now(), rayAnim = animOn("world"), anim = rayAnim && !this.ray;
-    const targetAgent = list.find((p) => p.kind === "agent" && p.focused) ?? list.find((p) => p.kind === "agent") ?? null;
-    const playerState = this.syncPlayer(spaceId, townInfo.key, walkSet, targetAgent, targetAgent ? spots[targetAgent.address] : null, anim, now, cx);
+    const target = list.find((p) => p.focused) ?? list.find((p) => p.kind === "agent") ?? list[0] ?? null;
+    if (target?.kind === "agent") this.lastAppearance = playerAppearance(target, this.lastAppearance);
+    const look = target ? playerLook(target, this.lastAppearance) : null;
+    const playerState = this.syncPlayer(spaceId, townInfo.key, walkSet, target, target ? spots[target.address] : null, anim, now, cx);
 
-    // Camera: on the focused person (or agent), else the middle of the town; never past the map's edge.
-    const me = list.find((p) => p.focused) ?? targetAgent ?? list[0];
+    // Camera: on the focused person (or target), else the middle of the town; never past the map's edge.
+    const me = target;
     const [ox, oy, tw, th] = town.town;
     const at = this.demo ? { x: 33, y: 20 } : me ? spots[me.address] : { x: ox + tw / 2, y: oy + th / 2 };
     const camX = mw <= vw ? Math.round((mw - vw) / 2) : Math.round(Math.max(0, Math.min(mw - vw, at.x * T - vw / 2)));
@@ -406,17 +437,17 @@ export default class World {
 
     // Entities sort by their feet so lower ones draw in front; flying trainer renders above ground entities.
     const drawList = list.map((p) => ({ kind: p.kind, y: spots[p.address].y, p }));
-    if (playerState && targetAgent && playerState.mode !== "fly") {
-      drawList.push({ kind: "player", y: playerState.y, p: targetAgent, ps: playerState });
+    if (playerState && target && playerState.mode !== "fly") {
+      drawList.push({ kind: "player", y: playerState.y, p: target, ps: playerState, look });
     }
     drawList.sort((a, b) => a.y - b.y);
 
     const mapEl = div().id("hm-map").absolute().left(-camX).top(-camY).w(mw).h(mh)
       .child(image(`${X.dir}/${town.file}`).absolute().left(0).top(0).w(mw).h(mh))
       .children(drawList.map((item) => item.kind === "player"
-        ? this.renderPlayer(item.p, item.ps, anim)
-        : this.person(item.p, spots[item.p.address], anim)))
-      .when(!!(playerState && targetAgent && playerState.mode === "fly"), (e) => e.children(this.renderFly(targetAgent, playerState)));
+        ? this.renderPlayer(item.p, item.ps, item.look, anim)
+        : this.person(item.p, spots[item.p.address], anim, target?.address === item.p.address && playerState?.mode === "idle")))
+      .when(!!(playerState && target && playerState.mode === "fly"), (e) => e.children(this.renderFly(target, playerState, look)));
 
     return div().id("hm-world").relative().size_full().overflow_hidden().bg(P.night)
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
@@ -430,26 +461,32 @@ export default class World {
 
   frameN() { return this.X.frameN?.() ?? 1; }
 
-  renderPlayer(agent, ps, anim) {
-    const X = this.X, look = playerLook(agent);
+  renderPlayer(target, ps, look, anim) {
+    const X = this.X;
     const running = ps.mode === "run";
     const key = running ? look.runKey : look.walkKey;
     const shoeKey = running ? look.runShoeKey : look.walkShoeKey;
     const { w: sw, h: sh } = walkerSize(X, key);
     const left = Math.round(ps.x * T + (T - sw) / 2);
     const top = Math.round((ps.y + 1) * T - sh);
-    const focus = (_e, cx) => { cx.stop_propagation?.(); run("agent.focus", { terminal: agent.address }); };
+    const focus = (_e, cx) => {
+      cx.stop_propagation?.();
+      run(target.kind === "agent" ? "agent.focus" : "pane.focus", target.kind === "agent" ? { terminal: target.address } : { pane: target.pane });
+    };
     return div().id("hm-player").absolute().left(left).top(top).cursor_pointer().on_click(focus)
       .child(walker(X, key, ps.face, anim && running, "hm-player-w", D, { period: 240, shoeKey }));
   }
 
-  renderFly(agent, ps) {
-    const X = this.X, look = playerLook(agent), bird = X.art.effects.fly_bird;
+  renderFly(target, ps, look) {
+    const X = this.X, bird = X.art.effects.fly_bird;
     const { w: sw, h: sh } = walkerSize(X, look.walkKey);
     const bw = (bird?.fw ?? 32) * D, bh = (bird?.fh ?? 32) * D;
-    const landX = ps.x * T, landY = ps.y * T;
+    const landX = ps.x * T;
     const elapsed = ps.elapsed ?? 0;
-    const focus = (_e, cx) => { cx.stop_propagation?.(); run("agent.focus", { terminal: agent.address }); };
+    const focus = (_e, cx) => {
+      cx.stop_propagation?.();
+      run(target.kind === "agent" ? "agent.focus" : "pane.focus", target.kind === "agent" ? { terminal: target.address } : { pane: target.pane });
+    };
 
     let birdOffX = 0, birdOffY = 0, birdOpacity = 1;
     let trLeft = Math.round(landX + (T - sw) / 2);
@@ -487,7 +524,7 @@ export default class World {
       : [playerEl, birdEl].filter(Boolean);
   }
 
-  person(p, s, anim) {
+  person(p, s, anim, greeted = false) {
     const X = this.X, id = `hm-${p.address}`;
     const focus = (_e, cx) => { cx.stop_propagation?.(); run(p.kind === "agent" ? "agent.focus" : "pane.focus", p.kind === "agent" ? { terminal: p.address } : { pane: p.pane }); };
     const working = p.status === "working";
@@ -496,8 +533,11 @@ export default class World {
     if (p.kind === "shell") {
       const { w: sw, h: sh } = walkerSize(X, p.trainer);
       const left = s.x * T + (T - sw) / 2, top = (s.y + 1) * T - sh;
+      const face = greeted && s.trainerSpot && (s.trainerSpot.x !== s.x || s.trainerSpot.y !== s.y)
+        ? faceToward(s.x, s.y, s.trainerSpot.x, s.trainerSpot.y)
+        : "down";
       out.push(div().id(`${id}-t`).absolute().left(left).top(top).cursor_pointer().on_click(focus)
-        .child(walker(X, p.trainer, "down", anim && working, `${id}-w`)));
+        .child(walker(X, p.trainer, face, anim && working, `${id}-w`)));
       if (p.focused) out.push(div().absolute().left(left - 40).w(sw + 80).top(top + sh + 2).flex().justify_center()
         .child(div().px(4).bg("#000000a0").child(txt(clip(upper(p.tabName || p.name), 14), { size: 12, color: P.paper, shadow: "#000000" }))));
       return div().absolute().left(0).top(0).children(out);

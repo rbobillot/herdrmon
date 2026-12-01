@@ -4,15 +4,15 @@
 
 ## Placement & Camera
 
-- `place(list, town, seed, demo)` hashes each entity's address (`seed` uses `spaceId` for linked worktrees so worktrees stay distinct) into `town.walk` inside `town.town`, reserving verified walkable `town.walk` tiles for the agent Pokémon, its adjacent trainer standing spot (`trainerSpot`), its adjacent `wildSpot`, and BFS-collected `subSpots` (and keeping ≥3×2 spacing between anchors, ≥4×3 in `demo`) so no Pokémon ever fights or stands over buildings, bushes, or signs.
-- Camera centers on the focused person/agent (`me`), clamping to map bounds and gliding with a `700 ms` `ease-out` transition on `left`/`top`.
+- `place(list, town, seed, demo)` hashes each entity's address (`seed` uses `spaceId` for linked worktrees so worktrees stay distinct) into `town.walk` inside `town.town`, reserving verified walkable `town.walk` tiles for every agent Pokémon (and its adjacent `trainerSpot`, `wildSpot`, and BFS-collected `subSpots`) and every townsperson (and its adjacent `trainerSpot`), while keeping ≥3×2 spacing between anchors (≥4×3 in `demo`) so no Pokémon or townsperson ever collides with buildings, bushes, or signs.
+- Camera centers on the focused person/target (`me`), clamping to map bounds and gliding with a `700 ms` `ease-out` transition on `left`/`top`.
 - Ground entities (and the grounded player trainer) sort by `y` so lower sprites overlap upper ones cleanly; the Fly bird renders above ground entities during flights.
 
 ## Player Trainer (`Brendan` / `May`), Running & Gen 3 Fly
 
-- **Single player trainer:** Agents appear as Pokémon alone on the map; a single player trainer (`herdrmon.trainerGender`, `"brendan"` or `"may"` in `Options`) travels to the focused agent.
-- **Type-colored outfits & Running Shoes:** Using `monTypes(species)` from `editions/pokedex.js` (`TYPES`, extracted from `species_info.h`), `playerLook()` dresses Brendan/May in `red` (Fire / `ruby_sapphire_*`), `green` (Grass / Emerald), or `blue` (Water / Sapphire). Non-elemental types pick a deterministic `red` / `green` / `blue` outfit paired with type-colored Running Shoes (`*_shoes_<type>`).
-- **Same-town running vs. cross-town Fly:** Switching to another agent in the same town runs a shortest-path `bfsPath()` over `walkSet` using the `*_run_*` sheets (`~125 ms/tile`, capped around 2s). Switching across towns (or disconnected tiles) snaps the terminal/map immediately and plays the Gen 3 Fly-In animation (`effects.fly_bird` swooping down from the upper-right, trainer hopping off onto `trainerSpot`, bird swooping away to the upper-left).
+- **Single player trainer:** Agents appear as Pokémon alone on the map; a single player trainer (`herdrmon.trainerGender`, `"brendan"` or `"may"` in `Options`) travels to the focused agent Pokémon or focused townsperson (`shell`).
+- **Type-colored outfits & Running Shoes:** Using `monTypes(species)` from `editions/pokedex.js` (`TYPES`, extracted from `species_info.h`), `playerLook()` dresses Brendan/May in `red` (Fire / `ruby_sapphire_*`), `green` (Grass / Emerald), or `blue` (Water / Sapphire). Non-elemental types pick a deterministic `red` / `green` / `blue` outfit paired with type-colored Running Shoes (`*_shoes_<type>`). When visiting a townsperson, Brendan/May keeps their last Pokémon-driven outfit/shoes (defaulting to Emerald `green` if none yet) and the townsperson turns to face them when greeted.
+- **Same-town running vs. cross-town Fly:** Switching to another agent or townsperson in the same town runs a shortest-path `bfsPath()` over `walkSet` using the `*_run_*` sheets (`~125 ms/tile`, capped around 2s). Switching across towns (or disconnected tiles) snaps the terminal/map immediately and plays the Gen 3 Fly-In animation (`effects.fly_bird` swooping down from the upper-right, trainer hopping off onto `trainerSpot`, bird swooping away to the upper-left).
 
 ## Pokémon, Wild & Sub-agent Rendering
 
