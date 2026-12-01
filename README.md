@@ -63,9 +63,25 @@ tools/install.sh        # bakes the art (first time), copies the layout, theme a
 herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'
 ```
 
-`ctrl-shift-l` cycles back to your previous layout. Run `tools/install.sh` again after a
-`git pull` (`--rebuild` to bake the art again). To remove it, delete `layouts/Herdrmon-Emerald.json`,
-`themes/Herdrmon-Emerald.json` and `mods/herdrmon/` from the Herdr home.
+`ctrl-shift-l` cycles back to your previous layout. To remove it, delete
+`layouts/Herdrmon-Emerald.json`, `themes/Herdrmon-Emerald.json` and `mods/herdrmon/` from the Herdr
+home.
+
+### Update
+
+Herdr doesn't update layouts added from herdr.dev: they're plain files in your Herdr home. To
+update, ask:
+
+```text
+Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the same layout, theme and mod: run tools/install.sh again to overwrite them instead of adding renamed copies.
+```
+
+Without the last sentence the agent keeps the installed copy and adds the new one under another
+name, as AGENTS.md tells it to for names already taken. By hand, in your clone:
+`git pull && tools/install.sh` (`--rebuild` to bake the art again).
+
+Levels, towns, the frame and the player's track live in Herdr's `shared.json`, not in the mod's
+folder, so an update keeps them: your partners stay at their level.
 
 ### Where the art comes from
 

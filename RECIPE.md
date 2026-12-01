@@ -152,6 +152,11 @@ pixel is 2 logical px. Top to bottom:
   its battle sprite.
 - Sprites alternate frames with two layers on clamped opacity loops (no timers); the overworld
   redraws once a second only while a message is up.
+- **Updates replace the files and keep the state.** Herdr never updates a layout from the
+  gallery: people run `tools/install.sh` again. What they built up lives in `shared.json`
+  (`herdrmon.levels`, `herdrmon.towns`, `herdrmon.frame`, `herdrmon.music`), so keep those keys,
+  the `herdrmon` mod name and `Herdrmon-Emerald.json` stable across versions; a change of shape
+  reads the old value and migrates it, never starts over.
 - Only the overworld writes levels, so a finished task counts once however many copies show.
   Shared values are read-modify-write: commands fired faster than a frame can lose steps (pressing
   `frame` 20 times in a burst won't land on the same frame).
