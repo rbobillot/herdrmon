@@ -1,0 +1,40 @@
+# Model & Cast
+
+`mods/herdrmon/model.js` turns live Herdr entities (`spaces()`, `agents()`, `panes()`, `terminals()`) into a single consistent cast so `Party`, `World`, `PaneHead`, `Bar`, and `TabsMenu` always agree.
+
+## Mapping Rules
+
+| Herdr Entity | Pokémon Concept | Details |
+|---|---|---|
+| Space | Town / Route | `towns()` delegates to `assignTowns()` (`spaces.js`); first-seen order across 12 towns, linked worktrees inherit main repo's town with `Route 101–134`. |
+| Agent | Trainer + Partner Pokémon | Trainer class hashed from `a.address`; partner line comes from `partnerOf()` (`shared("herdrmon.partners")` override or `X.partners[key]`). |
+| Sub-agent (`t.parent`) | Party Pokémon | Up to 8 shown around trainer in `World`; species picked from `X.party` via `hash(t.address)`. |
+| Plain shell | Townsperson | Dressed by `jobOf()` (`X.jobs` regexes matching `program.key` / `name`: hiker, scientist, artist, fisherman, sailor, cameraman, nurse) or hashed from `X.townsfolk`. |
+
+## Levels & Evolutions
+
+- `START_LEVEL = 5`, persisted per terminal address in `shared("herdrmon.levels")`.
+- Only `World.observe()` writes `herdrmon.levels` (preventing duplicate increments across roles) whenever an agent transitions `working → done | idle`.
+- `speciesAt(line, lv)` walks `[base, lv1, evo1, lv2, evo2]` pairs so partners evolve automatically (and keep custom Pokémon overrides evolving if `entry.evolve` is set using `X.evolutions`).
+
+## Shiny Pokémon (`mods/herdrmon/shiny.js`)
+
+- `isShiny(key, odds = shinyOdds())` hashes `shiny:${key}` with FNV-1a (`SHINY_ODDS = 128`, overridable via `shared("herdrmon.shinyOdds")`; `<= 0` disables, `1` forces all shiny).
+- Keyed on `a.address` for agents (`!partner.customFile && isShiny(a.address, odds)`), so shiny status persists across levels and evolutions.
+- Keyed on `t.address` for sub-agents, and `wild:${wildKey}` (`${p.address}:${Math.floor(Date.now() / 60000)}`) for wild encounters in tall grass (`World`).
+- UI indicators: shiny `iconShiny` / `frontShiny` sprites, gold `★` on `TEAM` cards, tooltips, `tabMeta`, and `PaneHead`, plus twinkling `shinySparkle()` in `World`.
+
+## Tab Metadata & Townsfolk Readout
+
+- `tabMeta(t, i, list, ps)` computes tab title (explicit `t.named` title, else agent `tabName`, else pane title/cwd), icon (`agent.svg`, `shell.svg`, `folder.svg`), highest-severity status dot (`blocked > working > done > idle`), `shortId`, `running` summary (with `★` for shinies), and multi-line hover tooltip.
+- `cast()` attaches `shellBin` on shell entries so `Party.townsperson()` displays `running <bin>` or `idle · <bin>` plus rich tooltips.
+
+## Demo Fixtures (`demo: true`)
+
+- `demoCast(X)` and `demoSpaces(X)` are memoized per edition (`_demoCastCache`, `_demoSpacesCache`) and provide realistic worktrees, PR states, split panes, statuses, and one shiny demo agent (`demo3`) without exposing any user spaces.
+
+## Related Pages
+
+- [Architecture & UI Roles](architecture-and-roles.md)
+- [Spaces, Git & PRs](spaces-git-and-prs.md)
+- [Art & Music Pipeline](art-and-music-pipeline.md)

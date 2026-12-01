@@ -1,0 +1,5 @@
+# Wiki Log
+
+Chronological, append-only record of ingests, updates, and lint checks.
+
+- **2026-12-01 — Bootstrap (v0.8.0):** Created `docs/wiki/` (`index.md`, `log.md`, and 6 topic pages) covering the full `herdrmon` codebase through `v0.6.0` (top-bar tabs, sorting/pinning, split-pane tab grouping, demo pane screenshot parity), `v0.7.0` (shiny Pokémon for agents, sub-agents, and wild encounters), and `v0.8.0` (music missing-soundtrack hints, `--tracks` timestamps, and `--music <folder>` support). Added `AGENTS.md`, `.cursor/rules/llm-wiki.mdc`, `.cursor/skills/wiki/SKILL.md`, and `tools/wiki-lint.mjs`.

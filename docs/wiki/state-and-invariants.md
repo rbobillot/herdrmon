@@ -1,0 +1,47 @@
+# State & Invariants
+
+## Persistent State
+
+### `shared.json` Keys
+
+| Key | Type / Shape | Owner / Purpose |
+|---|---|---|
+| `herdrmon.levels` | `{ [address]: number }` | Written exclusively by `World.observe()` (`START_LEVEL = 5`, +1 per `working → done \| idle`). |
+| `herdrmon.partners` | `{ [programKey]: { kind: "mon", species, evolve? } \| { kind: "custom", file, name } }` | Custom per-agent sprites set in `Sprites`. |
+| `herdrmon.towns` | `{ [spaceId]: townKey }` | Stable town assignments managed by `towns()` / `assignTowns()`. |
+| `herdrmon.shut` | `string[]` | Collapsed worktree group keys (`w:<id>` or `g:<repo>`). |
+| `herdrmon.pinned` | `string[]` | Pinned space/repo keys shown first regardless of sort mode. |
+| `herdrmon.sort` | `"manual" \| "recent" \| "name" \| "status"` | `SPACES` / `Fly` sort order (`Options`). |
+| `herdrmon.recent` | `{ [spaceId]: timestampMs }` | Last-focused timestamps recorded by `Party`. |
+| `herdrmon.net` | `boolean` (default `true`) | Enables `gh pr view` and periodic `git fetch`. |
+| `herdrmon.frame` | `1..20` | Active Emerald text window frame. |
+| `herdrmon.animations` | `boolean` (default `true`) | Global animations preference. |
+| `herdrmon.shinyOdds` | `number` (default `128`) | Optional override for `isShiny()` odds (`<= 0` disables shinies, `1` makes all shiny). |
+| `herdrmon.music` | `{ playing, n, at, since, vol, muted }` | Clock-based playback state shared across all roles. |
+
+### Other Local Storage
+
+- `localStorage["herdrmon.git.v1"]`: Cached `git rev-parse` / `git status` metadata (capped at 200 entries).
+- `localStorage["herdrmon.sections"]`: `{ team, folk, spaces }` collapsed state in `Party`.
+- `~/.config/herdr-app/herdrmon/sprites/`: User-uploaded custom sprite images.
+
+## Runtime Invariants & Gotchas
+
+- **QuickJS step budget in `herdr-app check`:** `herdr-app check mods/herdrmon` renders every role synchronously in a tight QuickJS step budget. Never add unbounded loops or unmemoized sorting over all 386 Pokémon during `checking()` — e.g., `Sprites.filteredMons()` is memoized and `checking()` caps rendered sprite cards to `8`.
+- **`checking()` guards:** Never spawn background `cx.timer`, `cx.spawn`, `gitStore.subscribe`, `music.loadIndex`, or `nextCommand()` loops when `checking()` is true.
+- **`demo: true` parity:** Roles with `demo: true` (`bar`, `party-head`, `party`, `pane`, `world`, `fly`) must never leak real user spaces, git paths, or terminals, and must not mutate `herdrmon.levels` or `herdrmon.recent`.
+- **Read-modify-write on `shared.json`:** `setShared` overwrites the key; avoid firing rapid bursts of `herdrmon.frame` or `herdrmon.levels` updates faster than one frame.
+- **Herdr gallery compatibility:** Keep `layouts/Herdrmon-Emerald.json`, `themes/Herdrmon-Emerald.json`, `mods/herdrmon/`, `RECIPE.md`, and `preview.png` paths intact.
+
+## Verification & Release Workflow
+
+1. Syntax check & unit tests: `node --test tools/spaces.test.mjs`
+2. Wiki lint: `node tools/wiki-lint.mjs`
+3. Install & runtime check: `sh tools/install.sh && herdr-app check mods/herdrmon`
+4. Commits follow Conventional Commits (`feat:`, `fix:`, `docs:`); merging to `main` triggers `.github/workflows/release-please.yml` to open/update a release PR.
+
+## Related Pages
+
+- [Architecture & UI Roles](architecture-and-roles.md)
+- [Spaces, Git & PRs](spaces-git-and-prs.md)
+- [Overworld & Weather](overworld-and-weather.md)
