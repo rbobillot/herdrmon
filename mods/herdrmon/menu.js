@@ -3,7 +3,7 @@
 
 import { div } from "gpui-kit";
 import { closeOverlay, openOverlay, props, run, setShared, shared } from "herdr";
-import { P, UI, openUrl, txt } from "./kit.js";
+import { P, openUrl, txt, uiFont } from "./kit.js";
 import { netEnabled } from "./git.js";
 
 export default class SpaceMenu {
@@ -79,6 +79,7 @@ export default class SpaceMenu {
     const p = props() ?? {};
     const rows = this.items();
     const real = rows.filter((r) => r[0] !== "—");
+    const ui = uiFont();
     return div().id("hm-space-menu").size_full().flex().flex_col().p(4).bg(P.sea).border(2).border_color(P.line)
       .track_focus(this.focus)
       .on_key_down((e, cx) => {
@@ -97,7 +98,7 @@ export default class SpaceMenu {
           .border(1).border_color(active ? P.gold : "#00000000")
           .hover((s) => s.bg(P.seaHi))
           .on_click((_e, cx) => this.choose(it, cx))
-          .child(div().font_family(UI).text_size(12.5).text_color(danger ? "#ff8870" : P.paper).child(it[0]));
+          .child(div().font_family(ui).text_size(12.5).text_color(danger ? "#ff8870" : P.paper).child(it[0]));
       }));
   }
 }

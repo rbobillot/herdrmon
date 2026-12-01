@@ -30,8 +30,20 @@ export const shouldHop = (p, anim = true) => (!anim || !p ? false : p.status ===
 
 export const EDITIONS = { emerald: { ed: emerald, art: emeraldArt } };
 export const D = 2; // logical px per game pixel
-export const FONT = "Pixelify Sans";
-export const UI = "Geist"; // small text and symbols: ships with Herdr, readable at 12 px
+export const DEFAULT_REGION_FONT = "Silkscreen";
+export const DEFAULT_PIXEL_FONT = "Pixelify Sans";
+export const DEFAULT_UI_FONT = "Geist";
+export const DEFAULT_TERM_FONT = "JetBrains Mono";
+export const FONT = DEFAULT_PIXEL_FONT;
+export const UI = DEFAULT_UI_FONT; // small text and symbols: ships with Herdr, readable at 12 px
+
+const fontPref = (key, fallback) => {
+  const v = shared(key);
+  return typeof v === "string" && v.trim() ? v.trim() : fallback;
+};
+export const regionFont = () => fontPref("herdrmon.fontRegion", DEFAULT_REGION_FONT);
+export const pixelFont = () => fontPref("herdrmon.fontPixel", DEFAULT_PIXEL_FONT);
+export const uiFont = () => fontPref("herdrmon.fontUi", DEFAULT_UI_FONT);
 
 export function edition(key) {
   const e = EDITIONS[key] ?? EDITIONS.emerald;
@@ -58,9 +70,9 @@ export const COND = {
 };
 
 /** Text with the games' drop shadow, one game pixel down and right. */
-export function txt(s, { size = 16, color = P.ink, shadow = P.shade, font = FONT } = {}) {
+export function txt(s, { size = 16, color = P.ink, shadow = P.shade, font } = {}) {
   const t = String(s ?? "");
-  return div().relative().flex_none().font_family(font).text_size(size).text_color(color).whitespace_nowrap()
+  return div().relative().flex_none().font_family(font ?? pixelFont()).text_size(size).text_color(color).whitespace_nowrap()
     .when(!!shadow, (e) => e.child(div().absolute().left(D).top(D).text_color(shadow).child(t)))
     .child(div().relative().child(t));
 }
@@ -197,7 +209,7 @@ export const textWindow = (X, n, content) => div().relative().p(frameT() + 4).ch
 export function hpBar(ratio, w = 96) {
   const c = ratio > 0.5 ? P.hp : ratio > 0.2 ? P.hpMid : P.hpLow;
   return div().flex().items_center().gap(2).flex_none()
-    .child(div().font_family(FONT).text_size(11).text_color(P.gold).child("HP"))
+    .child(div().font_family(pixelFont()).text_size(11).text_color(P.gold).child("HP"))
     .child(div().relative().w(w).h(8).bg(P.line).p(1)
       .child(div().h_full().bg(P.hpBack).child(div().h_full().w(Math.round((w - 2) * ratio)).bg(c))));
 }
@@ -213,7 +225,7 @@ export const stateWord = (status, size = 12) => {
   const s = STATE[status] ?? STATE.idle;
   return div().flex_none().flex().items_center().gap(4)
     .child(div().w(8).h(8).rounded(4).bg(s.color))
-    .child(div().font_family(UI).text_size(size).text_color(s.color).child(s.word));
+    .child(div().font_family(uiFont()).text_size(size).text_color(s.color).child(s.word));
 };
 
 export function condTag(status) {

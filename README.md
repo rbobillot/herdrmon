@@ -103,7 +103,7 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 | Left column header | `Fly` / `+ New` (when empty) | opens Fly or creates a new space |
 | Left column sections | `TEAM` / `TOWNSFOLK` / `SPACES` | collapses or expands section |
 | Top bar | map-name sign / tabs / `Tabs (N) ▾` / **N need(s) you!** | opens Fly, switches/creates tabs, focuses first blocked agent |
-| Top bar | **Herdrmon ▾** | Soundtrack controls & `Tracks ›`, Agent sprites, Animations, Sound effects, PRs & git fetch, Sort spaces, Window frame (1–20), Key bindings |
+| Top bar | **Herdrmon ▾** | Soundtrack controls & `Tracks ›`, Agent sprites, Fonts, Animations, Sound effects, PRs & git fetch, Sort spaces, Window frame (1–20), Key bindings |
 | Top bar | **Settings** | opens Herdr settings (`app.settings`) |
 | Pane header | `▸` `▾` `□` `✕` | split right, split down, zoom, close |
 
