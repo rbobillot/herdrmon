@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.11.0](https://github.com/rbobillot/herdrmon/compare/v0.10.0...v0.11.0) (2026-12-01)
+
+
+### Features
+
+* add opt-in sound effects toggle in options ([#43](https://github.com/rbobillot/herdrmon/issues/43)) ([88f80b8](https://github.com/rbobillot/herdrmon/commit/88f80b80e3719f626175826c316c8f1c403f1f6a))
+* center HOENN header clear of macOS traffic lights and add customizable fonts ([#45](https://github.com/rbobillot/herdrmon/issues/45)) ([74116fc](https://github.com/rbobillot/herdrmon/commit/74116fc8ca98ea93f2f5c97eeb07d98a19035651))
+* editable font sizes, OS window controls, and Brendan/May overworld rework ([#46](https://github.com/rbobillot/herdrmon/issues/46)) ([f224213](https://github.com/rbobillot/herdrmon/commit/f224213c1f70aa64062c0bd909c21cc1c748a127))
+* run or fly trainer to focused townsfolk as well as Pokemon ([#47](https://github.com/rbobillot/herdrmon/issues/47)) ([21e1a5e](https://github.com/rbobillot/herdrmon/commit/21e1a5ef6b03abdd70ec348b02612d40f265cd2f))
+
+
+### Documentation
+
+* align wiki and DESIGN.md with canonical overworld rules ([#48](https://github.com/rbobillot/herdrmon/issues/48)) ([7b27f09](https://github.com/rbobillot/herdrmon/commit/7b27f09422368198961e5e2939996a597831bd75))
+
 ## [0.10.0](https://github.com/rbobillot/herdrmon/compare/v0.9.1...v0.10.0) (2026-12-01)
 
 
