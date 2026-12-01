@@ -74,12 +74,15 @@ version is a [GitHub release](https://github.com/rbobillot/herdrmon/releases) wi
 to hear about new ones, Watch the repo → Custom → Releases. To update, ask:
 
 ```text
-Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the same layout, theme and mod: run tools/install.sh again to overwrite them instead of adding renamed copies.
+Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the same layout, theme and mod: run tools/install.sh again to overwrite them instead of adding renamed copies. Then switch to another layout and back, so the new mod loads.
 ```
 
 Without the last sentence the agent keeps the installed copy and adds the new one under another
 name, as AGENTS.md tells it to for names already taken. By hand, in your clone:
 `git pull && tools/install.sh` (`--rebuild` to bake the art again).
+
+Either way, switch to another layout and back afterwards (`ctrl-shift-l`, then again): a mod already
+shown keeps running its old code, and its `herdrmon.*` key commands stop working until it reloads.
 
 Levels, towns, the frame and the player's track live in Herdr's `shared.json`, not in the mod's
 folder, so an update keeps them: your partners stay at their level.
