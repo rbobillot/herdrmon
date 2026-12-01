@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/rbobillot/herdrmon/compare/v0.3.0...v0.4.0) (2026-12-01)
+
+
+### Features
+
+* spaces worktrees, PR badges, Town Map (Fly), and full-height party panel ([#6](https://github.com/rbobillot/herdrmon/issues/6)) ([#20](https://github.com/rbobillot/herdrmon/issues/20)) ([704f9b0](https://github.com/rbobillot/herdrmon/commit/704f9b0a4c1fd7aff53ad0a962dfb40542331399))
+
 ## [0.3.0](https://github.com/rbobillot/herdrmon/compare/v0.2.0...v0.3.0) (2026-12-01)
 
 
