@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/rbobillot/herdrmon/compare/v0.7.0...v0.8.0) (2026-12-01)
+
+
+### Features
+
+* support timestamp files, track folders, and missing-soundtrack hints ([#33](https://github.com/rbobillot/herdrmon/issues/33)) ([a4aef7c](https://github.com/rbobillot/herdrmon/commit/a4aef7c4ee7de06a909e6c8fee97f094545f24b5))
+
 ## [0.7.0](https://github.com/rbobillot/herdrmon/compare/v0.6.1...v0.7.0) (2026-12-01)
 
 
