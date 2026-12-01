@@ -62,7 +62,8 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 - **Agents are trainers + starters:** Claude Code (Charmander), Codex (Mudkip), Cursor (Treecko),
   OpenCode (Squirtle), Gemini (Bulbasaur), Copilot (Totodile), Amp (Cyndaquil), Pi (Torchic),
   Grok (Chikorita), plus other Gen 1–3 Pokémon. Finishing tasks levels partners up and evolves
-  them at game levels (e.g. Charmeleon at 16, Charizard at 36).
+  them at game levels (e.g. Charmeleon at 16, Charizard at 36), with a 1-in-128 chance of shiny
+  variants (for partners, sub-agents, and wild encounters) complete with `★` badges and sparkles.
 - **Custom sprites (`ctrl-shift-s`):** pick any Gen 1–3 Emerald Pokémon (#001–#386) or upload your
   own sprite image.
 - **Sub-agents & shells:** sub-agents follow their trainer; plain shells become townsfolk dressed
@@ -150,7 +151,7 @@ with `tail`/`head` for `afplay` (macOS) in a hidden `herdrmon-music` terminal. L
   walkable grids, overworld sheets, party/battle sprites, 20 window frames, and field effects.
 - **State in `shared.json`:** `herdrmon.levels`, `herdrmon.partners`, `herdrmon.towns`,
   `herdrmon.shut`, `herdrmon.pinned`, `herdrmon.sort`, `herdrmon.recent`, `herdrmon.net`,
-  `herdrmon.frame`, `herdrmon.animations`, and `herdrmon.music`, plus `localStorage` git cache
+  `herdrmon.frame`, `herdrmon.animations`, `herdrmon.shinyOdds`, and `herdrmon.music`, plus `localStorage` git cache
   (`herdrmon.git.v1`) and custom sprite files in `~/.config/herdr-app/herdrmon/sprites/`.
 
 </details>

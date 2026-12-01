@@ -31,7 +31,7 @@ done
 command -v node >/dev/null || { echo "node is needed to bake the art (https://nodejs.org)" >&2; exit 1; }
 [ -d "$DEST" ] || { echo "Herdr home not found: $DEST (start the Herdr app once first)" >&2; exit 1; }
 
-if [ "$REBUILD" = 1 ] || [ ! -f "$REPO/mods/herdrmon/art/emerald/manifest.js" ]; then
+if [ "$REBUILD" = 1 ] || [ ! -f "$REPO/mods/herdrmon/art/emerald/manifest.js" ] || ! grep -q "iconShiny" "$REPO/mods/herdrmon/art/emerald/manifest.js"; then
   if [ -n "$DECOMP" ]; then node "$REPO/tools/build-art.mjs" --decomp "$DECOMP"; else node "$REPO/tools/build-art.mjs"; fi
 fi
 

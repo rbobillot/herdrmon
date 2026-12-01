@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../mods/herdrmon/spaces.js";
+import { isShiny, SHINY_ODDS } from "../mods/herdrmon/shiny.js";
 
 test("parseRevParse detects main checkout vs linked worktree", () => {
   const main = S.parseRevParse("/Users/a/repo\n/Users/a/repo/.git\nmain\n");
@@ -120,4 +121,16 @@ test("sortBlocks keeps pinned first and sorts by manual, recent, name, and statu
   // Status -> blocked blocks ('b' has blocked kid 'b1', 'c' is blocked) ahead of idle 'a'
   const byStatus = S.sortBlocks(blocks, { sort: "status", recent: { c: 500 } });
   assert.deepEqual(byStatus.map((b) => b[0].w.id), ["c", "b", "a"]);
+});
+
+test("isShiny is deterministic, respects odds bounds, and hits roughly 1/N", () => {
+  assert.equal(SHINY_ODDS, 128);
+  assert.equal(isShiny("agent-1", 0), false);
+  assert.equal(isShiny("agent-1", -5), false);
+  assert.equal(isShiny("agent-1", 1), true);
+  assert.equal(isShiny("agent-xyz", 128), isShiny("agent-xyz", 128));
+
+  let hits = 0;
+  for (let i = 0; i < 6400; i++) if (isShiny(`sample-${i}`, 128)) hits++;
+  assert.ok(hits >= 25 && hits <= 85, `expected ~50 shinies out of 6400, got ${hits}`);
 });

@@ -5,6 +5,9 @@ import { div, image } from "gpui-kit";
 import { layout, settings, shared, window } from "herdr";
 import emerald from "./editions/emerald.js";
 import emeraldArt from "./art/emerald/manifest.js";
+import { hash, pick } from "./shiny.js";
+
+export { hash, pick };
 
 export const animPref = () => shared("herdrmon.animations") !== false;
 
@@ -65,13 +68,6 @@ export function txt(s, { size = 16, color = P.ink, shadow = P.shade, font = FONT
 export const upper = (s) => String(s ?? "").toUpperCase();
 export const clip = (s, n) => { const t = String(s ?? ""); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
-export function hash(s) {
-  let h = 2166136261;
-  for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return h >>> 0;
-}
-export const pick = (list, key) => list[hash(key) % list.length];
-
 // ---- sprites ------------------------------------------------------------------------------------
 
 // Two layers swapped by opacity loops that clamp: each shows for half the period, no timer.
@@ -109,11 +105,12 @@ export function walker(X, key, face = "down", walk = false, id = key, scale = D)
 export const walkerSize = (X, key) => { const w = X.art.walkers[key] ?? X.art.walkers.boy_1; return { w: w.fw * D, h: w.fh * D }; };
 
 /** A Pokémon's party icon (32×32, two frames), hopping when `hop` (faster when `hop === "fast"`). */
-export function icon(X, species, hop = false, id = species, scale = D) {
+export function icon(X, species, hop = false, id = species, scale = D, shiny = false) {
   const m = X.art.mons[species] ?? X.art.mons.kecleon;
+  const file = shiny && m.iconShiny ? m.iconShiny : m.icon;
   // Icons are 32×64 (two frames stacked): cut as a column.
   const w = 32 * scale, frame = (i, sid) => div().id(sid).relative().w(w).h(w).flex_none().overflow_hidden()
-    .child(image(`${X.dir}/${m.icon}`).absolute().left(0).top(-i * w).w(w).h(2 * w));
+    .child(image(`${X.dir}/${file}`).absolute().left(0).top(-i * w).w(w).h(2 * w));
   if (!hop) return frame(0, `${id}-a`);
   const period = hop === "fast" ? 260 : 540;
   return div().relative().w(w).h(w).flex_none()
@@ -122,7 +119,11 @@ export function icon(X, species, hop = false, id = species, scale = D) {
 }
 
 /** A Pokémon's battle sprite, `size` logical px square. */
-export const front = (X, species, size = 64 * D) => image(`${X.dir}/${(X.art.mons[species] ?? X.art.mons.kecleon).front}`).w(size).h(size).flex_none();
+export const front = (X, species, size = 64 * D, shiny = false) => {
+  const m = X.art.mons[species] ?? X.art.mons.kecleon;
+  const file = shiny && m.frontShiny ? m.frontShiny : m.front;
+  return image(`${X.dir}/${file}`).w(size).h(size).flex_none();
+};
 
 /** A custom uploaded sprite image, fitted inside `size` logical px square, bobbing when `hop`. */
 export function customSprite(file, size = 32 * D, hop = false, id = "custom") {
@@ -137,13 +138,21 @@ export function customSprite(file, size = 32 * D, hop = false, id = "custom") {
 /** A partner's icon: either a custom uploaded sprite or its Pokémon party icon. */
 export function partnerIcon(X, who, hop = false, id = "partner", scale = D) {
   if (who?.customFile) return customSprite(who.customFile, 32 * scale, hop, id);
-  return icon(X, who?.species ?? who, hop, id, scale);
+  return icon(X, who?.species ?? who, hop, id, scale, !!who?.shiny);
 }
 
 /** A field effect (emote, grass, sparkle), animated between two frames when it has them. */
 export function effect(X, key, id, period = 500, animate = true) {
   const e = X.art.effects[key];
   return flick(X, e.file, e.fw, e.fh, e.frames, 0, animate && e.frames > 1 ? 1 : null, period, id);
+}
+
+/** Twinkling shiny sparkle using Emerald's sparkle sheet (frames 2 and 3). */
+export function shinySparkle(X, id, anim = true, scale = D) {
+  const sp = X.art.effects.sparkle;
+  if (!sp) return null;
+  const el = flick(X, sp.file, sp.fw, sp.fh, sp.frames, 2, anim && sp.frames > 3 ? 3 : null, 420, id, scale);
+  return anim ? el.loop("top", { from: 0, to: -4, period: 900 }) : el;
 }
 
 // ---- window frames --------------------------------------------------------------------------------

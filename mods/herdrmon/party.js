@@ -292,9 +292,10 @@ export default class Party {
   slot(p, anim, opts = {}) {
     const X = this.X, me = p.focused;
     const title = opts.title || p.tabName || p.name;
+    const star = p.shiny ? " ★" : "";
     const tip = [
       title,
-      `${upper(p.displaySpecies ?? p.species)} Lv ${p.level} · ${p.program?.name ?? "agent"} (${p.status})`,
+      `${upper(p.displaySpecies ?? p.species)}${star} Lv ${p.level} · ${p.program?.name ?? "agent"} (${p.status})`,
       p.subs.length ? `+${p.subs.length} sub-agent${p.subs.length > 1 ? "s" : ""}` : null,
       `${p.address} · pane ${p.pane}`,
       p.cwd || null,
@@ -307,7 +308,9 @@ export default class Party {
       .child(partnerIcon(X, p, shouldHop(p, anim), `hm-si-${p.address}`))
       .child(div().flex().flex_col().gap(3).flex_1().min_w(0)
         .child(txt(clip(title, 20), { size: 16, color: P.paper, shadow: P.line }))
-        .child(small(`${upper(p.displaySpecies ?? p.species)}  Lv ${p.level}  ·  ${p.program?.name ?? "agent"}`, P.paper))
+        .child(div().flex().items_center().gap(3).min_w(0)
+          .when(!!p.shiny, (e) => e.child(div().font_family(UI).text_size(11).text_color(P.gold).flex_none().child("★")))
+          .child(small(`${upper(p.displaySpecies ?? p.species)}  Lv ${p.level}  ·  ${p.program?.name ?? "agent"}`, P.paper)))
         .child(div().flex().items_center().gap(8)
           .child(div().px(5).py(1).bg(P.line).rounded(3).child(stateWord(p.status)))
           .when(p.subs.length > 0, (e) => e.child(small(`+${p.subs.length} sub-agent${p.subs.length > 1 ? "s" : ""}`, P.gold)))));
