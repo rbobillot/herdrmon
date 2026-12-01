@@ -33,7 +33,28 @@ See [DESIGN.md](DESIGN.md) for the full mapping, the roadmap and the plan for ot
 
 ## Install
 
-You need Node (to bake the art) and git.
+Ask an agent running in Herdr:
+
+```text
+Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/rbobillot/herdrmon
+```
+
+The agent follows Herdr's AGENTS.md: it reads [RECIPE.md](RECIPE.md) and the files, and tells you
+what the mod does outside its folder:
+
+- **It runs one program**, the music player, only when you press play: a hidden herdr-core
+  terminal (`hc run … play.sh`) that cuts tracks out of your MP3 with `tail` and `head` and plays
+  them with `afplay` (macOS).
+- **No network.** Outside the Herdr home it reads only that MP3, and writes only the track it
+  plays, to a temporary file in `$TMPDIR`.
+
+Here the agent doesn't just copy `layouts/` and `mods/`: the art isn't in the repository, so it
+clones it and runs `tools/install.sh`, which fetches the game's decompilation once with git, bakes
+the art with Node, then copies the layout, theme and mod into the Herdr home. It runs
+`herdr-app check` and switches to the layout; your own layout stays as it was. Ask it to merge
+[`KEYS.json`](KEYS.json) too if you want the keys (see Keys).
+
+Or by hand (Node and git needed):
 
 ```sh
 git clone https://github.com/rbobillot/herdrmon
@@ -43,11 +64,8 @@ herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'
 ```
 
 `ctrl-shift-l` cycles back to your previous layout. Run `tools/install.sh` again after a
-`git pull` (`--rebuild` to bake the art again).
-
-Found it on herdr.dev? Ask your agent to clone the repo and run `tools/install.sh`: copying
-`layouts/` and `mods/` alone gives a mod without its art, which is baked on your machine.
-[RECIPE.md](RECIPE.md) is the brief to build it from scratch.
+`git pull` (`--rebuild` to bake the art again). To remove it, delete `layouts/Herdrmon-Emerald.json`,
+`themes/Herdrmon-Emerald.json` and `mods/herdrmon/` from the Herdr home.
 
 ### Where the art comes from
 

@@ -138,9 +138,14 @@ pixel is 2 logical px. Top to bottom:
 
 ## Watch out
 
-- **Copying the folders is not enough.** `kit.js` imports `art/emerald/manifest.js`, which only
-  exists once the art is baked: run `tools/install.sh` (Node and git needed). Herdr loads images
-  and hot-reloads mods only from real files inside its home, so the script copies, never links.
+- **Adding it from this repo: copying the folders is not enough.** `kit.js` imports
+  `art/emerald/manifest.js`, which only exists once the art is baked. Clone the repo and run
+  `tools/install.sh` (Node and git needed; it fetches pret/pokeemerald once, sparse, into
+  `.cache/`): it bakes the art, then copies `mods/herdrmon/`, `layouts/` and `themes/` into the
+  Herdr home (`HERDR_APP_HOME`), leaving out the recipe and the preview. Then `herdr-app check`
+  the mod and `layout.switch`. Herdr loads images and hot-reloads mods only from real files
+  inside its home, so the script copies, never links. If a name is taken, rename before running
+  it: it overwrites `mods/herdrmon/` (`rsync --delete`) and the two `Herdrmon-Emerald.json` files.
 - The decompilation's sprite sheets differ: overworld sheets have 9 frames (no right-facing ones;
   the build mirrors the left ones into 12), some have fewer than a walk cycle, party icons are two
   32×32 frames stacked. Rayquaza's overworld frames are the coiled Sky Pillar pose, so it flies as
