@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/rbobillot/herdrmon/compare/v0.6.1...v0.7.0) (2026-12-01)
+
+
+### Features
+
+* add shiny Pokémon for agents, sub-agents, and wild encounters ([#31](https://github.com/rbobillot/herdrmon/issues/31)) ([3e26df0](https://github.com/rbobillot/herdrmon/commit/3e26df0cdca73950781956512094d7548ce470a1))
+
 ## [0.6.1](https://github.com/rbobillot/herdrmon/compare/v0.6.0...v0.6.1) (2026-12-01)
 
 
