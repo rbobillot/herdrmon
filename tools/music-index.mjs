@@ -15,20 +15,20 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AUDIO_EXTS, matchTrackFiles, parseAfinfoDuration, parseTracksFile } from "./lib/music.mjs";
+import { AUDIO_EXTS, matchTrackFiles, parseAfinfoDuration, parseTracksFile, probeHeaderDuration } from "./lib/music.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i < 0 ? undefined : argv[i + 1]; };
 const target = argv.find((a, i) => !a.startsWith("--") && !argv[i - 1]?.startsWith("--"));
 if (!target) {
-  console.error("usage: node tools/music-index.mjs <file-or-folder> [--tracks <timestamps>] [--edition emerald]");
+  console.error("usage: node tools/music-index.mjs <file-or-folder> [--tracks <timestamps>] [--edition emerald] [--out <file.json>]");
   process.exit(2);
 }
 
 const EDITION = opt("edition") ?? "emerald";
 const TRACKS_OPT = opt("tracks");
-const out = join(REPO, "mods", "herdrmon", "music", `${EDITION}.json`);
+const out = resolve(opt("out") ?? join(REPO, "mods", "herdrmon", "music", `${EDITION}.json`));
 
 async function editionTracks() {
   const edPath = join(REPO, "mods", "herdrmon", "editions", `${EDITION}.js`);
@@ -68,16 +68,29 @@ function mp3Frames(file) {
 }
 
 function audioDuration(file) {
+  const ext = extname(file).toLowerCase();
+  if (process.platform === "darwin") {
+    try {
+      const text = execFileSync("afinfo", [file], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      const d = parseAfinfoDuration(text);
+      if (d != null && d > 0) return d;
+    } catch {}
+  }
   try {
-    const text = execFileSync("afinfo", [file], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    const d = parseAfinfoDuration(text);
-    if (d != null && d > 0) return d;
+    const text = execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", file], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const d = Number(String(text).trim());
+    if (Number.isFinite(d) && d > 0) return d;
   } catch {}
-  if (extname(file).toLowerCase() === ".mp3") {
+  if (ext === ".mp3") {
     const { frames, fps } = mp3Frames(file);
     if (frames.length) return frames.length / fps;
   }
-  console.error(`could not determine audio duration for ${file} (afinfo failed)`);
+  const hdr = probeHeaderDuration(readFileSync(file), ext);
+  if (hdr != null && hdr > 0) return hdr;
+  console.error(`could not determine audio duration for ${file} (install ffmpeg/ffprobe, or use .mp3/.wav/.aiff/.flac)`);
   process.exit(1);
 }
 

@@ -3,7 +3,7 @@
 
 import { div } from "gpui-kit";
 import { ScrollHandle } from "gpui-base";
-import { closeOverlay, focused, props, spaces } from "herdr";
+import { appHome, closeOverlay, focused, props, spaces } from "herdr";
 import { P, UI, txt, upper } from "./kit.js";
 import { towns } from "./model.js";
 import * as music from "./music.js";
@@ -33,6 +33,7 @@ export default class Tracks {
   render(cx) {
     const X = this.X, ix = this.index;
     if (!ix) {
+      const musicDir = `${appHome()}/herdrmon/music`;
       const cmdBox = (label, cmd) => div().flex().flex_col().gap(2).px(8).py(6).bg(P.seaLo).border(1).border_color("#4a88c8").rounded(4)
         .child(div().font_family(UI).text_size(11.5).text_color(P.gold).child(label))
         .child(div().font_family(UI).text_size(11).text_color(P.paper).whitespace_normal().child(cmd));
@@ -44,15 +45,15 @@ export default class Tracks {
           .child(div().font_family(UI).text_size(11.5).text_color("#d4e8fc").child(this.loaded ? "Not indexed" : "Loading…")))
         .child(div().flex_1().flex().flex_col().gap(8).p(10)
           .child(div().font_family(UI).text_size(12.5).text_color(P.paper).whitespace_normal()
-            .child("The repo doesn't ship copyrighted audio. Bring your own soundtrack in any of three ways, then toggle layouts (⌃⇧L twice):"))
-          .child(cmdBox("1. Full-soundtrack file (auto-detected *Emerald*Soundtrack* in ~/Downloads or ~/Music)",
-            "tools/install.sh --music <file.mp3>\nYouTube source: https://www.youtube.com/watch?v=iLd1OoCQNLs"))
+            .child(`The repo doesn't ship copyrighted audio. Put your audio in ${musicDir}/ and re-run install (then toggle layouts ⌃⇧L twice):`))
+          .child(cmdBox("1. Full-soundtrack file (auto-detected in herdrmon/music/ or ~/Music)",
+            "node tools/install.mjs --music <file.mp3>\nYouTube source: https://www.youtube.com/watch?v=iLd1OoCQNLs"))
           .child(cmdBox("2. Any long audio + YouTube-chapter timestamps (or <name>.tracks beside the audio)",
-            "tools/install.sh --music <audio> --tracks <timestamps.txt>"))
+            "node tools/install.mjs --music <audio> --tracks <timestamps.txt>"))
           .child(cmdBox("3. Folder of per-track files (mp3, m4a, wav, aiff, flac)",
-            "tools/install.sh --music <folder/>"))
+            "node tools/install.mjs --music <folder/>"))
           .child(div().font_family(UI).text_size(11).text_color("#a8c0d8").whitespace_normal()
-            .child("See README (Music) for details and asking your agent to fetch the Emerald audio + timestamps.")));
+            .child("Works on macOS (afplay), Linux (ffplay/mpv/vlc), and Windows (PowerShell MediaPlayer). See README (Music).")));
     }
     const p = music.position(ix); this.n = p.n;
     if (this.sel == null) this.sel = p.n;

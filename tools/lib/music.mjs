@@ -162,3 +162,61 @@ export function parseAfinfoDuration(text) {
   const m = String(text ?? "").match(/estimated duration:\s*([0-9]+(?:\.[0-9]+)?)\s*sec/i);
   return m ? Number(m[1]) : null;
 }
+
+function readFloat80BE(buf, off) {
+  const exp = ((buf[off] & 0x7f) << 8) | buf[off + 1];
+  const hi = buf.readUInt32BE(off + 2);
+  const lo = buf.readUInt32BE(off + 6);
+  if (exp === 0 && hi === 0 && lo === 0) return 0;
+  const sign = buf[off] & 0x80 ? -1 : 1;
+  const mant = hi * 2 ** 32 + lo;
+  return sign * mant * 2 ** (exp - 16383 - 63);
+}
+
+/** Pure-JS fallback duration reader for WAV, AIFF, and FLAC headers (no external binaries). */
+export function probeHeaderDuration(buf, ext) {
+  const e = String(ext ?? "").toLowerCase();
+  if (!buf || buf.length < 16) return null;
+  if (e === ".wav" && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WAVE") {
+    let off = 12, byteRate = 0, dataSize = 0;
+    while (off + 8 <= buf.length) {
+      const id = buf.toString("ascii", off, off + 4);
+      const sz = buf.readUInt32LE(off + 4);
+      if (id === "fmt " && off + 20 <= buf.length) byteRate = buf.readUInt32LE(off + 16);
+      else if (id === "data") dataSize = sz;
+      off += 8 + sz + (sz & 1);
+    }
+    return byteRate > 0 && dataSize > 0 ? dataSize / byteRate : null;
+  }
+  if ((e === ".aiff" || e === ".aif") && buf.toString("ascii", 0, 4) === "FORM") {
+    let off = 12;
+    while (off + 8 <= buf.length) {
+      const id = buf.toString("ascii", off, off + 4);
+      const sz = buf.readUInt32BE(off + 4);
+      if (id === "COMM" && off + 26 <= buf.length) {
+        const frames = buf.readUInt32BE(off + 10);
+        const rate = readFloat80BE(buf, off + 16);
+        return rate > 0 && frames > 0 ? frames / rate : null;
+      }
+      off += 8 + sz + (sz & 1);
+    }
+  }
+  if (e === ".flac" && buf.toString("ascii", 0, 4) === "fLaC") {
+    let off = 4;
+    while (off + 4 <= buf.length) {
+      const hdr = buf[off];
+      const last = (hdr & 0x80) !== 0;
+      const type = hdr & 0x7f;
+      const sz = (buf[off + 1] << 16) | (buf[off + 2] << 8) | buf[off + 3];
+      if (type === 0 && off + 4 + 18 <= buf.length) {
+        const b = off + 4;
+        const sr = (buf[b + 10] << 12) | (buf[b + 11] << 4) | (buf[b + 12] >> 4);
+        const totalSamples = (buf[b + 12] & 0x0f) * 2 ** 32 + buf.readUInt32BE(b + 13);
+        return sr > 0 && totalSamples > 0 ? totalSamples / sr : null;
+      }
+      off += 4 + sz;
+      if (last) break;
+    }
+  }
+  return null;
+}

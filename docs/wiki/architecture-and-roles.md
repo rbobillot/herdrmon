@@ -19,8 +19,8 @@ When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiate
 
 | Role (`props.role`) | File | Kind | Purpose |
 |---|---|---|---|
-| `bar` | `bar.js` | Block | Map sign (opens Fly), responsive `tabsStrip` + `Tabs (N) ▾` overflow, weather text, pulsing `N needs you!` chip, working count, missing-soundtrack chip, clock, `Herdrmon ▾` menu, `Settings`. |
-| `party-head` | `party.js` (`PartyHead`) | Block | `HOENN` header with traffic-light left padding (`pl(80)`); shows `Fly` and `+ New` buttons when `spaces().length === 0`. |
+| `bar` | `bar.js` | Block | Map sign (opens Fly), responsive `tabsStrip` + `Tabs (N) ▾` overflow, weather text, pulsing `N needs you!` chip, working count, missing-soundtrack chip, clock, `Herdrmon ▾` menu, `Settings`, plus minimize/maximize/close buttons when `window()?.buttons === false` (Linux/Windows). |
+| `party-head` | `party.js` (`PartyHead`) | Block | `HOENN` header with traffic-light left padding (`pl(80)` on macOS, `pl(10)` when `window()?.buttons === false`); shows `Fly` and `+ New` buttons when `spaces().length === 0`. |
 | `party` | `party.js` (`Party`) | Block | Collapsible `TEAM` (with split-pane `tabGroup`), `TOWNSFOLK` (shells), and `SPACES` (worktree tree, PR badges, pins, sort indicator, `Fly` / `+ New`, keyboard nav, drag-reorder in `Manual` sort, right-click menu). |
 | `world` | `world.js` | Block | Town map viewport, trainers/partners/sub-agents/wild Pokémon, level-up & evolution observer, emotes, weather, Rayquaza flyover, message box. |
 | `pane` | `pane.js` (`PaneHead`) | Pane header | Battle name box: partner icon, `★` if shiny, species + `Lv`, status chip (or townsperson + shell), tab/folder, split/zoom/close buttons. Supports `demo: true` for screenshots. |
@@ -39,6 +39,7 @@ When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiate
 - Palette `P` and status condition tags `COND` (`PAR`, `SLP`, `LV↑`).
 - Sprite helpers: `cell()`, `flick()` (clamped opacity loops `on`/`off` — no timers), `walker()`, `icon(X, species, hop, id, scale, shiny)`, `front(X, species, size, shiny)`, `customSprite()`, `partnerIcon()`, `effect()`, `shinySparkle()`.
 - Frame helpers: `frameT()` (zoom-snapped `8 * D` thickness so `256:1` edge strips don't drift), `frame()`, `textWindow()`.
+- Platform helper: `openUrl(url)` (`window()?.platform` → `open` on macOS, `xdg-open` on Linux, `cmd /c start` on Windows).
 - Animation gating: `animPref()`, `blockShown(id)`, `animOn(block)`, `shouldHop(p, anim)`.
 
 ## Related Pages

@@ -3,14 +3,20 @@
 // afplay / AVAudioPlayer in a hidden herdr-core terminal named "herdrmon-music". Any copy of the
 // mod drives it through shared("herdrmon.music") and computes position from the clock.
 
-import { appHome, hc, readTextFile, shared, setShared } from "herdr";
+import { appHome, hc, readTextFile, shared, setShared, window } from "herdr";
 
 const NAME = "herdrmon-music";
 const KEY = "herdrmon.music";
 let volSeq = 0;
 
 export async function loadIndex(edition) {
-  try { return JSON.parse((await readTextFile(`${appHome()}/mods/herdrmon/music/${edition}.json`)) ?? "null"); } catch { return null; }
+  for (const path of [`${appHome()}/herdrmon/music/${edition}.json`, `${appHome()}/mods/herdrmon/music/${edition}.json`]) {
+    try {
+      const raw = await readTextFile(path);
+      if (raw) return JSON.parse(raw);
+    } catch {}
+  }
+  return null;
 }
 
 export const state = () => shared(KEY) ?? { playing: false, n: 0, at: 0, since: 0, vol: 100, muted: false };
@@ -44,24 +50,27 @@ async function stopPlayer() {
 }
 
 function playArgs(index, n, at, g) {
-  const playSh = `${appHome()}/mods/herdrmon/play.sh`;
+  const isWin = window()?.platform === "windows";
+  const runner = isWin
+    ? ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", `${appHome()}/mods/herdrmon/play.ps1`]
+    : ["sh", `${appHome()}/mods/herdrmon/play.sh`];
   const t = index.tracks[n];
   const mode = index.mode ?? (t?.file ? "files" : t?.from != null ? "ranges" : "segments");
   if (mode === "files") {
     const startAt = Math.max(0, Math.min(Math.max(0, t.dur - 0.2), at));
     const pairs = [startAt.toFixed(2), t.file, ...index.tracks.slice(n + 1).flatMap((x) => ["0", x.file])];
-    return ["sh", playSh, "files", g.toFixed(4), ...pairs];
+    return [...runner, "files", g.toFixed(4), ...pairs];
   }
   if (mode === "segments") {
     const firstStart = Math.max(0, t.start + at);
     const firstDur = Math.max(0.2, t.dur - at);
     const pairs = [firstStart.toFixed(2), firstDur.toFixed(2), ...index.tracks.slice(n + 1).flatMap((x) => [x.start.toFixed(2), x.dur.toFixed(2)])];
-    return ["sh", playSh, "segments", index.file, g.toFixed(4), ...pairs];
+    return [...runner, "segments", index.file, g.toFixed(4), ...pairs];
   }
   const perSec = (t.to - t.from) / Math.max(0.1, t.dur);
   const from = Math.max(t.from, Math.min(t.to - 1, Math.round(t.from + at * perSec)));
   const ranges = [from, t.to, ...index.tracks.slice(n + 1).flatMap((x) => [x.from, x.to])];
-  return ["sh", playSh, "ranges", index.file, g.toFixed(4), ...ranges.map(String)];
+  return [...runner, "ranges", index.file, g.toFixed(4), ...ranges.map(String)];
 }
 
 /** Plays from track n (0-based), `at` seconds in, through to the end of the soundtrack. */

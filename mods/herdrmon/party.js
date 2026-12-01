@@ -5,8 +5,8 @@
 
 import { div, svg } from "gpui-kit";
 import { ScrollHandle } from "gpui-base";
-import { checking, exec, focused, machines, openOverlay, panes, run, setShared, shared, spaces } from "herdr";
-import { P, UI, txt, upper, clip, partnerIcon, walker, stateWord, animOn, shouldHop } from "./kit.js";
+import { checking, focused, machines, openOverlay, panes, run, setShared, shared, spaces, window } from "herdr";
+import { P, UI, txt, upper, clip, openUrl, partnerIcon, walker, stateWord, animOn, shouldHop } from "./kit.js";
 import { cast, demoSpaces, demoTown, towns } from "./model.js";
 import { gitStore } from "./git.js";
 import { SPACE_SORTS, collapseRows, gymBadge, memberKey, nestSpaces, pinKeyOf, placeText, prTip, repoColor, sortBlocks, toBlocks, whereOf } from "./spaces.js";
@@ -28,7 +28,8 @@ export class PartyHead {
   render() {
     const X = this.X;
     const empty = !this.demo && spaces().length === 0;
-    return div().id("hm-party-head").size_full().flex().items_center().justify_between().pl(80).pr(8).bg(P.emeraldLo)
+    const padL = window()?.buttons === false ? 10 : 80;
+    return div().id("hm-party-head").size_full().flex().items_center().justify_between().pl(padL).pr(8).bg(P.emeraldLo)
       .child(txt(X.region, { size: 15, color: P.gold, shadow: P.line }))
       .when(empty, (e) => e.child(div().flex().items_center().gap(4)
         .child(miniBtn("hm-ph-fly", "Fly", () => openOverlay({ mod: "herdrmon", props: { role: "fly", edition: X.key }, kind: "popup", width: 660, height: 480 }), { tip: "Town Map (Fly) — jump to a space" }))
@@ -429,7 +430,7 @@ export default class Party {
           .when(!!gb, (e) => e.child(div().id(`hm-pr-${w.id}`).flex_none().px(4).rounded(3).bg(P.line).cursor_pointer()
             .hover((s) => s.bg(P.slot))
             .on_mouse_down("left", stop)
-            .on_click((_e, cx) => { cx.stop_propagation(); if (pr?.url) exec("open", [pr.url]).catch(() => null); })
+            .on_click((_e, cx) => { cx.stop_propagation(); if (pr?.url) openUrl(pr.url); })
             .child(div().font_family(UI).text_size(10).text_color(prToneColor[gb.tone] ?? P.paper).child(gb.text)))))
         .child(small(subText, "#a8c0d8", 11)))
       .when(!!status, (e) => e.child(stateWord(status, 11)))

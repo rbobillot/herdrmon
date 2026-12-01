@@ -21,34 +21,34 @@ Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/rbo
 ```sh
 git clone https://github.com/rbobillot/herdrmon
 cd herdrmon
-tools/install.sh        # bakes the art (first time), copies layout, theme and mod into Herdr
+node tools/install.mjs  # bakes the art (first time), copies layout, theme and mod into Herdr (or: tools/install.sh)
 herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'
 ```
 
 `ctrl-shift-l` switches back to your previous layout. Art isn't shipped in the repo:
-`tools/install.sh` sparse-clones `pret/pokeemerald` once, bakes the PNGs locally, checks the mod,
-and installs it. Ask your agent to merge [`KEYS.json`](KEYS.json) if you want the shortcuts.
+`tools/install.mjs` sparse-clones `pret/pokeemerald` once, bakes the PNGs locally, checks the mod,
+and installs it (macOS, Linux, and Windows). Ask your agent to merge [`KEYS.json`](KEYS.json) if you want the shortcuts.
 
 ### Update
 
 Herdr doesn't auto-update gallery layouts (follow [Releases](https://github.com/rbobillot/herdrmon/releases)
-for updates; levels, towns, pins, and sprites live in `shared.json` and `~/.config/herdr-app/herdrmon/sprites/`,
-so updates keep everything).
+for updates; levels, towns, pins, custom sprites, and music live in `shared.json` and
+`~/.config/herdr-app/herdrmon/` / `%APPDATA%\herdr-app\herdrmon\`, so updates keep everything).
 
 **With a Herdr agent:**
 
 ```text
-Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the same layout, theme and mod: run tools/install.sh again to overwrite them instead of adding renamed copies. Then switch to another layout and back, so the new mod loads.
+Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the same layout, theme and mod: run node tools/install.mjs again to overwrite them instead of adding renamed copies. Then switch to another layout and back, so the new mod loads.
 ```
 
-**Or by hand:** `git pull && tools/install.sh` (add `--rebuild` to re-bake art), then toggle
+**Or by hand:** `git pull && node tools/install.mjs` (add `--rebuild` to re-bake art), then toggle
 layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 
 <details>
 <summary>Uninstall &amp; permissions summary</summary>
 
-- **Remove:** delete `layouts/Herdrmon-Emerald.json`, `themes/Herdrmon-Emerald.json`, and `mods/herdrmon/` from `~/.config/herdr-app/`.
-- **Runs locally:** `git` (`rev-parse`, `status`, `.git` watching) for worktrees; `hc run … play.sh` (`tail`, `head`, `afplay` / `AVAudioPlayer` on macOS) only when playing your soundtrack.
+- **Remove:** delete `layouts/Herdrmon-Emerald.json`, `themes/Herdrmon-Emerald.json`, and `mods/herdrmon/` from `~/.config/herdr-app/` (or `%APPDATA%\herdr-app\` on Windows).
+- **Runs locally:** `git` (`rev-parse`, `status`, `.git` watching) for worktrees; `hc run … play.sh` / `play.ps1` (`afplay` / `AVAudioPlayer` on macOS, `ffplay` / `mpv` / `cvlc` on Linux, PowerShell `MediaPlayer` on Windows) only when playing your soundtrack.
 - **Network:** off by default outside the first-time `pokeemerald` clone in `tools/install.sh`. **PRs & git fetch** (`gh pr view` and periodic `git fetch`, toggled in **Herdrmon ▾** or a space's right-click menu) only runs when enabled.
 
 </details>
@@ -133,36 +133,44 @@ Run via `herdr-app do herdrmon.<command>`, or merge [`KEYS.json`](KEYS.json) int
 <summary>Music — adding your soundtrack (single file, timestamps, or folder)</summary>
 
 The repo doesn't ship copyrighted audio. With none indexed, the bar and **Herdrmon ▾** show
-**No soundtrack: see README** (clicking it opens the setup card). Add your own in any of three
-ways, then toggle layouts (`ctrl-shift-l` twice) so Herdr loads `mods/herdrmon/music/emerald.json`
-(kept out of git):
+**No soundtrack: see README** (clicking it opens the setup card). Keep your audio and index inside
+Herdr's Herdrmon data folder (`~/.config/herdr-app/herdrmon/music/` on macOS/Linux,
+`%APPDATA%\herdr-app\herdrmon\music\` on Windows — right beside `herdrmon/sprites/`, so layout
+updates preserve everything). Add your own in any of three ways, then toggle layouts
+(`ctrl-shift-l` twice):
 
 1. **Full-soundtrack file (built-in Emerald tracklist):**
    - Matches the tracklist of [this Emerald soundtrack video](https://www.youtube.com/watch?v=iLd1OoCQNLs)
-     (you can ask your agent to download the audio and timestamps from that video into `~/Music`).
-   - Name it `*Emerald*Soundtrack*.mp3` (or `.m4a` / `.flac` / `.wav` / `.aiff`) in `~/Downloads` or
-     `~/Music`, or pass its path:
+     (you can ask your agent to download the audio and timestamps into
+     `~/.config/herdr-app/herdrmon/music/`).
+   - Drop `*Emerald*Soundtrack*.mp3` (or `.m4a` / `.flac` / `.wav` / `.aiff`) into
+     `herdrmon/music/` (or `~/Music` / `~/Downloads`), or pass its path:
      ```sh
-     tools/install.sh --music <file.mp3>
+     node tools/install.mjs --music <file.mp3>
      ```
 2. **Any long audio file + YouTube-chapter timestamps:**
    - Paste timestamps (`0:00 Title Screen`, `2:15 Littleroot Town`, `1:23:45 Credits`) into a file
      and pass `--tracks`, or save `<audio-basename>.tracks` right next to the audio file:
      ```sh
-     tools/install.sh --music <audio-file> --tracks <timestamps.txt>
+     node tools/install.mjs --music <audio-file> --tracks <timestamps.txt>
      ```
    - Works for any edition (`--edition <key>`) without touching `editions/*.js`. MP3s snap starts
      to preceding silence gaps; `.m4a`, `.wav`, `.aiff`, and `.flac` use exact timestamps.
 3. **A folder of per-track files:**
-   - Point `--music` at a folder of individual tracks (`.mp3`, `.m4a`, `.wav`, `.aiff`, `.flac`):
+   - Put individual tracks (`.mp3`, `.m4a`, `.wav`, `.aiff`, `.flac`) inside
+     `herdrmon/music/` (or any folder) and run:
      ```sh
-     tools/install.sh --music <folder/>
+     node tools/install.mjs --music <folder/>
      ```
    - Matches files strictly by leading track number first (`001 Title Screen.mp3`), then
      unambiguously by name, and reports any unmatched files or missing tracks without guessing.
 
-`play.sh` runs in a hidden `herdr-core` terminal (`herdrmon-music`) using `afplay` / `AVAudioPlayer`
-on macOS; leaving the layout stops playback.
+Playback runs in a hidden `herdr-core` terminal (`herdrmon-music`):
+- **macOS:** built-in `afplay` / `AVAudioPlayer`
+- **Linux:** `ffplay`, `mpv`, `cvlc`, or `mpg123`
+- **Windows:** built-in PowerShell WPF `MediaPlayer` (`play.ps1`)
+
+Leaving the layout stops playback.
 
 </details>
 
@@ -172,10 +180,10 @@ on macOS; leaving the layout stops playback.
 - **Art baking:** `tools/build-art.mjs` (Node, zero dependencies) sparse-clones
   [pret/pokeemerald](https://github.com/pret/pokeemerald) into `.cache/` and bakes town maps,
   walkable grids, overworld sheets, party/battle sprites, 20 window frames, and field effects.
-- **State in `shared.json`:** `herdrmon.levels`, `herdrmon.partners`, `herdrmon.towns`,
+- **State in `shared.json` &amp; Herdr home:** `herdrmon.levels`, `herdrmon.partners`, `herdrmon.towns`,
   `herdrmon.shut`, `herdrmon.pinned`, `herdrmon.sort`, `herdrmon.recent`, `herdrmon.net`,
   `herdrmon.frame`, `herdrmon.animations`, `herdrmon.shinyOdds`, and `herdrmon.music`, plus `localStorage` git cache
-  (`herdrmon.git.v1`) and custom sprite files in `~/.config/herdr-app/herdrmon/sprites/`.
+  (`herdrmon.git.v1`), custom sprite files in `<herdr-home>/herdrmon/sprites/`, and soundtrack audio/indexes in `<herdr-home>/herdrmon/music/`.
 
 </details>
 

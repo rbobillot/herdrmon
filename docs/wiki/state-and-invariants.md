@@ -23,7 +23,8 @@
 
 - `localStorage["herdrmon.git.v1"]`: Cached `git rev-parse` / `git status` metadata (capped at 200 entries).
 - `localStorage["herdrmon.sections"]`: `{ team, folk, spaces }` collapsed state in `Party`.
-- `~/.config/herdr-app/herdrmon/sprites/`: User-uploaded custom sprite images.
+- `<herdr-home>/herdrmon/sprites/`: User-uploaded custom sprite images.
+- `<herdr-home>/herdrmon/music/`: User soundtrack audio files and `<edition>.json` index (preserved across layout updates).
 
 ## Runtime Invariants & Gotchas
 
