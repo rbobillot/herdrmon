@@ -8,21 +8,27 @@ import { appHome, hc, readTextFile, shared, setShared } from "herdr";
 
 const NAME = "herdrmon-music";
 const KEY = "herdrmon.music";
+let volSeq = 0;
 
 export async function loadIndex(edition) {
   try { return JSON.parse((await readTextFile(`${appHome()}/mods/herdrmon/music/${edition}.json`)) ?? "null"); } catch { return null; }
 }
 
-export const state = () => shared(KEY) ?? { playing: false, n: 0, at: 0, since: 0 };
+export const state = () => shared(KEY) ?? { playing: false, n: 0, at: 0, since: 0, vol: 100, muted: false };
+export const volumeOf = (s = state()) => Math.max(0, Math.min(100, Math.round(Number(s?.vol ?? 100))));
+export const isMuted = (s = state()) => !!s?.muted;
+// afplay -v is linear gain, so curve 0..100 so low steps stay quiet.
+export const gain = (vol, muted) => (muted || vol <= 0 ? 0 : Math.pow(Math.max(0, Math.min(100, vol)) / 100, 2.5));
 
-/** Where the music is now: { n (0-based track), at (s into it), playing }, walking past track ends. */
+/** Where the music is now: { n (0-based track), at (s into it), playing, vol, muted }, walking past track ends. */
 export function position(index) {
-  const s = state();
-  if (!index) return { ...s };
-  let n = s.n, at = s.at + (s.playing ? (Date.now() - s.since) / 1000 : 0);
+  const s = state(), vol = volumeOf(s), muted = isMuted(s);
+  if (!index) return { ...s, vol, muted };
+  const advancing = s.playing && s.since > 0 && !muted && vol > 0;
+  let n = s.n, at = s.at + (advancing ? (Date.now() - s.since) / 1000 : 0);
   while (index.tracks[n] && at >= index.tracks[n].dur) { at -= index.tracks[n].dur; n++; }
-  if (!index.tracks[n]) return { playing: false, n: 0, at: 0, ended: true };
-  return { playing: s.playing, n, at };
+  if (!index.tracks[n]) return { playing: false, n: 0, at: 0, ended: true, vol, muted };
+  return { playing: s.playing, n, at, vol, muted };
 }
 
 async function stopPlayer() {
@@ -33,19 +39,22 @@ async function stopPlayer() {
 /** Plays from track n (0-based), `at` seconds in, through to the end of the soundtrack. */
 export async function play(index, n, at = 0) {
   if (!index?.tracks[n]) return;
+  const cur = state(), vol = volumeOf(cur), muted = isMuted(cur), g = gain(vol, muted);
   await stopPlayer();
-  const t = index.tracks[n], perSec = (t.to - t.from) / t.dur;
-  const from = Math.max(t.from, Math.min(t.to - 1, Math.round(t.from + at * perSec)));
-  const ranges = [from, t.to, ...index.tracks.slice(n + 1).flatMap((x) => [x.from, x.to])];
-  await hc(["run", "--bg", "--no-parent", "--no-notify", "--rm", "--name", NAME, "--",
-    "sh", `${appHome()}/mods/herdrmon/play.sh`, index.file, ...ranges.map(String)]);
-  setShared(KEY, { playing: true, n, at, since: Date.now() });
+  if (g > 0) {
+    const t = index.tracks[n], perSec = (t.to - t.from) / t.dur;
+    const from = Math.max(t.from, Math.min(t.to - 1, Math.round(t.from + at * perSec)));
+    const ranges = [from, t.to, ...index.tracks.slice(n + 1).flatMap((x) => [x.from, x.to])];
+    await hc(["run", "--bg", "--no-parent", "--no-notify", "--rm", "--name", NAME, "--",
+      "sh", `${appHome()}/mods/herdrmon/play.sh`, index.file, g.toFixed(4), ...ranges.map(String)]);
+  }
+  setShared(KEY, { playing: true, n, at, since: g > 0 ? Date.now() : 0, vol, muted });
 }
 
 export async function pause(index) {
   const p = position(index);
   await stopPlayer();
-  setShared(KEY, { playing: false, n: p.n, at: p.at, since: 0 });
+  setShared(KEY, { playing: false, n: p.n, at: p.at, since: 0, vol: p.vol, muted: p.muted });
 }
 
 export async function toggle(index) {
@@ -58,6 +67,37 @@ export const skip = (index, by) => {
   // Back within the first 3 s of a track goes to the one before; later, to this one's start.
   return play(index, by < 0 && p.at > 3 ? p.n : n, 0);
 };
+
+export function setVolume(index, nextVol, cx) {
+  const p = position(index);
+  const vol = Math.max(0, Math.min(100, Math.round(nextVol)));
+  const muted = vol === 0;
+  setShared(KEY, { playing: p.playing, n: p.n, at: p.at, since: p.playing && vol > 0 ? Date.now() : 0, vol, muted });
+  if (!index || !p.playing) return;
+  const seq = ++volSeq;
+  if (vol === 0) { stopPlayer(); return; }
+  const apply = () => {
+    if (seq !== volSeq) return;
+    const cur = position(index);
+    if (cur.playing && !cur.muted && cur.vol > 0) play(index, cur.n, cur.at);
+  };
+  if (cx?.timer) cx.timer.after(180, apply);
+  else apply();
+}
+
+export async function toggleMute(index) {
+  const p = position(index);
+  const muted = !p.muted;
+  volSeq++;
+  if (muted) {
+    await stopPlayer();
+    setShared(KEY, { playing: p.playing, n: p.n, at: p.at, since: 0, vol: p.vol, muted: true });
+  } else {
+    const vol = p.vol > 0 ? p.vol : 50;
+    setShared(KEY, { playing: p.playing, n: p.n, at: p.at, since: p.playing ? Date.now() : 0, vol, muted: false });
+    if (p.playing) await play(index, p.n, p.at);
+  }
+}
 
 export const stop = stopPlayer;
 export const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
