@@ -7,12 +7,13 @@ level each.** No Herdr concept gets two meanings, so new features always know wh
 |---|---|---|
 | machine | region (Hoenn, Johto, Kanto…) | the biggest place you can travel to |
 | space | town / city | a place where work happens; first space seen gets the first free town, and keeps it |
-| tab | a building or route of that town (future) | today: the tab name is the trainer's nameplate |
-| agent (terminal reporting a status) | **trainer + partner Pokémon** | the trainer is the session; the partner is the model/program |
-| program of an agent | partner species (a starter line) | Claude = Torchic → Combusken → Blaziken, Codex = Mudkip line, Gemini = Treecko line… |
+| tab | a building or route of that town (future) | today: the tab name is the focused Pokémon's or townsperson's nameplate |
+| focused terminal (you) | **player trainer (`Brendan` or `May`)** | you are the single trainer on the map; outfit/shoes follow the focused Pokémon's type, running inside a town or using Gen 3 Fly between towns |
+| agent (terminal reporting a status) | **partner Pokémon (alone)** | the model/program lives on the map as its Pokémon on a walkable tile (no random per-agent trainer) |
+| program of an agent | partner species (a starter line) | Claude = Charmander line, Codex = Mudkip line, Cursor = Treecko line, OpenCode = Squirtle line, Gemini = Bulbasaur line… |
 | finished task (working → done/idle) | +1 level, from Lv. 5; evolutions at the game's levels | long sessions *visibly grow up* |
-| sub-agent (`terminals()[].parent`) | another Pokémon of that trainer's party, sent out | an orchestrator stands with its team around it |
-| plain shell | townsperson, dressed for what runs in it | hiker = build, scientist = tests, artist = editor, fisherman = logs, sailor = docker/ssh, nurse = any `doctor` |
+| sub-agent (`terminals()[].parent`) | another Pokémon of that party, sent out | an orchestrator stands with its team on walkable neighbor tiles around it |
+| plain shell | townsperson, dressed for what runs in it | hiker = build, scientist = tests, artist = editor, fisherman = logs, sailor = docker/ssh, nurse = any `doctor` (faces Brendan/May when visited) |
 | settled tab (`tab.settle`) | Pokémon in Bill's PC box (future) | put away, still alive |
 | all agents together | the region's weather | see legendaries |
 
@@ -20,10 +21,10 @@ level each.** No Herdr concept gets two meanings, so new features always know wh
 
 | Status | Overworld | Party screen / pane header |
 |---|---|---|
-| working | trainer steps in place, partner hops at a wild Pokémon out of the tall grass | partner hops fast |
-| blocked | the trainer-spotted-you `!` over its head; message box: "TORCHIC is waiting for your command…" | **PAR** (paralysed: it can't move), HP bar drops to yellow |
-| done | `♥` and sparkles; "TORCHIC grew to Lv. 17!" (and the evolution message when it evolves) | **LV↑** |
-| idle | standing, partner asleep (`zZz`) | **SLP** |
+| working | partner Pokémon hops at a wild Pokémon out of the tall grass (on adjacent walkable tiles) | partner hops fast |
+| blocked | the `!` emote bobs over the Pokémon's head; message box: "CHARMANDER is waiting for your command…" | **PAR** (paralysed: it can't move) |
+| done | `♥` and sparkles; "CHARMANDER grew to Lv. 17!" (and the evolution message when it evolves) | **LV↑** |
+| idle | Pokémon asleep (`zZz`) | **SLP** |
 
 ## Legendaries (they're essential)
 
@@ -47,10 +48,8 @@ hook / OpenCode plugin writing `~/.local/state/herdrmon/<terminal>.json`, like W
 2. **Gyms**: running tests = challenging the town's Gym Leader (Roxanne in Rustboro…): pass = a badge
    (the top bar shows the 8 badges, earned per day), fail = "TORCHIC fainted!" and a walk to the Pokémon Center.
    Sub-agents named like reviewers/challengers (review, critic, challenger) = a **double battle** against their parent.
-3. **Trainers talking** (*hook*): an agent sending to another (`hc send`) = both trainers face each
-   other with a speech bubble; the message box shows the first line.
-4. **Walking**: a trainer walks home along walkable tiles when its spot changes; idle trainers wander
-   to the Mart, the PC, the grass (the build already exports each town's walkable grid).
+3. **Pokémon & townsfolk interacting** (*hook*): an agent sending to another (`hc send`) = both Pokémon face each other with a speech bubble (and the message box shows the first line).
+4. **Roaming & travel**: Brendan/May already runs along walkable tiles within a town and uses Gen 3 Fly across towns; idle Pokémon and townsfolk can wander along `town.walk` near the Mart, Pokémon Center, or tall grass without stepping over buildings or signs.
 5. **Bill's PC**: settled tabs' agents in boxes (Box = space), with the box wallpapers.
 6. **START menu** overlay (ctrl-shift-enter): POKéDEX (every agent you ever ran: `knownAgents()`), POKéMON,
    BAG, POKéNAV (spaces), *your name* (stats: tasks today, badges), SAVE, OPTION (frame type, text speed = animations on/off).
