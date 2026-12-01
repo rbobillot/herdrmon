@@ -11,8 +11,8 @@ import { gitStore } from "./git.js";
 import * as music from "./music.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
-const knob = (id, label, onClick, wide = false) => div().id(id).flex_none().px(wide ? 8 : 6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
-  .cursor_pointer().hover((s) => s.bg(P.sea)).on_mouse_down("left", stop).on_click(onClick)
+const knob = (id, label, onClick, { wide = false, tip = null } = {}) => div().id(id).flex_none().px(wide ? 8 : 6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
+  .cursor_pointer().hover((s) => s.bg(P.sea)).on_mouse_down("left", stop).when(!!tip, (e) => e.tooltip(tip)).on_click(onClick)
   .child(div().font_family(UI).text_size(13).text_color(P.paper).child(label));
 
 export default class Bar {
@@ -106,7 +106,8 @@ export default class Bar {
       .child(txt(clock, { size: 16, color: P.paper, shadow: P.line }))
       .child(knob("hm-anim", pref ? "Anim on" : "Anim off", () => setShared("herdrmon.animations", !pref)))
       .child(knob("hm-option", `Frame ${n}`, () => setShared("herdrmon.frame", (n % 20) + 1)))
-      .child(knob("hm-keys", "Keys", () => this.keyList()));
+      .child(knob("hm-keys", "Keys", () => this.keyList()))
+      .child(knob("hm-settings", "Settings", () => run("app.settings", {}), { tip: "Open Herdr settings" }));
   }
 
   // ◀◀ ▶/❚❚ ▶▶, the track dropdown and the volume control.

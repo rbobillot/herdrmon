@@ -120,6 +120,7 @@ game's palettes, window frames and field effects. No dependencies beyond Node.
 | Top bar | **Anim on / off** | toggle sprite and weather animations on / off |
 | Top bar | **Frame N** | the next of the game's 20 text-window frames, around the terminal and the message box |
 | Top bar | **Keys** | opens the key list: what each command is bound to in your `keys.json`, or "not bound" |
+| Top bar | **Settings** | opens Herdr's settings (`app.settings`) |
 | Pane header | ▸ ▾ □ ✕ | split right, split down, zoom, close |
 | Anywhere else on the top bar | drag / double-click | moves / maximises the window |
 

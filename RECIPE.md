@@ -46,7 +46,7 @@ pixel is 2 logical px. Top to bottom:
      - On the right: the weather line (14 px, `The sunlight is extremely harsh!` in `#ffd070`,
        `It started to rain heavily!` in `#a8d0ff`), a red `N needs you!` chip (`#f85838`, opacity
        pulsing 0.55–1 every 900 ms) when agents wait, `N working` (Geist 13), the clock `HH:MM`
-       (16 px), an `Anim on/off` switch, a `Frame N` knob, and `Keys`.
+       (16 px), an `Anim on/off` switch, a `Frame N` knob, `Keys`, and `Settings`.
    - **Middle row**, 6 px padding:
      - **Terminal**, inside the text window frame: four 16 px blocks draw the frame's sides around
        the tab block. Panes: 2 px `#303030` border, `#f87050` when focused, radius 0, gap 6. Each
@@ -111,7 +111,7 @@ pixel is 2 logical px. Top to bottom:
   click a track to play from it, or the shown town's theme on top. `🔊`/`−`/`+` mute or adjust
   volume (with a curved gain for `afplay -v`).
   `Keys` opens the key list popup (360×420): each command with its binding read live from
-  `keys()`, or "not bound".
+  `keys()`, or "not bound"; `Settings` runs `app.settings`.
 - **Commands** (`herdrmon.<name>`, from keys or `herdr-app do`): `play`, `next`, `prev`, `stop`,
   `tracks`, `theme`, `fly`, `volume_up`, `volume_down`, `mute`, `rayquaza`, `animations`, `frame`, `keys`.
   `KEYS.json` suggests ctrl-shift-p . , m y f up down 0 r a o k, plus
