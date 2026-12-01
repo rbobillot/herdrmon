@@ -21,11 +21,11 @@ export default class PaneHead {
     const lead = !who ? txt(upper(info?.title ?? ""), { size: 14 })
       : who.kind === "agent"
         ? div().flex().items_center().gap(6)
-          .child(div().h(28).w(40).overflow_hidden().child(div().mt(-14).ml(-12).child(icon(X, who.species, shouldHop(who, anim), `hm-ph-${pane}`))))
+          .child(div().h(28).w(32).overflow_hidden().child(div().mt(-6).child(icon(X, who.species, shouldHop(who, anim), `hm-ph-${pane}`, 1))))
           .child(txt(upper(who.species), { size: 15 })).child(txt(`Lv${who.level}`, { size: 13 }))
           .child(div().px(6).py(1).bg(P.line).rounded(3).child(stateWord(who.status)))
         : div().flex().items_center().gap(6)
-          .child(div().h(28).overflow_hidden().child(div().mt(-6).child(walker(X, who.trainer, "down", false, `hm-pw-${pane}`))))
+          .child(div().h(28).w(18).overflow_hidden().child(div().mt(-7).ml(1).child(walker(X, who.trainer, "down", false, `hm-pw-${pane}`, 1))))
           .child(txt(upper(who.program?.name ?? "SHELL"), { size: 15 }));
     return div().id("hm-pane").size_full().flex().items_center().gap(8).px(8)
       .bg(info?.focused ? P.cream : "#d8d8c0").border_b(2).border_color(P.line)

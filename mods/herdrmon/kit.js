@@ -79,19 +79,19 @@ const on = (el, period) => el.loop("opacity", { from: -6, to: 7, period, easing:
 const off = (el, period) => el.loop("opacity", { from: 7, to: -6, period, easing: "linear" });
 
 /** Frame `i` of a sheet laid out in a row, as a box of the frame's size. */
-export function cell(X, file, fw, fh, count, i, id) {
-  const w = fw * D, h = fh * D;
+export function cell(X, file, fw, fh, count, i, id, scale = D) {
+  const w = fw * scale, h = fh * scale;
   return div().id(id).relative().w(w).h(h).flex_none().overflow_hidden()
     .child(image(`${X.dir}/${file}`).absolute().left(-i * w).top(0).w(count * w).h(h));
 }
 
 /** Frames a and b of a sheet, alternating every period / 2 ms (b = null: still on a). */
-export function flick(X, file, fw, fh, count, a, b, period, id) {
-  const one = cell(X, file, fw, fh, count, a, `${id}-a`);
+export function flick(X, file, fw, fh, count, a, b, period, id, scale = D) {
+  const one = cell(X, file, fw, fh, count, a, `${id}-a`, scale);
   if (b == null) return one;
-  return div().relative().w(fw * D).h(fh * D).flex_none()
-    .child(off(cell(X, file, fw, fh, count, a, `${id}-a`).absolute().left(0).top(0), period))
-    .child(on(cell(X, file, fw, fh, count, b, `${id}-b`).absolute().left(0).top(0), period));
+  return div().relative().w(fw * scale).h(fh * scale).flex_none()
+    .child(off(cell(X, file, fw, fh, count, a, `${id}-a`, scale).absolute().left(0).top(0), period))
+    .child(on(cell(X, file, fw, fh, count, b, `${id}-b`, scale).absolute().left(0).top(0), period));
 }
 
 // Overworld sheets (12 frames once baked): 0 down, 1 up, 2 left, 3-4 walking down, 5-6 up,
@@ -99,20 +99,20 @@ export function flick(X, file, fw, fh, count, a, b, period, id) {
 const FACE = { down: [0, 3, 4], up: [1, 5, 6], left: [2, 7, 8], right: [9, 10, 11] };
 
 /** An overworld sprite facing `face`, walking in place when `walk`. */
-export function walker(X, key, face = "down", walk = false, id = key) {
+export function walker(X, key, face = "down", walk = false, id = key, scale = D) {
   const w = X.art.walkers[key] ?? X.art.walkers.boy_1;
   const n = w.frames >= 9 ? w.frames + 3 : w.frames;
   const f = FACE[face] ?? FACE.down, has = w.frames >= 9;
-  if (!has) return flick(X, w.file, w.fw, w.fh, n, 0, walk && n > 1 ? 1 : null, 500, id);
-  return walk ? flick(X, w.file, w.fw, w.fh, n, f[1], f[2], 520, id) : cell(X, w.file, w.fw, w.fh, n, f[0], id);
+  if (!has) return flick(X, w.file, w.fw, w.fh, n, 0, walk && n > 1 ? 1 : null, 500, id, scale);
+  return walk ? flick(X, w.file, w.fw, w.fh, n, f[1], f[2], 520, id, scale) : cell(X, w.file, w.fw, w.fh, n, f[0], id, scale);
 }
 export const walkerSize = (X, key) => { const w = X.art.walkers[key] ?? X.art.walkers.boy_1; return { w: w.fw * D, h: w.fh * D }; };
 
 /** A Pokémon's party icon (32×32, two frames), hopping when `hop` (faster when `hop === "fast"`). */
-export function icon(X, species, hop = false, id = species) {
+export function icon(X, species, hop = false, id = species, scale = D) {
   const m = X.art.mons[species] ?? X.art.mons.kecleon;
   // Icons are 32×64 (two frames stacked): cut as a column.
-  const w = 32 * D, frame = (i, sid) => div().id(sid).relative().w(w).h(w).flex_none().overflow_hidden()
+  const w = 32 * scale, frame = (i, sid) => div().id(sid).relative().w(w).h(w).flex_none().overflow_hidden()
     .child(image(`${X.dir}/${m.icon}`).absolute().left(0).top(-i * w).w(w).h(2 * w));
   if (!hop) return frame(0, `${id}-a`);
   const period = hop === "fast" ? 260 : 540;
