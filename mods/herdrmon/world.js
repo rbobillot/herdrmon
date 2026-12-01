@@ -9,9 +9,10 @@
 // plays the region's weather (Groudon's drought, Kyogre's rain, Rayquaza when the skies clear).
 
 import { div, image } from "gpui-kit";
-import { checking, focused, nextCommand, run, setAgentOrder, setShared, settings, spaces, window } from "herdr";
+import { checking, focused, nextCommand, panes, run, setAgentOrder, setShared, settings, spaces, window } from "herdr";
 import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, effect, textWindow, pick, front, animOn, shouldHop } from "./kit.js";
 import { cast, demoTown, towns, weather, levels, speciesAt, START_LEVEL } from "./model.js";
+import { gitStore } from "./git.js";
 
 const T = 16 * D; // one map block on screen
 const MSG_MS = 5000;
@@ -26,6 +27,7 @@ export default class World {
     this.ray = null;     // Rayquaza's flight: { phase, until }
     this.wasBusy = false;
     this.visible = window()?.visible !== false;
+    this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
     // Messages expire on their own: redraw once a second only while one is up or due, and watch visibility.
     cx.timer.every(1000, (cx) => {
       const v = window()?.visible !== false, now = Date.now();
@@ -73,13 +75,15 @@ export default class World {
     this.say("RAYQUAZA flew across the sky. The weather cleared!", Date.now());
   }
 
+  close() { this.unsub?.(); }
+
   // Spots: each person gets a free walkable block of the town, stable for its address, kept two
   // blocks from everyone else (partners and sub-agents stand beside it).
-  place(list, town) {
+  place(list, town, seed = "") {
     const [ox, oy, w, h] = town.town, inTown = town.walk.filter(([x, y]) => x >= ox + 1 && y >= oy + 2 && x < ox + w - 2 && y < oy + h - 1);
     const spots = inTown.length ? inTown : town.walk, taken = [], out = {};
     for (const p of [...list].sort((a, b) => (a.address < b.address ? -1 : 1))) {
-      let i = hash(p.address) % spots.length, tries = 0, s;
+      let i = hash(seed ? `${seed}:${p.address}` : p.address) % spots.length, tries = 0, s;
       do { s = spots[i]; i = (i + 37) % spots.length; tries++; }
       while (tries < spots.length && taken.some(([x, y]) => Math.abs(x - s[0]) < 3 && Math.abs(y - s[1]) < 2));
       taken.push(s);
@@ -90,13 +94,14 @@ export default class World {
 
   render(cx) {
     const X = this.X;
-    const fs = focused();
-    const spaceId = this.demo ? "demo" : fs?.space ?? spaces().find((s) => s.active)?.id;
+    const fs = focused(), allSpaces = this.demo ? [] : spaces(), ps = this.demo ? [] : panes();
+    const spaceId = this.demo ? "demo" : fs?.space ?? allSpaces.find((s) => s.active)?.id;
     const list = cast(X, { space: spaceId, demo: this.demo });
     this.observe(list, cx);
     if (!this.demo) setAgentOrder(list.filter((p) => p.kind === "agent").map((p) => p.address));
-    const town = this.demo ? X.art.towns[demoTown(X).key] : X.art.towns[(towns(X)[spaceId] ?? X.towns[0]).key];
-    const spots = this.place(list, town);
+    const townInfo = this.demo ? demoTown(X) : (towns(X, allSpaces, gitStore.snapshot(), ps)[spaceId] ?? X.towns[0]);
+    const town = X.art.towns[townInfo.key];
+    const spots = this.place(list, town, townInfo.linked ? spaceId : "");
     const z = Number(settings().zoom ?? 1) || 1;
     const vw = this.size.width / z, vh = this.size.height / z, mw = town.w * T, mh = town.h * T;
 

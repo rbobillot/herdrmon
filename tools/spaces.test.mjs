@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as S from "../mods/herdrmon/spaces.js";
+
+test("parseRevParse detects main checkout vs linked worktree", () => {
+  const main = S.parseRevParse("/Users/a/repo\n/Users/a/repo/.git\nmain\n");
+  assert.deepEqual(main, { top: "/Users/a/repo", common: "/Users/a/repo/.git", name: "repo", linked: false, branch: "main" });
+
+  const wt = S.parseRevParse("/Users/a/.herdr/worktrees/feat-x\n/Users/a/repo/.git\nfeat/x\n");
+  assert.deepEqual(wt, { top: "/Users/a/.herdr/worktrees/feat-x", common: "/Users/a/repo/.git", name: "repo", linked: true, branch: "feat/x" });
+});
+
+test("parseStatus extracts branch, ahead/behind and dirty count", () => {
+  const out = "# branch.head feat/fly\n# branch.ab +2 -3\n1 .M N... 100644 100644 100644 a b src/a.js\n? untracked.txt\n";
+  assert.deepEqual(S.parseStatus(out), { branch: "feat/fly", ahead: 2, behind: 3, dirty: 2 });
+});
+
+test("nestSpaces groups linked worktrees under main checkout and uses ghost when 2+ without main", () => {
+  const repo = JSON.stringify([null, "/Users/a/repo/.git"]);
+  const rows = [
+    { i: 0, w: { id: "s1", name: "repo", active: false, status: "idle", tabs: [] }, g: { repo, name: "repo", linked: false } },
+    { i: 1, w: { id: "s2", name: "other", active: false, status: null, tabs: [] }, g: null },
+    { i: 2, w: { id: "s3", name: "feat-x", active: true, status: "working", tabs: [] }, g: { repo, name: "repo", linked: true } },
+  ];
+  const nested = S.nestSpaces(rows);
+  assert.deepEqual(nested.map((r) => [r.w.id, r.tree]), [["s1", null], ["s3", "└─"], ["s2", null]]);
+
+  const collapsed = S.collapseRows(nested, new Set([S.memberKey(nested[0])]));
+  assert.equal(collapsed.length, 2);
+  assert.equal(collapsed[0].shut, true);
+  assert.equal(collapsed[0].hidden, 1);
+  assert.equal(collapsed[0].hiddenStatus, "working");
+  assert.equal(collapsed[0].holdsActive, true);
+
+  const orphanTwo = S.nestSpaces([rows[2], { ...rows[2], i: 3, w: { ...rows[2].w, id: "s4", name: "feat-y", active: false } }]);
+  assert.equal(orphanTwo[0].ghost, true);
+  assert.equal(orphanTwo[1].tree, "├─");
+  assert.equal(orphanTwo[2].tree, "└─");
+});
+
+test("placeText omits trunk branches and duplicate names", () => {
+  assert.equal(S.placeText({ name: "herdrmon", repo: "herdrmon", branch: "main", tree: null }).tail, "");
+  assert.equal(S.placeText({ name: "feat-fly", repo: "herdrmon", branch: "feat/fly", tree: "└─" }).tail, "feat/fly");
+  assert.equal(S.placeText({ name: "work", repo: "herdrmon", branch: "feat/fly", tree: null }).tail, "herdrmon · feat/fly");
+});
+
+test("parsePr and gymBadge map PR states to Gym badges", () => {
+  const passing = S.parsePr({ number: 12, title: "Fly picker", state: "OPEN", isDraft: false, url: "https://github.com/o/r/pull/12", statusCheckRollup: [{ status: "COMPLETED", conclusion: "SUCCESS" }], reviewDecision: "APPROVED" });
+  assert.equal(S.gymBadge(passing).text, "✓#12");
+  const merged = S.parsePr({ number: 9, state: "MERGED", url: "https://github.com/o/r/pull/9" });
+  assert.equal(S.gymBadge(merged).text, "★#9");
+});
+
+test("assignTowns keeps existing towns stable, inherits repo town for worktrees, and frees closed towns", () => {
+  const townList = [{ key: "littleroot", name: "LITTLEROOT" }, { key: "oldale", name: "OLDALE" }, { key: "petalburg", name: "PETALBURG" }];
+  const repo = JSON.stringify([null, "/Users/a/repo/.git"]);
+  const sp = [
+    { id: "a", name: "a" },
+    { id: "b", name: "b" },
+    { id: "wt", name: "wt" },
+  ];
+  const gitOf = (s) => (s.id === "a" ? { repo, linked: false } : s.id === "wt" ? { repo, linked: true } : null);
+  const first = S.assignTowns(townList, sp, {}, gitOf);
+  assert.equal(first.towns.a.key, "littleroot");
+  assert.equal(first.towns.b.key, "oldale");
+  assert.equal(first.towns.wt.key, "littleroot");
+  assert.equal(first.towns.wt.linked, true);
+
+  // Close 'b', keep 'a' and 'wt', add 'c' -> 'c' reuses freed 'oldale', 'a' stays 'littleroot'.
+  const next = S.assignTowns(townList, [sp[0], sp[2], { id: "c", name: "c" }], first.known, gitOf, { prune: true });
+  assert.equal(next.towns.a.key, "littleroot");
+  assert.equal(next.towns.c.key, "oldale");
+});
+
+test("filterBlocks keeps parent if child worktree matches", () => {
+  const blocks = [
+    [{ w: { id: "s1", name: "repo" }, g: { name: "repo", branch: "main" } }, { w: { id: "s2", name: "fix-auth" }, g: { name: "repo", branch: "fix/auth" }, route: "Route 104" }],
+  ];
+  const hit = S.filterBlocks(blocks, "auth", () => ({ name: "PETALBURG" }), () => null);
+  assert.equal(hit.length, 1);
+  assert.equal(hit[0].length, 2);
+  assert.equal(hit[0][1].w.id, "s2");
+});

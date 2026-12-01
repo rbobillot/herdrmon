@@ -1,6 +1,6 @@
 {
   "id": "root",
-  "type": "column",
+  "type": "row",
   "titlebar": "none",
   "traffic_lights": [
     16,
@@ -14,40 +14,37 @@
     8
   ],
   "background": "#186840",
-  "resizable": false,
+  "preview": "layouts/Herdrmon-Emerald.svg",
   "children": [
     {
-      "id": "bar",
-      "type": "block",
+      "id": "party",
+      "type": "column",
       "size": {
-        "px": 40
+        "px": 280
       },
-      "window_drag": true,
-      "content": {
-        "mod": "herdrmon",
-        "props": {
-          "role": "bar",
-          "edition": "emerald"
-        }
-      }
-    },
-    {
-      "id": "middle",
-      "type": "row",
-      "padding": [
-        6,
-        6
-      ],
-      "gap": 6,
+      "min": 200,
+      "max": 420,
+      "background": "#186840",
+      "resizable": false,
       "children": [
         {
-          "id": "party",
+          "id": "party-head",
           "type": "block",
           "size": {
-            "px": 280
+            "px": 40
           },
-          "min": 200,
-          "max": 420,
+          "window_drag": true,
+          "content": {
+            "mod": "herdrmon",
+            "props": {
+              "role": "party-head",
+              "edition": "emerald"
+            }
+          }
+        },
+        {
+          "id": "party-body",
+          "type": "block",
           "content": {
             "mod": "herdrmon",
             "props": {
@@ -55,133 +52,165 @@
               "edition": "emerald"
             }
           }
-        },
-        {
-          "id": "arena",
-          "type": "column",
-          "resizable": false,
-          "min": 200,
-          "children": [
-            {
-              "id": "frame-top",
-              "type": "block",
-              "size": {
-                "px": 16
-              },
-              "content": {
-                "mod": "herdrmon",
-                "props": {
-                  "role": "frame",
-                  "edition": "emerald",
-                  "side": "top"
-                }
-              }
-            },
-            {
-              "id": "arena-row",
-              "type": "row",
-              "resizable": false,
-              "children": [
-                {
-                  "id": "frame-left",
-                  "type": "block",
-                  "size": {
-                    "px": 16
-                  },
-                  "content": {
-                    "mod": "herdrmon",
-                    "props": {
-                      "role": "frame",
-                      "edition": "emerald",
-                      "side": "left"
-                    }
-                  }
-                },
-                {
-                  "id": "main",
-                  "type": "block",
-                  "background": "#10241e",
-                  "content": {
-                    "tab": "active",
-                    "pane": {
-                      "header": {
-                        "content": {
-                          "mod": "herdrmon",
-                          "props": {
-                            "role": "pane",
-                            "edition": "emerald"
-                          }
-                        },
-                        "height": 30,
-                        "position": "top",
-                        "reveal": "always"
-                      },
-                      "background": "background",
-                      "border": {
-                        "width": 2,
-                        "color": "#303030"
-                      },
-                      "focus": {
-                        "width": 2,
-                        "color": "#f87050"
-                      },
-                      "radius": 0,
-                      "gap": 6,
-                      "lone": true
-                    }
-                  }
-                },
-                {
-                  "id": "frame-right",
-                  "type": "block",
-                  "size": {
-                    "px": 16
-                  },
-                  "content": {
-                    "mod": "herdrmon",
-                    "props": {
-                      "role": "frame",
-                      "edition": "emerald",
-                      "side": "right"
-                    }
-                  }
-                }
-              ]
-            },
-            {
-              "id": "frame-bottom",
-              "type": "block",
-              "size": {
-                "px": 16
-              },
-              "content": {
-                "mod": "herdrmon",
-                "props": {
-                  "role": "frame",
-                  "edition": "emerald",
-                  "side": "bottom"
-                }
-              }
-            }
-          ]
         }
       ]
     },
     {
-      "id": "world",
-      "type": "block",
-      "size": {
-        "px": 320
-      },
-      "min": 160,
-      "max": 640,
-      "content": {
-        "mod": "herdrmon",
-        "props": {
-          "role": "world",
-          "edition": "emerald"
+      "id": "workspace",
+      "type": "column",
+      "resizable": false,
+      "children": [
+        {
+          "id": "bar",
+          "type": "block",
+          "size": {
+            "px": 40
+          },
+          "window_drag": true,
+          "content": {
+            "mod": "herdrmon",
+            "props": {
+              "role": "bar",
+              "edition": "emerald"
+            }
+          }
+        },
+        {
+          "id": "middle",
+          "type": "row",
+          "padding": [
+            6,
+            6
+          ],
+          "children": [
+            {
+              "id": "arena",
+              "type": "column",
+              "resizable": false,
+              "min": 200,
+              "children": [
+                {
+                  "id": "frame-top",
+                  "type": "block",
+                  "size": {
+                    "px": 16
+                  },
+                  "content": {
+                    "mod": "herdrmon",
+                    "props": {
+                      "role": "frame",
+                      "edition": "emerald",
+                      "side": "top"
+                    }
+                  }
+                },
+                {
+                  "id": "arena-row",
+                  "type": "row",
+                  "resizable": false,
+                  "children": [
+                    {
+                      "id": "frame-left",
+                      "type": "block",
+                      "size": {
+                        "px": 16
+                      },
+                      "content": {
+                        "mod": "herdrmon",
+                        "props": {
+                          "role": "frame",
+                          "edition": "emerald",
+                          "side": "left"
+                        }
+                      }
+                    },
+                    {
+                      "id": "main",
+                      "type": "block",
+                      "background": "#10241e",
+                      "content": {
+                        "tab": "active",
+                        "pane": {
+                          "header": {
+                            "content": {
+                              "mod": "herdrmon",
+                              "props": {
+                                "role": "pane",
+                                "edition": "emerald"
+                              }
+                            },
+                            "height": 30,
+                            "position": "top",
+                            "reveal": "always"
+                          },
+                          "background": "background",
+                          "border": {
+                            "width": 2,
+                            "color": "#303030"
+                          },
+                          "focus": {
+                            "width": 2,
+                            "color": "#f87050"
+                          },
+                          "radius": 0,
+                          "gap": 6,
+                          "lone": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "frame-right",
+                      "type": "block",
+                      "size": {
+                        "px": 16
+                      },
+                      "content": {
+                        "mod": "herdrmon",
+                        "props": {
+                          "role": "frame",
+                          "edition": "emerald",
+                          "side": "right"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "frame-bottom",
+                  "type": "block",
+                  "size": {
+                    "px": 16
+                  },
+                  "content": {
+                    "mod": "herdrmon",
+                    "props": {
+                      "role": "frame",
+                      "edition": "emerald",
+                      "side": "bottom"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "world",
+          "type": "block",
+          "size": {
+            "px": 320
+          },
+          "min": 160,
+          "max": 640,
+          "content": {
+            "mod": "herdrmon",
+            "props": {
+              "role": "world",
+              "edition": "emerald"
+            }
+          }
         }
-      }
+      ]
     }
   ]
 }

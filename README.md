@@ -19,8 +19,11 @@ First edition: **Emerald** (Hoenn).
   idle = the partner asleep (`zZz`).
 - **The legendaries are the weather:** Groudon's drought when 3+ agents work, Kyogre's rain when
   2+ wait on you, and Rayquaza crosses the sky when everything is done.
-- **The left column is the POKéMON party screen**, panes wear the battle name box (level,
-  status), and the terminal sits in the game's text window frame: **Frame N** cycles its 20 types.
+- **The left column is the POKéMON party screen** (full window height): TEAM, TOWNSFOLK, and
+  SPACES with nested git worktrees (`Route 101`…), repo colours, branch/dirty state, optional
+  Gym-badge PR chips, filtering, drag-reordering, and a right-click menu.
+- **Town Map (Fly)** opens an interactive map of Hoenn with pins for every town — click a pin
+  or pick a space to travel there (`ctrl-shift-f` or click the map-name sign).
 - **The soundtrack plays in the bar**, track by track, from your own MP3 (see Music).
 
 ![Rayquaza crosses the sky over Petalburg, in text window frame 5](docs/rayquaza.png)
@@ -42,11 +45,14 @@ Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/rbo
 The agent follows Herdr's AGENTS.md: it reads [RECIPE.md](RECIPE.md) and the files, and tells you
 what the mod does outside its folder:
 
-- **It runs one program**, the music player, only when you press play: a hidden herdr-core
-  terminal (`hc run … play.sh`) that cuts tracks out of your MP3 with `tail` and `head` and plays
-  them with `afplay` (macOS).
-- **No network.** Outside the Herdr home it reads only that MP3, and writes only the track it
-  plays, to a temporary file in `$TMPDIR`.
+- **It runs two local programs on demand:** the music player (`hc run … play.sh`, which cuts
+  tracks out of your MP3 with `tail`/`head` and plays them with `afplay`) when you press play,
+  and local `git` (`rev-parse` and `status`, plus `.git` folder watching) to group worktrees
+  under their repository.
+- **No network by default.** Outside the Herdr home it reads only your MP3 and local `.git`
+  directories, and writes only the playing track to a temporary file in `$TMPDIR`. Opt-in PR
+  badges and periodic `git fetch` (`PRs on` / `PRs off` in SPACES or the right-click menu) run `gh pr view` and
+  `git fetch` only when you turn them on.
 
 Here the agent doesn't just copy `layouts/` and `mods/`: the art isn't in the repository, so it
 clones it and runs `tools/install.sh`, which fetches the game's decompilation once with git, bakes
@@ -104,7 +110,9 @@ game's palettes, window frames and field effects. No dependencies beyond Node.
 | Overworld | a trainer or its partner | focuses that agent (`agent.focus`), or that shell's pane (`pane.focus`) |
 | Left column, TEAM | an agent's card | focuses that agent |
 | Left column, TOWNSFOLK | a shell's card | focuses that shell's pane |
-| Left column, SPACES | a space | shows it (`space.select`); the overworld travels to its town |
+| Left column, SPACES | a space / PR chip / `▸`/`▾` / `/` / `PRs on` / `Map` | selects space (`space.select`), opens PR in browser, folds worktrees, filters, toggles PRs & fetch, opens Town Map; right-click opens space menu (new/open/remove worktree, rename, close); drag reorders |
+| Left column header | `Fly` / `+` | opens the Town Map (`Fly`), or creates a new space |
+| Top bar | the map-name sign | opens the Town Map (`Fly`) |
 | Top bar | **N need(s) you!** (when agents wait) | focuses the first agent waiting on you |
 | Top bar | ⏮ ⏯ ⏭ | previous track (or the start of this one, after 3 s), play/pause, next track |
 | Top bar | the track's name (`▾`) | opens the track list under it (↑ ↓ Enter Esc): click a track to play from it, or the shown town's theme at the top |
@@ -112,6 +120,7 @@ game's palettes, window frames and field effects. No dependencies beyond Node.
 | Top bar | **Anim on / off** | toggle sprite and weather animations on / off |
 | Top bar | **Frame N** | the next of the game's 20 text-window frames, around the terminal and the message box |
 | Top bar | **Keys** | opens the key list: what each command is bound to in your `keys.json`, or "not bound" |
+| Top bar | **Settings** | opens Herdr's settings (`app.settings`) |
 | Pane header | ▸ ▾ □ ✕ | split right, split down, zoom, close |
 | Anywhere else on the top bar | drag / double-click | moves / maximises the window |
 
@@ -127,6 +136,7 @@ terminal with `herdr-app do herdrmon.<command>`. They reach the layout while it 
 | `herdrmon.stop` | pause (does nothing when already paused) |
 | `herdrmon.tracks` | open the track list |
 | `herdrmon.theme` | play the shown town's theme |
+| `herdrmon.fly` | open the Hoenn Town Map (Fly) picker |
 | `herdrmon.volume_up`, `herdrmon.volume_down` | raise / lower soundtrack volume |
 | `herdrmon.mute` | mute / unmute soundtrack |
 | `herdrmon.rayquaza` | summon Rayquaza's flyover (it also comes by itself when all the work is done) |
@@ -149,6 +159,7 @@ to: it checks you don't use those keys already):
 | `ctrl-shift-.` / `ctrl-shift-,` | `herdrmon.next` / `herdrmon.prev` |
 | `ctrl-shift-m` | `herdrmon.tracks` |
 | `ctrl-shift-y` | `herdrmon.theme` |
+| `ctrl-shift-f` | `herdrmon.fly` |
 | `ctrl-shift-up` / `ctrl-shift-down` | `herdrmon.volume_up` / `herdrmon.volume_down` |
 | `ctrl-shift-0` | `herdrmon.mute` |
 | `ctrl-shift-r` | `herdrmon.rayquaza` |
@@ -178,14 +189,18 @@ terminal named `herdrmon-music`. Leaving the layout stops it.
 
 ## What it reads and runs
 
-- Herdr's live data (spaces, agents, terminals, panes) and its shared state, where it keeps
-  levels (`herdrmon.levels`, by terminal address), towns (`herdrmon.towns`, by space id), the frame
+- Herdr's live data (spaces, agents, terminals, panes, machines) and its shared state, where
+  it keeps levels (`herdrmon.levels`, by terminal address), towns (`herdrmon.towns`, by space id),
+  folded repos (`herdrmon.shut`), optional network PR/fetch toggle (`herdrmon.net`), the frame
   type (`herdrmon.frame`, 1-20), animations (`herdrmon.animations`, on/off) and the player
-  (`herdrmon.music`: track, position, playing, volume, muted).
+  (`herdrmon.music`: track, position, playing, volume, muted), plus a `localStorage` git cache
+  (`herdrmon.git.v1`) for instant startup.
   To reset levels, delete that key from `~/.config/herdr-app/shared.json`
   while Herdr is closed.
-- The mod makes no network calls. It runs one program: the music player (`hc run … play.sh`, which
-  uses `tail`, `head` and `afplay`), only when you press play. Only the install script fetches (git).
+- Local `git` (`rev-parse`, `status`) nests worktrees and watches `.git` folders, while `PRs on`
+  (default; click `PRs on` to switch to `PRs off`) runs `gh pr view` and periodic `git fetch --quiet`.
+  `hc run … play.sh` (`tail`, `head`, `afplay`) runs only when you press play. Only the install script
+  fetches `pokeemerald` on first setup (`git`).
 
 ## Credits
 

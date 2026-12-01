@@ -4,20 +4,23 @@
 // and Keys, which lists the key bindings.
 
 import { div } from "gpui-kit";
-import { checking, focused, nextCommand, openOverlay, run, setShared, spaces, window } from "herdr";
-import { P, UI, txt, upper, clip, frame, FRAME_T, animPref, animOn } from "./kit.js";
+import { checking, focused, nextCommand, openOverlay, panes, run, setShared, spaces, window } from "herdr";
+import { P, UI, txt, upper, clip, frame, frameT, animPref, animOn, blockShown } from "./kit.js";
 import { cast, demoTown, towns, weather } from "./model.js";
+import { gitStore } from "./git.js";
 import * as music from "./music.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
-const knob = (id, label, onClick, wide = false) => div().id(id).flex_none().px(wide ? 8 : 6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
-  .cursor_pointer().hover((s) => s.bg(P.sea)).on_mouse_down("left", stop).on_click(onClick)
+const knob = (id, label, onClick, { wide = false, tip = null } = {}) => div().id(id).flex_none().px(wide ? 8 : 6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
+  .cursor_pointer().hover((s) => s.bg(P.sea)).on_mouse_down("left", stop).when(!!tip, (e) => e.tooltip(tip)).on_click(onClick)
   .child(div().font_family(UI).text_size(13).text_color(P.paper).child(label));
 
 export default class Bar {
   init(pr, X, cx) {
     this.X = X; this.demo = !!pr.demo; this.index = null; this.track = -1; this.trackBounds = null;
+    this.signBounds = null;
     this.visible = window()?.visible !== false;
+    this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
     cx.timer.every(30000, (cx) => { if (window()?.visible !== false) cx.notify(); }); // the clock
     cx.spawn(async (cx) => { this.index = await music.loadIndex(X.key); this.loaded = true; cx.notify(); });
     // The player runs on its own: redraw only when its track or window visibility changes.
@@ -35,6 +38,7 @@ export default class Bar {
     if (c === "frame") setShared("herdrmon.frame", (X.frameN() % 20) + 1);
     if (c === "animations") return setShared("herdrmon.animations", !animPref());
     if (c === "keys") return this.keyList();
+    if (c === "fly") return this.openFly();
     if (!ix) return;
     if (c === "play") music.toggle(ix);
     else if (c === "next") music.skip(ix, 1);
@@ -46,9 +50,15 @@ export default class Bar {
     else if (c === "mute") music.toggleMute(ix);
     else if (c === "theme") {
       const s = spaces().find((x) => x.id === focused()?.space) ?? spaces().find((x) => x.active);
-      const t = towns(X)[s?.id], n = t && X.soundtrack.towns[t.key];
+      const t = towns(X, spaces(), gitStore.snapshot())[s?.id], n = t && X.soundtrack.towns[t.key];
       if (n) music.play(ix, n - 1);
     }
+  }
+
+  openFly() {
+    const b = this.signBounds;
+    const at = b ? { x: Math.round(b.x), y: Math.round(b.y + b.height + 4) } : undefined;
+    openOverlay({ mod: "herdrmon", props: { role: "fly", edition: this.X.key }, kind: "popup", width: 660, height: 480, ...(at ? { at } : {}) });
   }
 
   openTracks() {
@@ -60,12 +70,12 @@ export default class Bar {
   keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 360, height: 420 }); }
 
   // Leaving the layout or quitting Herdr stops the music (the player lives in herdr-core).
-  async close() { await music.stop(); }
+  async close() { this.unsub?.(); await music.stop(); }
 
   render() {
-    const X = this.X, fs = focused(), all = this.demo ? [] : spaces();
+    const X = this.X, fs = focused(), all = this.demo ? [] : spaces(), ps = this.demo ? [] : panes();
     const shown = all.find((s) => s.id === fs?.space) ?? all.find((s) => s.active);
-    const town = this.demo ? demoTown(X) : towns(X)[shown?.id] ?? X.towns[0];
+    const town = this.demo ? demoTown(X) : towns(X, all, gitStore.snapshot(), ps)[shown?.id] ?? X.towns[0];
     const tab = this.demo ? "fix login" : shown?.tabs.find((t) => t.active)?.name ?? "";
     const list = cast(X, { demo: this.demo }), w = weather(list);
     const waiting = list.filter((p) => p.kind === "agent" && p.status === "blocked");
@@ -78,11 +88,16 @@ export default class Bar {
         .child(txt(`${waiting.length} need${waiting.length > 1 ? "" : "s"} you!`, { size: 14, color: P.paper, shadow: P.line }));
       return anim ? el.loop("opacity", { from: 0.55, to: 1, period: 900 }) : el;
     };
-    return div().id("hm-bar").size_full().flex().items_center().gap(10).pl(84).pr(10).bg(P.emeraldLo)
-      .child(div().relative().h_full().py(0).child(div().relative().h_full().flex().items_center().px(FRAME_T + 6).children(frame(X, n))
-        .child(div().relative().flex().items_center().gap(8)
-          .child(txt(town.name, { size: 16 }))
-          .when(!!tab, (e) => e.child(txt(`· ${clip(upper(tab), 24)}`, { size: 14, color: "#707070" }))))))
+    const leftPad = blockShown("party") ? 6 : 84;
+    return div().id("hm-bar").size_full().flex().items_center().gap(8).pl(leftPad).pr(10).bg(P.emeraldLo)
+      .child(div().id("hm-sign").flex_none().relative().h_full().py(0).cursor_pointer()
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.signBounds = e.bounds ?? null; })
+        .on_click(() => { if (!this.demo) this.openFly(); })
+        .tooltip("Town Map · Fly")
+        .child(div().relative().h_full().flex().items_center().px(frameT() + 6).children(frame(X, n))
+          .child(div().relative().flex().items_center().gap(8)
+            .child(txt(`${town.name}${town.sub ? ` › ${upper(town.sub)}` : ""}`, { size: 16 }))
+            .when(!!tab, (e) => e.child(txt(`· ${clip(upper(tab), 18)}`, { size: 14, color: "#707070" }))))))
       .child(this.player(town))
       .child(div().flex_1())
       .when(!!w.text, (e) => e.child(txt(w.text, { size: 14, color: w.kind === "rain" ? "#a8d0ff" : "#ffd070", shadow: P.line })))
@@ -91,7 +106,8 @@ export default class Bar {
       .child(txt(clock, { size: 16, color: P.paper, shadow: P.line }))
       .child(knob("hm-anim", pref ? "Anim on" : "Anim off", () => setShared("herdrmon.animations", !pref)))
       .child(knob("hm-option", `Frame ${n}`, () => setShared("herdrmon.frame", (n % 20) + 1)))
-      .child(knob("hm-keys", "Keys", () => this.keyList()));
+      .child(knob("hm-keys", "Keys", () => this.keyList()))
+      .child(knob("hm-settings", "Settings", () => run("app.settings", {}), { tip: "Open Herdr settings" }));
   }
 
   // ◀◀ ▶/❚❚ ▶▶, the track dropdown and the volume control.
@@ -101,7 +117,7 @@ export default class Bar {
     const p = music.position(ix), t = ix.tracks[p.n];
     const muted = p.muted || p.vol === 0;
     const speaker = muted ? "🔇" : p.vol < 50 ? "🔈" : "🔊";
-    return div().flex().items_center().gap(4)
+    return div().flex_none().flex().items_center().gap(4)
       .child(knob("hm-prev", "⏮", () => music.skip(ix, -1)))
       .child(knob("hm-play", p.playing ? "⏸" : "▶", () => music.toggle(ix)))
       .child(knob("hm-next", "⏭", () => music.skip(ix, 1)))

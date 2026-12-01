@@ -5,6 +5,7 @@
     "ctrl-shift-,": "herdrmon.prev",
     "ctrl-shift-m": "herdrmon.tracks",
     "ctrl-shift-y": "herdrmon.theme",
+    "ctrl-shift-f": "herdrmon.fly",
     "ctrl-shift-up": "herdrmon.volume_up",
     "ctrl-shift-down": "herdrmon.volume_down",
     "ctrl-shift-0": "herdrmon.mute",

@@ -10,20 +10,22 @@
 
 import { View, div, image } from "gpui-kit";
 import { props, shared } from "herdr";
-import { edition, frame, D } from "./kit.js";
+import { edition, frame, frameT } from "./kit.js";
 import Bar from "./bar.js";
-import Party from "./party.js";
+import Party, { PartyHead } from "./party.js";
 import World from "./world.js";
 import PaneHead from "./pane.js";
 import Tracks from "./tracks.js";
 import Keys from "./keys.js";
+import Fly from "./fly.js";
+import SpaceMenu from "./menu.js";
 
 class Frame {
   init(pr, X) { this.X = X; this.side = pr.side ?? "top"; }
   // A side shows its part of the whole frame: the frame is drawn at the side's size plus the
   // corners, and the box crops it.
   render() {
-    const t = 8 * D, side = this.side, X = this.X;
+    const t = frameT(), side = this.side, X = this.X;
     const whole = div().absolute().children(frame(X, X.frameN(), { fill: false }));
     const placed = side === "top" ? whole.left(0).right(0).top(0).h(4 * t)
       : side === "bottom" ? whole.left(0).right(0).bottom(0).h(4 * t)
@@ -33,7 +35,7 @@ class Frame {
   }
 }
 
-const ROLES = { bar: Bar, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks, keys: Keys };
+const ROLES = { bar: Bar, "party-head": PartyHead, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks, keys: Keys, fly: Fly, "space-menu": SpaceMenu };
 
 export default class Herdrmon extends View {
   init(p, cx) {
