@@ -15,4 +15,5 @@ A cross-linked knowledge base for `herdrmon` contributors and coding agents. Kep
 
 - [Wiki Log](log.md) — Chronological append-only log of wiki ingests, updates, and lint passes.
 - Lint script: `node tools/wiki-lint.mjs` (pass `--diff` to check whether code changes touched `docs/wiki/`).
+- GitHub Wiki sync: `node tools/wiki-sync.mjs --push` (also runs automatically on `main` via `.github/workflows/wiki-sync.yml`).
 - Agent guidance: [AGENTS.md](../../AGENTS.md), `.cursor/rules/llm-wiki.mdc`, and `.cursor/skills/wiki/SKILL.md`.
