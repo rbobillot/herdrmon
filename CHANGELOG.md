@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/rbobillot/herdrmon/compare/v0.6.0...v0.6.1) (2026-12-01)
+
+
+### Documentation
+
+* restructure README with install/update TL;DR and collapsible details ([#27](https://github.com/rbobillot/herdrmon/issues/27)) ([021961e](https://github.com/rbobillot/herdrmon/commit/021961e14a6b6303e819dd2a8685acbf0ab92459))
+
 ## [0.6.0](https://github.com/rbobillot/herdrmon/compare/v0.5.0...v0.6.0) (2026-12-01)
 
 
