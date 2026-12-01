@@ -69,8 +69,9 @@ home.
 
 ### Update
 
-Herdr doesn't update layouts added from herdr.dev: they're plain files in your Herdr home. To
-update, ask:
+Herdr doesn't update layouts added from herdr.dev: they're plain files in your Herdr home. Each
+version is a [GitHub release](https://github.com/rbobillot/herdrmon/releases) with its changelog;
+to hear about new ones, Watch the repo → Custom → Releases. To update, ask:
 
 ```text
 Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the same layout, theme and mod: run tools/install.sh again to overwrite them instead of adding renamed copies.
