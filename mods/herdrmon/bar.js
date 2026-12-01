@@ -16,16 +16,16 @@ const knob = (id, label, onClick, wide = false) => div().id(id).flex_none().px(w
 
 export default class Bar {
   init(pr, X, cx) {
-    this.X = X; this.demo = !!pr.demo; this.index = null; this.track = -1;
+    this.X = X; this.demo = !!pr.demo; this.index = null; this.track = -1; this.trackBounds = null;
     cx.timer.every(30000, (cx) => cx.notify()); // the clock
     cx.spawn(async (cx) => { this.index = await music.loadIndex(X.key); this.loaded = true; cx.notify(); });
     // The player runs on its own: redraw only when its track changes.
     cx.timer.every(1000, (cx) => { if (!this.index) return; const n = music.position(this.index).n; if (n !== this.track) { this.track = n; cx.notify(); } });
     // Key commands (keys.json: "herdrmon.<command>"); README, "Commands".
-    if (!checking()) cx.spawn(async (cx) => { for (;;) { this.command(await nextCommand()); cx.notify(); } });
+    if (!checking()) cx.spawn(async (cx) => { for (;;) { this.command(await nextCommand(), cx); cx.notify(); } });
   }
 
-  command(c) {
+  command(c, cx) {
     const ix = this.index, X = this.X;
     if (c === "frame") setShared("herdrmon.frame", (X.frameN() % 20) + 1);
     if (c === "keys") return this.keyList();
@@ -34,12 +34,21 @@ export default class Bar {
     else if (c === "next") music.skip(ix, 1);
     else if (c === "prev") music.skip(ix, -1);
     else if (c === "stop") music.pause(ix);
-    else if (c === "tracks") openOverlay({ mod: "herdrmon", props: { role: "tracks", edition: X.key }, kind: "popup", width: 360, height: 520 });
+    else if (c === "tracks") this.openTracks();
+    else if (c === "volume_up") music.setVolume(ix, music.position(ix).vol + 10, cx);
+    else if (c === "volume_down") music.setVolume(ix, music.position(ix).vol - 10, cx);
+    else if (c === "mute") music.toggleMute(ix);
     else if (c === "theme") {
       const s = spaces().find((x) => x.id === focused()?.space) ?? spaces().find((x) => x.active);
       const t = towns(X)[s?.id], n = t && X.soundtrack.towns[t.key];
       if (n) music.play(ix, n - 1);
     }
+  }
+
+  openTracks() {
+    const b = this.trackBounds;
+    const at = b ? { x: Math.round(b.x), y: Math.round(b.y + b.height + 4) } : undefined;
+    openOverlay({ mod: "herdrmon", props: { role: "tracks", edition: this.X.key }, kind: "popup", width: 360, height: 520, ...(at ? { at } : {}) });
   }
 
   keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 360, height: 420 }); }
@@ -74,19 +83,28 @@ export default class Bar {
       .child(knob("hm-keys", "Keys", () => this.keyList()));
   }
 
-  // ◀◀ ▶/❚❚ ▶▶ and the track's name; the name opens the track list.
+  // ◀◀ ▶/❚❚ ▶▶, the track dropdown and the volume control.
   player(town) {
     const ix = this.index;
     if (!ix) return this.loaded && !this.demo ? div().font_family(UI).text_size(12).text_color(P.shade).child("♪ no soundtrack: see README, Music") : div();
     const p = music.position(ix), t = ix.tracks[p.n];
+    const muted = p.muted || p.vol === 0;
+    const speaker = muted ? "🔇" : p.vol < 50 ? "🔈" : "🔊";
     return div().flex().items_center().gap(4)
       .child(knob("hm-prev", "⏮", () => music.skip(ix, -1)))
       .child(knob("hm-play", p.playing ? "⏸" : "▶", () => music.toggle(ix)))
       .child(knob("hm-next", "⏭", () => music.skip(ix, 1)))
-      .child(div().id("hm-track").flex_none().px(6).cursor_pointer().on_mouse_down("left", stop)
-        .on_click(() => openOverlay({ mod: "herdrmon", props: { role: "tracks", edition: this.X.key }, kind: "popup", width: 360, height: 520 }))
-        .child(div().flex().items_center().gap(6)
+      .child(div().id("hm-track").flex_none().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
+        .cursor_pointer().hover((s) => s.bg(P.sea))
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.trackBounds = e.bounds ?? null; })
+        .on_click(() => this.openTracks())
+        .child(div().flex().items_center().gap(5)
           .child(div().font_family(UI).text_size(13).text_color(p.playing ? P.gold : P.shade).child(p.playing ? "♪" : "♪ paused"))
-          .child(txt(`${String(t.n).padStart(3, "0")} ${clip(upper(t.name), 22)}`, { size: 14, color: P.paper, shadow: P.line }))));
+          .child(txt(`${String(t.n).padStart(3, "0")} ${clip(upper(t.name), 20)}`, { size: 14, color: P.paper, shadow: P.line }))
+          .child(div().font_family(UI).text_size(12).text_color(P.shade).child("▾"))))
+      .child(knob("hm-mute", speaker, () => music.toggleMute(ix)))
+      .child(knob("hm-vol-down", "−", (_e, cx) => music.setVolume(ix, p.vol - 10, cx)))
+      .child(div().w(34).flex().justify_center().font_family(UI).text_size(12).text_color(muted ? P.shade : P.paper).child(`${p.vol}%`))
+      .child(knob("hm-vol-up", "+", (_e, cx) => music.setVolume(ix, p.vol + 10, cx)));
   }
 }
