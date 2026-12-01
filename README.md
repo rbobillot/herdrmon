@@ -4,7 +4,7 @@ Pokémon-game layouts for [Herdr](https://herdr.dev). Your coding agents become 
 real Pokémon town, drawn from the game's own maps, with their partner Pokémon at their side.
 First edition: **Emerald** (Hoenn).
 
-![Herdrmon: the party screen, a terminal in the game's text window and Littleroot Town](docs/herdrmon.png)
+![Herdrmon: the party screen, a terminal in the game's text window and Littleroot Town](preview.png)
 
 - **Every space is a town** of Hoenn: Littleroot, Oldale, Petalburg, Rustboro… rendered tile by
   tile from the game's map data.
@@ -15,7 +15,8 @@ First edition: **Emerald** (Hoenn).
 - **Shells are townsfolk** dressed for what runs in them: a hiker builds, a scientist tests,
   a fisherman watches logs, Nurse Joy runs your `doctor` commands.
 - **States speak Pokémon:** working = battling a wild Pokémon out of the tall grass; waiting on
-  you = the trainer-spotted-you `!` and **PAR**; done = "TORCHIC grew to Lv. 17!"; idle = **SLP**.
+  you = the trainer-spotted-you `!` and **Needs you!**; done = "TORCHIC grew to Lv. 17!";
+  idle = the partner asleep (`zZz`).
 - **The legendaries are the weather:** Groudon's drought when 3+ agents work, Kyogre's rain when
   2+ wait on you, and Rayquaza crosses the sky when everything is done.
 - **The left column is the POKéMON party screen**, panes wear the battle name box (level,
@@ -25,7 +26,7 @@ First edition: **Emerald** (Hoenn).
 ![Rayquaza crosses the sky over Littleroot, in text window frame 5](docs/rayquaza.png)
 
 The screenshots use the layout's demo cast (`demo: true` in a block's props), not anyone's real
-projects.
+projects: `tools/screenshots.sh` retakes them in your Herdr window and puts everything back.
 
 See [DESIGN.md](DESIGN.md) for the full mapping, the roadmap and the plan for other editions
 (Ruby, Sapphire, FireRed, Crystal, Gold, Silver, Red, Blue, Yellow…).
@@ -43,6 +44,10 @@ herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'
 
 `ctrl-shift-l` cycles back to your previous layout. Run `tools/install.sh` again after a
 `git pull` (`--rebuild` to bake the art again).
+
+Found it on herdr.dev? Ask your agent to clone the repo and run `tools/install.sh`: copying
+`layouts/` and `mods/` alone gives a mod without its art, which is baked on your machine.
+[RECIPE.md](RECIPE.md) is the brief to build it from scratch.
 
 ### Where the art comes from
 
@@ -128,6 +133,6 @@ terminal named `herdrmon-music`. Leaving the layout stops it.
 
 Code MIT. Font: Pixelify Sans (SIL Open Font License, in `mods/herdrmon/fonts/`).
 Pokémon and all its art are © Nintendo, Creatures Inc. and GAME FREAK inc. Herdrmon is an
-unaffiliated fan project and ships none of it, beyond the two screenshots in `docs/`. Inspired by
+unaffiliated fan project and ships none of it, beyond its screenshots (`preview.png`, `docs/`). Inspired by
 [World of Codecraft](https://github.com/kevinpardo/world-of-codecraft) and
 [Office](https://github.com/zuccs/herdr-office-layout).

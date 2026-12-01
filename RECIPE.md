@@ -1,0 +1,178 @@
+# Herdrmon
+
+A Pokémon Emerald layout for Herdr. Your coding agents are trainers standing in a real Hoenn town,
+drawn tile by tile from the game's map data, each with a partner Pokémon that comes from its program
+and levels up with every finished task. The left column is the game's POKéMON party screen, the
+terminal sits in the game's text window frame, the top bar is the town's map-name sign with a
+soundtrack player, and the legendaries are the weather of your whole herd.
+
+![Herdrmon](preview.png)
+
+## What you see
+
+One fixed look: no system title bar (traffic lights at 16,19), root background `#186840`, theme
+`Herdrmon-Emerald` (terminal `#10241e` on `#e8f0e0`, accent `#f87050`), terminal font JetBrains Mono,
+UI font Pixelify Sans (shipped in `mods/herdrmon/fonts/`), small text and symbols in Geist (ships with
+Herdr). Nothing resizes but the left column and the overworld. Art is baked ×4 and drawn ×2: one game
+pixel is 2 logical px. Top to bottom:
+
+1. **Top bar**, 40 px, `#186840`, drags the window, content starts 84 px in (room for the traffic lights).
+   - The **map-name sign**: the shown space's town (`PETALBURG CITY`, 16 px, `#484848` with a
+     `#d0d0c8` drop shadow one game pixel down-right) and `· TAB NAME` (14 px, `#707070`, cut at 24),
+     inside the current text window frame.
+   - The **player**: three 13 px knobs ⏮ ⏯ ⏭ (`#183c68`, 2 px `#303030` border, `#286098` on hover),
+     then `♪ paused` / `♪` and `006 LITTLEROOT TOWN` (14 px). Hidden when no soundtrack is indexed.
+   - On the right: the weather line (14 px, `The sunlight is extremely harsh!` in `#ffd070`,
+     `It started to rain heavily!` in `#a8d0ff`), a red `N needs you!` chip (`#f85838`, opacity
+     pulsing 0.55–1 every 900 ms) when agents wait, `N working` (Geist 13), the clock `HH:MM`
+     (16 px), and a `Frame N` knob.
+2. **Middle row**, 6 px padding and gap:
+   - **Left column** (280 px, 200–420), the party screen on `#286098`, 6 px padding:
+     - a `TEAM` title card (`#183c68`, 2 px `#303030` border, radius 4) with the town name in gold
+       `#f8d038` and "agents in this space";
+     - one **card per agent** of the shown space (`#2a5890`, the focused one `#f87050` with a
+       `#a83820` border, gold border on hover): the partner's party icon (64 px), then the tab name
+       (16 px, cut at 20), `COMBUSKEN  Lv 17  ·  Claude Code` (Geist 12), a status chip (8 px dot and
+       word: Working `#58d080`, Needs you! `#f85838`, Done `#f8d038`, Idle `#9098b0`) and
+       `+3 sub-agents` in gold. No agent: "No agent in this space yet. Start one and its Pokémon
+       joins the team.";
+     - `TOWNSFOLK` and one row per shell: its townsperson sprite, the tab name, `running cargo` or
+       `idle shell`;
+     - `SPACES` (`HOENN`, "click to travel"): every space with its town and tab count, the shown
+       one `#3878b8` with a gold border, a status word when the space has one. Scrolls.
+   - **Terminal**, inside the text window frame: four 16 px blocks draw the frame's sides around
+     the tab block. Panes: 2 px `#303030` border, `#f87050` when focused, radius 0, gap 6. Each
+     pane header (30 px, `#f8f8d8` focused, `#d8d8c0` otherwise, 2 px bottom border) is the battle
+     name box: for an agent, its partner's icon, `TORCHIC` (15 px), `Lv8` and the status chip; for
+     a shell, its townsperson and the program (`ZSH`); then `tab · folder` (13 px `#707070`, cut at
+     48) and four cream buttons ▸ ▾ □ ✕.
+3. **Overworld** (320 px, 160–640): the shown space's town, the full map image at 32 px per map
+   block on `#0e1e1a`, everyone standing in it. A white text window at the bottom (8 px in) shows
+   messages.
+
+## How it behaves
+
+- **Spaces are towns**: the first space seen gets the first free one of the 12 (Littleroot,
+  Oldale, Petalburg, Rustboro, Dewford, Slateport, Mauville, Verdanturf, Fallarbor, Lavaridge,
+  Fortree, Pacifidlog) and keeps it (`shared("herdrmon.towns")`, by space id); past 12, a hash.
+- **Agents are trainers with a partner.** The trainer class is hashed from the terminal address
+  (Brendan, May, Expert, Psychic, Hex Maniac…). The partner line comes from the program: Claude
+  Code Torchic → Combusken (16) → Blaziken (36), Codex Mudkip, Gemini Treecko, OpenCode Ralts
+  (Kirlia 20, Gardevoir 30), Cursor Nincada, Amp Electrike, Copilot Swablu, Aider Zigzagoon, Goose
+  Wingull, Kiro Beldum, Droid Baltoy, Grok Absol, pi Spinda, any other agent Kecleon.
+- **Levels**: every agent starts at Lv 5 and gains one each time it goes from working to done or
+  idle (`shared("herdrmon.levels")`, by terminal address). The message box says
+  `TORCHIC grew to Lv. 17!`, then the evolution message when the species changes.
+- **Statuses**, in the overworld / party / pane header:
+  - working: the trainer faces right and walks in place, the partner hops fast (every 260 ms), a
+    wild Hoenn Pokémon (changes each minute) flickers at it out of the tall grass;
+  - blocked: a `!` bobs over the trainer's head, the message box says
+    `MUDKIP is waiting for your command…`, the top bar shows `1 needs you!`;
+  - done: a heart over the head and sparkles on the partner;
+  - idle: standing still, the partner still, `z` `zZ` `zZz` beside it.
+- **Sub-agents** (`terminals()` with a `parent`) are the trainer's other Pokémon, up to 8 around it,
+  species hashed from their address.
+- **Shells are townsfolk**, dressed for what runs: a hiker builds (cargo, npm, make…), a scientist
+  tests (vitest, pytest…), an artist edits (nvim, emacs…), a fisherman watches logs (tail, htop…), a
+  sailor runs docker/kubectl/ssh, a cameraman git/lazygit, Nurse Joy any `doctor`.
+- **Weather**, from every agent of every space: 2+ blocked is Kyogre's rain (blue wash, falling
+  drops, Kyogre bottom-right); 3+ working is Groudon's drought (orange wash pulsing over 2.4 s,
+  Groudon top-right). When the last agent stops working and nobody waits, **Rayquaza** flies across
+  the sky, right to left over 6.5 s with a slow bob, and the message box says
+  `RAYQUAZA flew across the sky. The weather cleared!`.
+- **Camera**: on the focused person (nameplate under it), else the town's middle, never past the
+  map's edge; it glides there in 700 ms.
+- **Clicks**: a trainer or its partner focuses that agent (`agent.focus`), a townsperson its pane
+  (`pane.focus`); party cards the same; a space in SPACES `space.select`; `N needs you!` focuses the
+  first waiting agent; the pane buttons `pane.split` right / down, `pane.zoom`, `pane.close`;
+  `Frame N` cycles the 20 window frames (`shared("herdrmon.frame")`); the track name opens the
+  track list popup (360×520): click a track to play from it, or the shown town's theme on top.
+- **Commands** (`herdrmon.<name>`, from keys or `herdr-app do`): `play`, `next`, `prev`, `stop`,
+  `tracks`, `theme`, `rayquaza`, `frame`. `KEYS.json` suggests ctrl-shift-p . , m y r o, plus
+  ctrl-shift-j / b for `layout.toggle` of `world` / `party`, only in `layout:Herdrmon-Emerald`.
+- **Music**: one full-soundtrack MP3 the person brings, indexed into tracks; ⏮ goes to this
+  track's start after 3 s, else the one before. It plays to the end of the soundtrack and stops
+  when the layout closes.
+
+## Built from
+
+- **Layout** `layouts/Herdrmon-Emerald.json`: a column of `bar` (40 px, `window_drag`), `middle`
+  (row: `party` 280 px; `arena` column of `frame-top`, row `frame-left` / `main` / `frame-right`,
+  `frame-bottom`, the frame blocks 16 px), `world` (320 px). `main` is `{"tab": "active"}` with a
+  `pane.header` mod (30 px, top, always shown) and `lone: true`. Every other block is the
+  `herdrmon` mod with `props.role` and `props.edition: "emerald"`.
+- **Theme** `themes/Herdrmon-Emerald.json`, the game's interface colours.
+- **One mod**, `mods/herdrmon/`, one role per block (`main.js` picks it):
+  - `bar.js`: the bar;
+  - `party.js`: the party column;
+  - `world.js`: the overworld, levels and weather;
+  - `pane.js`: the pane headers;
+  - `Frame` in `main.js`: one side of the text window frame (`props.side`);
+  - `tracks.js`: the track list popup.
+
+  `model.js` casts everyone (spaces → towns, agents → trainers + partners, sub-agents, shells →
+  townsfolk), so every role agrees. `kit.js` holds the palette, shadowed pixel text, sprites, frames.
+  `editions/emerald.js` is the edition as plain data (towns, partner lines, trainer classes, jobs,
+  wild pool, legendaries, soundtrack tracklist and town themes). Without a role (`herdr-app check`)
+  it renders every role at once in demo mode.
+- **herdr API**: `agents`, `panes`, `spaces`, `terminals`, `focused`, `props`, `shared` /
+  `setShared`, `run` (`agent.focus`, `pane.focus`, `space.select`, `pane.split`, `pane.zoom`,
+  `pane.close`), `nextCommand`, `openOverlay`, `setAgentOrder` (the overworld's order),
+  `checking`, `appHome`, `readTextFile`, `hc`.
+- **Programs**: the music only. `music.js` runs `hc run --bg --no-parent --no-notify --rm --name
+  herdrmon-music -- sh mods/herdrmon/play.sh <mp3> <from> <to>…`, a hidden herdr-core terminal that
+  cuts byte ranges with `tail` / `head` into `$TMPDIR` and plays them with `afplay` (macOS); pause
+  is `hc kill` + `hc rm`. Its state is `shared("herdrmon.music")` (`{playing, n, at, since}`) and
+  the position is worked out from the clock. No network.
+- **Art**: none in the repo. `tools/build-art.mjs` (Node, no dependencies; PNG codec in
+  `tools/lib/png.mjs`) sparse-clones [pret/pokeemerald](https://github.com/pret/pokeemerald) into
+  `.cache/` and bakes `mods/herdrmon/art/emerald/`: each town as one PNG from its tilesets,
+  metatiles and map layout (plus its walkable grid and town rectangle), overworld sheets, party
+  icons and battle sprites recoloured with the game's palettes, the 20 text window frames, field
+  effects (`!`, heart, sparkle, tall grass), and `manifest.js` listing them. `tools/editions/emerald.mjs`
+  says where each piece is in the decompilation. `tools/music-index.mjs` maps the edition's tracklist
+  onto the MP3 (snapping starts to the silence before them) into `mods/herdrmon/music/emerald.json`.
+- **Install**: `tools/install.sh` bakes the art the first time (`--rebuild`, `--decomp`), indexes
+  the MP3 (`--music`, or the first `*Emerald*Soundtrack*.mp3` in `~/Downloads` or `~/Music`), then
+  rsyncs the mod, layouts and themes into the Herdr home (`HERDR_APP_HOME`).
+
+## Watch out
+
+- **Copying the folders is not enough.** `kit.js` imports `art/emerald/manifest.js`, which only
+  exists once the art is baked: run `tools/install.sh` (Node and git needed). Herdr loads images
+  and hot-reloads mods only from real files inside its home, so the script copies, never links.
+- The decompilation's sprite sheets differ: overworld sheets have 9 frames (no right-facing ones;
+  the build mirrors the left ones into 12), some have fewer than a walk cycle, party icons are two
+  32×32 frames stacked. Rayquaza's overworld frames are the coiled Sky Pillar pose, so it flies as
+  its battle sprite.
+- Sprites alternate frames with two layers on clamped opacity loops (no timers); the overworld
+  redraws once a second only while a message is up.
+- Only the overworld writes levels, so a finished task counts once however many copies show.
+  Shared values are read-modify-write: commands fired faster than a frame can lose steps (pressing
+  `frame` 20 times in a burst won't land on the same frame).
+- The bar is a window-drag block: its controls stop the mouse-down so clicking doesn't drag.
+- Music needs macOS (`afplay`) and an MP3 matching the tracklist in `editions/emerald.js`; without
+  it the player hides and the track list says so.
+- Limits: 12 towns before they repeat; 8 sub-agents shown around a trainer; 4 queued messages,
+  5 s each.
+- `kit.js` defines the party screen's status tags (`PAR`, `SLP`, `LV↑`) and an HP bar, but no role
+  draws them yet: states are shown as the coloured status chip.
+- `props.demo: true` on `bar`, `party` and `world` replaces the live data with a fixed cast in every
+  state; `tools/screenshots.sh` stages it in the running window and retakes the screenshots.
+
+## Done when
+
+- `tools/install.sh` bakes `mods/herdrmon/art/emerald/` and `herdr-app check mods/herdrmon`
+  reports no error; `layout.switch {"name": "Herdrmon-Emerald"}` shows the layout.
+- A new space gets the next free town and keeps it after a restart; SPACES lists every space
+  with its town, and clicking one shows it and moves the overworld there.
+- A Claude Code agent shows as a Torchic in its party card, its pane header and the overworld;
+  a finished task raises its level by one and shows `TORCHIC grew to Lv. 6!`; at 16 it shows as
+  Combusken.
+- A blocked agent gets the `!`, the message, a red `Needs you!` on its card and header, and the
+  top bar's chip, which focuses it on click.
+- Three working agents bring the drought, two blocked ones the rain; `herdr-app do
+  herdrmon.rayquaza` flies Rayquaza across with its message.
+- `Frame N` changes the frame around the terminal, the sign and the message box together.
+- With a soundtrack indexed, ⏯ plays, the track name advances on its own, and leaving the layout
+  stops the `herdrmon-music` terminal.
