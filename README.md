@@ -4,7 +4,7 @@ Pokémon-game layouts for [Herdr](https://herdr.dev). Your coding agents become 
 real Pokémon town, drawn from the game's own maps, with their partner Pokémon at their side.
 First edition: **Emerald** (Hoenn).
 
-![Herdrmon: the party screen, a terminal in the game's text window and Littleroot Town](preview.png)
+![Herdrmon: the party screen, a terminal in the game's text window and Petalburg City](preview.png)
 
 - **Every space is a town** of Hoenn: Littleroot, Oldale, Petalburg, Rustboro… rendered tile by
   tile from the game's map data.
@@ -23,7 +23,7 @@ First edition: **Emerald** (Hoenn).
   status), and the terminal sits in the game's text window frame: **Frame N** cycles its 20 types.
 - **The soundtrack plays in the bar**, track by track, from your own MP3 (see Music).
 
-![Rayquaza crosses the sky over Littleroot, in text window frame 5](docs/rayquaza.png)
+![Rayquaza crosses the sky over Petalburg, in text window frame 5](docs/rayquaza.png)
 
 The screenshots use the layout's demo cast (`demo: true` in a block's props), not anyone's real
 projects: `tools/screenshots.sh` retakes them in your Herdr window and puts everything back.

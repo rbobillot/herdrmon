@@ -64,9 +64,9 @@ hc send "$term" 'clear; git log --oneline --decorate -6; echo; ls' >/dev/null
 # Until the listing is up: a new shell takes a moment to start.
 i=0; while ! hc read "$term" 2>/dev/null | grep -q LICENSE && [ $i -lt 30 ]; do nap 0.3; i=$((i + 1)); done
 
-frame_to 1; nap 1.5
+frame_to 1; nap 3.5
 herdr-app shot "$HERO"
 frame_to 5
 herdr-app do herdrmon.rayquaza >/dev/null
-nap 1.4 # mid-flight, with the message up
+nap 2.5 # mid-flight, with the message up
 herdr-app shot "$RAY"
