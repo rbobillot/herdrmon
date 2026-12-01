@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/rbobillot/herdrmon/compare/v0.11.0...v0.12.0) (2026-12-01)
+
+
+### Features
+
+* overworld battles, KO states, soundtrack fix, status badges, and trainer color ([#50](https://github.com/rbobillot/herdrmon/issues/50)) ([cf302cb](https://github.com/rbobillot/herdrmon/commit/cf302cb209b2696a0452c281a3aabbc8173a7918))
+
 ## [0.11.0](https://github.com/rbobillot/herdrmon/compare/v0.10.0...v0.11.0) (2026-12-01)
 
 
