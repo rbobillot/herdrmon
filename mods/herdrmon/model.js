@@ -99,7 +99,7 @@ export function tabMeta(t, i, list = [], ps = []) {
   const running = people.length
     ? people.map((p) => p.kind === "agent"
       ? `${p.program?.name ?? "Agent"} · ${String(p.displaySpecies ?? p.species).toUpperCase()}${p.shiny ? " ★" : ""} Lv ${p.level} (${p.status})`
-      : `${p.program?.name ?? "shell"} (${p.status})`)
+      : `${p.program?.name ?? "shell"} (${p.ko ? `${String(p.ko.displaySpecies ?? p.ko.species).toUpperCase()} KO` : p.status})`)
     : tabPanes.map((p) => p.program?.name || p.mod || p.title || "pane");
   const cwd = tabPanes.find((p) => p.cwd)?.cwd;
   const shortId = shortIds[0] || t.id;
@@ -131,18 +131,27 @@ export function towns(X, list = spaces(), gitByWhere = null, paneList = null) {
 
 const _demoCastCache = {};
 const _demoSpacesCache = {};
+const _lastAgents = new Map();
+const _crashedFallback = new Map();
 
 /** Everyone, for one space or all of them. */
 export function cast(X, { space = null, demo = false } = {}) {
   if (demo) return (_demoCastCache[X.key] ??= demoCast(X));
   const lv = levels(), ov = customPartners(), odds = shinyOdds(), tabSpace = {}, tabs = {}, all = spaces(), paneById = {}, termByAddr = {};
   for (const s of all) for (const t of s.tabs) { tabSpace[t.id] = s; tabs[t.id] = t; }
-  const ps = panes(), ts = terminals();
+  const ps = panes(), ts = terminals(), allAgents = agents();
   for (const p of ps) paneById[p.pane] = p;
   for (const t of ts) termByAddr[t.address] = t;
+  const now = Date.now();
+  for (const a of allAgents) {
+    _crashedFallback.delete(a.address);
+    _lastAgents.set(a.address, { status: a.status, program: a.program, app: a.app, at: now });
+  }
+  for (const addr of _lastAgents.keys()) if (!termByAddr[addr]) _lastAgents.delete(addr);
+  for (const addr of _crashedFallback.keys()) if (!termByAddr[addr]) _crashedFallback.delete(addr);
   const people = [];
 
-  for (const a of agents()) {
+  for (const a of allAgents) {
     if (space && a.space !== space) continue;
     const level = lv[a.address] ?? START_LEVEL;
     const partner = partnerOf(X, a.program, a.app, level, ov);
@@ -168,12 +177,36 @@ export function cast(X, { space = null, demo = false } = {}) {
     const busy = p.program && !p.program.shell;
     const term = termByAddr[p.terminal];
     const shellBin = term?.agent || (Array.isArray(term?.argv) && term.argv[0] ? String(term.argv[0]).split("/").pop() : null) || null;
+    const reviveAgent = !p.program?.agent ? (term?.labels?.["revive.agent"] || null) : null;
+    let fallback = !reviveAgent && !p.program?.agent ? (_crashedFallback.get(p.terminal) ?? null) : null;
+    if (!reviveAgent && !fallback && !busy) {
+      const prev = _lastAgents.get(p.terminal);
+      if (prev) {
+        _lastAgents.delete(p.terminal);
+        if (prev.status === "working" || prev.status === "blocked") {
+          fallback = { ...prev, crashedAt: now };
+          _crashedFallback.set(p.terminal, fallback);
+        }
+      }
+    }
+    const koLevel = lv[p.terminal] ?? START_LEVEL;
+    const koPartner = reviveAgent
+      ? partnerOf(X, { key: reviveAgent }, reviveAgent, koLevel, ov)
+      : fallback
+        ? partnerOf(X, fallback.program, fallback.app, koLevel, ov)
+        : null;
+    const ko = koPartner ? {
+      ...koPartner,
+      level: koLevel,
+      shiny: !koPartner.customFile && isShiny(p.terminal, odds),
+      crashedAt: Number(term?.labels?.["revive.at"]) || fallback?.crashedAt || null,
+    } : null;
     people.push({
       kind: "shell", address: p.terminal, pane: p.pane, space: s?.id, tab: p.tab,
       tabNamed: Boolean(tabs[p.tab]?.named), tabName: label(tabs[p.tab], p.name, p.program?.shell ? "" : p.title, p.cwd),
       paneName: p.name ?? null, title: p.title ?? "", cwd: p.cwd ?? null, shellBin,
       status: busy ? "working" : "idle", focused: p.focused, name: p.name ?? p.program?.name ?? "shell", program: p.program,
-      trainer: (busy && jobOf(X, p.program)) || pick(X.townsfolk, p.terminal), subs: [],
+      trainer: (busy && jobOf(X, p.program)) || pick(X.townsfolk, p.terminal), subs: [], ko,
     });
   }
   return people;

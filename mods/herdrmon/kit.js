@@ -159,13 +159,15 @@ export function walker(X, key, face = "down", walk = false, id = key, scale = D,
 }
 export const walkerSize = (X, key) => { const w = X.art.walkers[key] ?? X.art.walkers.boy_1; return { w: w.fw * D, h: w.fh * D }; };
 
-/** A Pokémon's party icon (32×32, two frames), hopping when `hop` (faster when `hop === "fast"`). */
-export function icon(X, species, hop = false, id = species, scale = D, shiny = false) {
+/** A Pokémon's party icon (32×32, two frames, left+right columns when baked), hopping when `hop` (faster when `hop === "fast"`). */
+export function icon(X, species, hop = false, id = species, scale = D, shiny = false, face = "left") {
   const m = X.art.mons[species] ?? X.art.mons.kecleon;
   const file = shiny && m.iconShiny ? m.iconShiny : m.icon;
-  // Icons are 32×64 (two frames stacked): cut as a column.
+  const cols = m.iconCols ?? 1;
+  const col = face === "right" && cols > 1 ? 1 : 0;
+  // Icons are 32×64 (two frames stacked) or 64×64 (left + right columns).
   const w = 32 * scale, frame = (i, sid) => div().id(sid).relative().w(w).h(w).flex_none().overflow_hidden()
-    .child(image(`${X.dir}/${file}`).absolute().left(0).top(-i * w).w(w).h(2 * w));
+    .child(image(`${X.dir}/${file}`).absolute().left(-col * w).top(-i * w).w(cols * w).h(2 * w));
   if (!hop) return frame(0, `${id}-a`);
   const period = hop === "fast" ? 260 : 540;
   return div().relative().w(w).h(w).flex_none()
@@ -191,15 +193,83 @@ export function customSprite(file, size = 32 * D, hop = false, id = "custom") {
 }
 
 /** A partner's icon: either a custom uploaded sprite or its Pokémon party icon. */
-export function partnerIcon(X, who, hop = false, id = "partner", scale = D) {
+export function partnerIcon(X, who, hop = false, id = "partner", scale = D, face = "left") {
   if (who?.customFile) return customSprite(who.customFile, 32 * scale, hop, id);
-  return icon(X, who?.species ?? who, hop, id, scale, !!who?.shiny);
+  return icon(X, who?.species ?? who, hop, id, scale, !!who?.shiny, face);
+}
+
+/** Render declarative type attack layers (native GPUI loops when `anim`). */
+export function renderAttack(move, anim = true, id = "atk", { scale = 1, mirrorX = false, vertical = 0, outline = null, minSize = 0, minOpacity = null } = {}) {
+  if (!move?.layers?.length) return [];
+  const sc = (v) => (Array.isArray(v) ? v.map((n) => Math.round(n * scale)) : Math.round(v * scale));
+  const mapVal = (v, fn) => (Array.isArray(v) ? [fn(v[0]), fn(v[1])] : fn(v));
+  const pair = (a, b, fn) => {
+    const a0 = Array.isArray(a) ? a[0] : a, a1 = Array.isArray(a) ? a[1] : a;
+    const b0 = Array.isArray(b) ? b[0] : b, b1 = Array.isArray(b) ? b[1] : b;
+    const r0 = fn(a0, b0), r1 = fn(a1, b1);
+    return Array.isArray(a) || Array.isArray(b) ? [r0, r1] : r0;
+  };
+  const val = (v) => (Array.isArray(v) ? (anim ? v[0] : Math.round((v[0] + v[1]) / 2)) : v);
+  const oval = (v) => (Array.isArray(v) ? (anim ? v[0] : Math.max(0, Math.min(1, (v[0] + v[1]) / 2))) : v);
+  return move.layers.map((L, i) => {
+    let vx = L.x, vy = L.y, vw = L.w, vh = L.h;
+    if (vertical) {
+      const rx = mapVal(vy, (n) => Math.round(n + 5));
+      const ryBase = mapVal(vx, (n) => Math.round((n * 46) / 56));
+      const rw = vh, rh = vw;
+      const ry = vertical < 0 ? pair(ryBase, rh, (p, s) => 46 - p - s) : ryBase;
+      vx = rx; vy = ry; vw = rw; vh = rh;
+    } else if (mirrorX) {
+      vx = pair(vx, vw, (p, s) => 56 - p - s);
+    }
+    const clampSz = (v) => (minSize > 0 ? mapVal(v, (n) => Math.max(minSize, n)) : v);
+    const xs = sc(vx), ys = sc(vy), ws = clampSz(sc(vw)), hs = clampSz(sc(vh));
+    let op = L.o;
+    if (minOpacity != null && Array.isArray(op) && op[0] >= 0.8 && op[1] <= 0.25 && op[1] >= -0.25) {
+      op = [op[0], Math.max(minOpacity, op[1])];
+    }
+    let el = div().id(`${id}-${i}`).absolute()
+      .left(val(xs)).top(val(ys)).w(val(ws)).h(val(hs))
+      .bg(L.bg);
+    if (L.r || minSize > 0) el = el.rounded(Math.max(1, Math.round((L.r ?? 1) * scale)));
+    const bd = outline ?? L.bd;
+    if (bd) el = el.border(1).border_color(bd);
+    if (op != null) el = el.opacity(oval(op));
+    if (anim) {
+      const p = L.p ?? 500, e = L.e ?? "ease-in-out";
+      if (Array.isArray(xs)) el = el.loop("left", { from: xs[0], to: xs[1], period: p, easing: e });
+      if (Array.isArray(ys)) el = el.loop("top", { from: ys[0], to: ys[1], period: p, easing: e });
+      if (Array.isArray(ws)) el = el.loop("width", { from: ws[0], to: ws[1], period: p, easing: e });
+      if (Array.isArray(hs)) el = el.loop("height", { from: hs[0], to: hs[1], period: p, easing: e });
+      if (Array.isArray(op)) el = el.loop("opacity", { from: op[0], to: op[1], period: p, easing: e });
+    }
+    return el;
+  });
+}
+
+/** Circling dizzy stars above a KO'd Pokémon. */
+export function koStars(id, anim = true, scale = 1) {
+  const star = (sid, fromX, toX, fromY, toY, color) => {
+    const s = Math.max(3, Math.round(4 * scale));
+    let el = div().id(sid).absolute().left(anim ? fromX : Math.round((fromX + toX) / 2)).top(fromY)
+      .w(s).h(s).rounded(Math.max(1, Math.floor(s / 2))).bg(color).border(1).border_color(P.line);
+    if (anim) {
+      el = el.loop("left", { from: fromX, to: toX, period: 820, easing: "ease-in-out" })
+        .loop("top", { from: fromY, to: toY, period: 410, easing: "ease-in-out" });
+    }
+    return el;
+  };
+  const r = Math.round(7 * scale), dy = Math.round(3 * scale);
+  return [
+    star(`${id}-s1`, -r, r, 0, dy, P.gold),
+    star(`${id}-s2`, r, -r, dy, 0, P.blocked),
+  ];
 }
 
 /** A field effect (emote, grass, sparkle), animated between two frames when it has them. */
-export function effect(X, key, id, period = 500, animate = true) {
+export function effect(X, key, id, period = 500, animate = true, scale = D) {
   const e = X.art.effects[key];
-  return flick(X, e.file, e.fw, e.fh, e.frames, 0, animate && e.frames > 1 ? 1 : null, period, id);
+  return flick(X, e.file, e.fw, e.fh, e.frames, 0, animate && e.frames > 1 ? 1 : null, period, id, scale);
 }
 
 /** Twinkling shiny sparkle using Emerald's sparkle sheet (frames 2 and 3). */
@@ -261,6 +331,34 @@ export const stateWord = (status, size = 12) => {
     .child(div().w(8).h(8).rounded(4).bg(s.color))
     .child(div().font_family(uiFont()).text_size(uiSz(size)).text_color(s.color).child(s.word));
 };
+
+/** Compact animated (or static when `anim` is false) Emerald status badge for SPACES / Fly rows. */
+export function spaceStatus(X, status, id, anim = true) {
+  const s = STATE[status];
+  if (!s) return null;
+  const box = div().id(id).relative().w(22).h(18).flex_none().flex().items_center().justify_center().tooltip(s.word);
+  if (status === "blocked") {
+    const b = div().id(`${id}-ex`).relative().child(effect(X, "exclamation", `${id}-e`, 500, anim, 1));
+    return box.child(div().mt(1).child(anim ? b.loop("top", { from: 1, to: -2, period: 460 }) : b));
+  }
+  if (status === "working") {
+    const tg = X.art.effects.tall_grass;
+    if (!tg) return box.child(div().w(8).h(8).rounded(4).bg(P.working));
+    return box.child(flick(X, tg.file, tg.fw, tg.fh, tg.frames, 1, anim ? 2 : null, 460, `${id}-tg`, 1));
+  }
+  if (status === "done") {
+    const sp = X.art.effects.sparkle;
+    const b = div().id(`${id}-ht`).relative().child(effect(X, "heart", `${id}-h`, 500, anim, 1));
+    return box
+      .child(div().mt(1).child(anim ? b.loop("top", { from: 1, to: -2, period: 700 }) : b))
+      .when(!!sp, (e) => e.child(div().absolute().right(-1).top(-1)
+        .child(flick(X, sp.file, sp.fw, sp.fh, sp.frames, 2, anim ? 3 : null, 500, `${id}-sp`, 0.75))));
+  }
+  const zzz = div().id(`${id}-z`).relative().child(txt("zZz", { size: 10, color: P.idle, shadow: P.line, scale: false }));
+  return box.child(anim
+    ? zzz.loop("top", { from: 1, to: -2, period: 1600 }).loop("opacity", { from: 0.5, to: 0.95, period: 1600 })
+    : zzz.opacity(0.75));
+}
 
 export function condTag(status) {
   const c = COND[status];

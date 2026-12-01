@@ -4,7 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { Input, InputState, ScrollHandle } from "gpui-base";
 import { checking, closeOverlay, focused, panes, props, run, shared, spaces } from "herdr";
-import { P, clip, stateWord, txt, uiFont, upper } from "./kit.js";
+import { P, animOn, clip, spaceStatus, txt, uiFont, upper } from "./kit.js";
 import { demoSpaces, towns } from "./model.js";
 import { gitStore } from "./git.js";
 import { HOENN_MAP, filterBlocks, gymBadge, nestSpaces, pinKeyOf, placeText, repoColor, sortBlocks, toBlocks, whereOf } from "./spaces.js";
@@ -76,7 +76,7 @@ export default class Fly {
   }
 
   render() {
-    const X = this.X, fs = focused(), { map, ps, flat, all, demoData, pinnedSet } = this.rows();
+    const X = this.X, fs = focused(), anim = animOn(), { map, ps, flat, all, demoData, pinnedSet } = this.rows();
     if (this.sel >= flat.length) this.sel = Math.max(0, flat.length - 1);
 
     // Group spaces per town key for the Hoenn map pins.
@@ -146,7 +146,7 @@ export default class Fly {
             .when(!!gb, (e) => e.child(div().px(4).rounded(3).bg(P.line).font_family(ui).text_size(10).text_color(prToneColor[gb.tone] ?? P.paper).child(gb.text))))
           .child(div().font_family(ui).text_size(11).text_color("#a8c0d8").truncate()
             .child(`${t?.name ?? "HOENN"}${route ? ` · ${route}` : ""}`)))
-        .when(!!w.status, (e) => e.child(stateWord(w.status, 11)));
+        .when(!!w.status, (e) => e.child(spaceStatus(X, w.status, `hm-flst-${w.id}`, anim)));
     };
 
     return div().id("hm-fly").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)

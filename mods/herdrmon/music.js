@@ -8,6 +8,8 @@ import { appHome, hc, readTextFile, shared, setShared, window } from "herdr";
 const NAME = "herdrmon-music";
 const KEY = "herdrmon.music";
 let volSeq = 0;
+let playSeq = 0;
+let syncing = false;
 
 export async function loadIndex(edition) {
   for (const path of [`${appHome()}/herdrmon/music/${edition}.json`, `${appHome()}/mods/herdrmon/music/${edition}.json`]) {
@@ -45,6 +47,7 @@ export function position(index) {
 }
 
 async function stopPlayer() {
+  playSeq++;
   try { await hc(["kill", NAME]); } catch { /* not running */ }
   try { await hc(["rm", NAME]); } catch { /* removed on exit */ }
 }
@@ -68,7 +71,7 @@ function playArgs(index, n, at, g) {
     return [...runner, "segments", index.file, g.toFixed(4), ...pairs];
   }
   const perSec = (t.to - t.from) / Math.max(0.1, t.dur);
-  const from = Math.max(t.from, Math.min(t.to - 1, Math.round(t.from + at * perSec)));
+  const from = Math.max(t.from, Math.min(Math.max(t.from, t.to - 4096), Math.round(t.from + at * perSec)));
   const ranges = [from, t.to, ...index.tracks.slice(n + 1).flatMap((x) => [x.from, x.to])];
   return [...runner, "ranges", index.file, g.toFixed(4), ...ranges.map(String)];
 }
@@ -134,3 +137,26 @@ export async function toggleMute(index) {
 
 export const stop = stopPlayer;
 export const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/** Clears stale `playing: true` in shared state if the background player terminal has exited. */
+export async function sync(index) {
+  if (!index || syncing) return;
+  const cur = state(), vol = volumeOf(cur), muted = isMuted(cur);
+  if (!cur.playing || cur.since <= 0 || muted || vol <= 0) return;
+  const seq = playSeq;
+  syncing = true;
+  try {
+    const res = await hc(["get", NAME, "--json"]);
+    let info = null;
+    try { info = res?.stdout ? JSON.parse(res.stdout) : null; } catch {}
+    const gone = res?.code === 3 || info?.error?.kind === "not_found" || (info?.state && info.state !== "live");
+    if (!gone || seq !== playSeq) return;
+    const latest = state();
+    if (latest.playing && latest.since === cur.since && latest.n === cur.n) {
+      const p = position(index);
+      setShared(KEY, { playing: false, n: p.n, at: p.at, since: 0, vol: p.vol, muted: p.muted });
+    }
+  } catch { /* ignore transient hc failure */ } finally {
+    syncing = false;
+  }
+}

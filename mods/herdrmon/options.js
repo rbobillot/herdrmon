@@ -23,6 +23,7 @@ export default class Options {
       cx.spawn(async (cx) => {
         this.index = await music.loadIndex(X.key);
         this.loaded = true;
+        await music.sync(this.index);
         cx.notify();
       });
       cx.timer.every(1000, (cx) => {
@@ -65,6 +66,17 @@ export default class Options {
     const sfxOn = shared("herdrmon.sfx") === true;
     const netOn = netEnabled();
     const gender = shared("herdrmon.trainerGender") === "may" ? "may" : "brendan";
+    const c = shared("herdrmon.trainerColor");
+    const trainerColor = c === "red" || c === "blue" ? c : "green";
+    const TRAINER_COLORS = [
+      { key: "green", label: "Green", swatch: "#38b870" },
+      { key: "red", label: "Red", swatch: "#e84838" },
+      { key: "blue", label: "Blue", swatch: "#3888f8" },
+    ];
+    const stepTrainerColor = () => {
+      const idx = TRAINER_COLORS.findIndex((x) => x.key === trainerColor);
+      setShared("herdrmon.trainerColor", TRAINER_COLORS[(idx + 1) % TRAINER_COLORS.length].key);
+    };
     const sortKey = shared("herdrmon.sort") ?? "manual";
     const sortIdx = Math.max(0, SPACE_SORTS.findIndex((s) => s.key === sortKey));
     const sortCur = SPACE_SORTS[sortIdx];
@@ -133,6 +145,19 @@ export default class Options {
           .child(pill("hm-opt-tr-brendan", "Brendan", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.trainerGender", "brendan"); }, { active: gender === "brendan" }))
           .child(pill("hm-opt-tr-may", "May", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.trainerGender", "may"); }, { active: gender === "may" })),
         () => setShared("herdrmon.trainerGender", gender === "brendan" ? "may" : "brendan")).tooltip("Player trainer in the overworld (Brendan or May)"))
+      .child(div().h(1).bg(P.seaLo))
+      .child(row("hm-opt-trainer-color", "Trainer color",
+        div().flex().items_center().gap(3)
+          .children(TRAINER_COLORS.map((tc) => div().id(`hm-opt-tc-${tc.key}`)
+            .flex().items_center().gap(4).px(6).py(1).rounded(3).border(1)
+            .border_color(trainerColor === tc.key ? P.gold : P.line).cursor_pointer()
+            .bg(trainerColor === tc.key ? P.pick : P.seaLo)
+            .hover((s) => s.bg(trainerColor === tc.key ? P.pick : P.seaHi).border_color(P.gold))
+            .on_mouse_down("left", stop)
+            .on_click((_e, cx) => { cx.stop_propagation(); setShared("herdrmon.trainerColor", tc.key); })
+            .child(div().w(7).h(7).rounded(4).bg(tc.swatch).border(1).border_color(P.line))
+            .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(tc.label)))),
+        stepTrainerColor).tooltip("Overworld outfit color for Brendan / May (Green, Red, or Blue)"))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-sprites", "Agent sprites…",
         div().font_family(ui).text_size(11).text_color("#d4e8fc").child("Gen 1–3 / custom"),

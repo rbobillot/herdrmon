@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
 import * as S from "../mods/herdrmon/spaces.js";
 import { isShiny, SHINY_ODDS } from "../mods/herdrmon/shiny.js";
+import { MOVES_BY_TYPE, pickAttack } from "../mods/herdrmon/attacks.js";
+import { TYPES } from "../mods/herdrmon/editions/pokedex.js";
 import { matchTrackFiles, parseAfinfoDuration, parseTimestamp, parseTracksFile, probeHeaderDuration } from "../tools/lib/music.mjs";
 import { lintWiki } from "../tools/wiki-lint.mjs";
 import { transformWikiPage } from "../tools/wiki-sync.mjs";
@@ -244,4 +250,42 @@ test("probeHeaderDuration reads WAV, AIFF, and FLAC headers without external too
   flac[18] = 0x0a; flac[19] = 0xc4; flac[20] = 0x40;
   flac.writeUInt32BE(44100 * 4, 21);
   assert.equal(probeHeaderDuration(flac, ".flac"), 4);
+});
+
+test("MOVES_BY_TYPE covers every Pokédex type with 1-3 attack animations", () => {
+  const allTypes = new Set(Object.values(TYPES).flat());
+  assert.equal(allTypes.size, 17);
+  for (const t of allTypes) {
+    const moves = MOVES_BY_TYPE[t];
+    assert.ok(Array.isArray(moves) && moves.length >= 1 && moves.length <= 3, `expected 1-3 moves for ${t}`);
+    for (const m of moves) {
+      assert.ok(m.name && Array.isArray(m.layers) && m.layers.length >= 1, `invalid move ${m?.name} in ${t}`);
+    }
+  }
+  const fire = pickAttack("charmander", false, "t1");
+  assert.equal(fire.type, "fire");
+  const custom = pickAttack("my-sprite", true, "t2");
+  assert.equal(custom.type, "normal");
+});
+
+test("play.sh ranges slices and plays multiple consecutive tracks without clobbering source path", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "herdrmon-play-test-"));
+  try {
+    const src = path.join(tmpDir, "soundtrack.mp3");
+    fs.writeFileSync(src, Buffer.from("AAAAABBBBBBBCCCCC"));
+    const log = path.join(tmpDir, "played.log");
+    const binDir = path.join(tmpDir, "bin");
+    fs.mkdirSync(binDir);
+    const mockAfplay = path.join(binDir, "afplay");
+    fs.writeFileSync(mockAfplay, `#!/bin/sh\necho "$2:$(cat "$3")" >> "${log}"\n`, { mode: 0o755 });
+
+    execFileSync("sh", ["mods/herdrmon/play.sh", "ranges", src, "0.5", "0", "5", "5", "12", "12", "17"], {
+      env: { ...process.env, PATH: `${binDir}:${process.env.PATH}` },
+    });
+
+    const played = fs.readFileSync(log, "utf8").trim().split("\n");
+    assert.deepEqual(played, ["0.5:AAAAA", "0.5:BBBBBBB", "0.5:CCCCC"]);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

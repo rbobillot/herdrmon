@@ -6,7 +6,8 @@
 import { div, svg } from "gpui-kit";
 import { ScrollHandle } from "gpui-base";
 import { checking, focused, machines, openOverlay, panes, run, setShared, shared, spaces, window } from "herdr";
-import { P, animOn, clip, openUrl, partnerIcon, regionFont, regionSize, shouldHop, stateWord, txt, uiFont, uiSz, upper, walker } from "./kit.js";
+import { P, animOn, clip, effect, flick, koStars, openUrl, partnerIcon, regionFont, regionSize, renderAttack, shouldHop, spaceStatus, txt, uiFont, uiSz, upper, walker } from "./kit.js";
+import { pickAttack } from "./attacks.js";
 import { cast, demoSpaces, demoTown, towns } from "./model.js";
 import { gitStore } from "./git.js";
 import { SPACE_SORTS, collapseRows, gymBadge, memberKey, nestSpaces, pinKeyOf, placeText, prTip, repoColor, sortBlocks, toBlocks, whereOf } from "./spaces.js";
@@ -183,14 +184,14 @@ export default class Party {
     const machineList = multiMachine ? [null, ...remote] : [null];
     const spaceEls = machineList.flatMap((m) => {
       const mine = multiMachine ? drawn.filter((r) => (r.w.machine ?? null) === m) : drawn;
-      if (!multiMachine) return mine.map((r) => this.spaceRow(r, map, ps, all, demoData, { sortMode, pinnedSet }));
+      if (!multiMachine) return mine.map((r) => this.spaceRow(r, map, ps, all, demoData, { sortMode, pinnedSet, anim }));
       const folded = this.foldedMachines.has(m);
       const head = div().id(`hm-m-${m ?? "local"}`).flex_none().flex().items_center().justify_between().px(6).py(3).mt(2)
         .bg(P.seaLo).rounded(3).cursor_pointer().hover((s) => s.bg(P.slot))
         .on_click((_e, cx) => { folded ? this.foldedMachines.delete(m) : this.foldedMachines.add(m); cx.notify(); })
         .child(small(`${folded ? "▸" : "▾"} ${m ?? "This computer"}`, "#c8dcf0", 11))
         .child(small(String(mine.filter((r) => !r.ghost).length), "#a8c0d8", 11));
-      return [head, ...(folded ? [] : mine.map((r) => this.spaceRow(r, map, ps, all, demoData, { sortMode, pinnedSet })))];
+      return [head, ...(folded ? [] : mine.map((r) => this.spaceRow(r, map, ps, all, demoData, { sortMode, pinnedSet, anim })))];
     });
 
     const shutTeam = !!this.shutSections.team;
@@ -302,59 +303,92 @@ export default class Party {
     const X = this.X, me = p.focused;
     const title = opts.title || p.tabName || p.name;
     const star = p.shiny ? " ★" : "";
+    const move = p.status === "working" ? pickAttack(p.species, p.customFile, p.address) : null;
     const tip = [
       title,
-      `${upper(p.displaySpecies ?? p.species)}${star} Lv ${p.level} · ${p.program?.name ?? "agent"} (${p.status})`,
+      `${upper(p.displaySpecies ?? p.species)}${star} Lv ${p.level} · ${p.program?.name ?? "agent"} (${p.status}${move ? ` · ${move.name}` : ""})`,
       p.subs.length ? `+${p.subs.length} sub-agent${p.subs.length > 1 ? "s" : ""}` : null,
       `${p.address} · pane ${p.pane}`,
       p.cwd || null,
     ].filter(Boolean).join("\n");
-    return div().id(`hm-slot-${p.address}`).flex_none().flex().items_center().gap(6).pl(2).pr(8).py(4)
+    const face = p.status === "working" ? "right" : "left";
+    const monTop = p.status === "working" ? -1 : 4;
+    const monLeft = p.status === "working" ? 0 : 4;
+    const sp = X.art.effects.sparkle;
+    const zzzEl = div().id(`hm-sz-${p.address}`).absolute().left(32).top(2)
+      .child(txt("zZz", { size: 11, color: P.paper, shadow: P.line, scale: false }));
+    const spriteBox = div().id(`hm-si-box-${p.address}`).relative().w(56).h(46).flex_none().overflow_hidden()
+      .child(div().absolute().left(monLeft).top(monTop)
+        .child(partnerIcon(X, p, shouldHop(p, anim), `hm-si-${p.address}`, 1.5, face)))
+      .when(p.status === "working" && !!move, (e) => e.children(renderAttack(move, anim, `hm-atk-${p.address}`)))
+      .when(p.status === "blocked", (e) => {
+        const b = div().id(`hm-sbx-${p.address}`).relative().child(effect(X, "exclamation", `hm-sb-${p.address}`, 500, anim, 1));
+        return e.child(div().absolute().left(20).top(0).child(anim ? b.loop("top", { from: 1, to: -3, period: 460 }) : b));
+      })
+      .when(p.status === "done", (e) => {
+        const b = div().id(`hm-shx-${p.address}`).relative().child(effect(X, "heart", `hm-sh-${p.address}`, 500, anim, 1));
+        return e.child(div().absolute().left(20).top(0).child(anim ? b.loop("top", { from: 1, to: -2, period: 700 }) : b))
+          .when(!!sp, (e2) => e2.child(div().absolute().left(38).top(6).child(flick(X, sp.file, sp.fw, sp.fh, sp.frames, 2, anim ? 3 : null, 500, `hm-ssp-${p.address}`, 1))));
+      })
+      .when(p.status === "idle", (e) => e.child(anim
+        ? zzzEl.loop("top", { from: 3, to: -2, period: 1400 }).loop("opacity", { from: 0.45, to: 1, period: 1400 })
+        : zzzEl));
+    return div().id(`hm-slot-${p.address}`).flex_none().flex().items_center().gap(5).pl(2).pr(8).py(2)
       .bg(me ? P.pick : P.seaHi).border(2).border_color(me ? P.gold : "#68aaf0").rounded(6).cursor_pointer()
       .hover((s) => s.bg(me ? P.pick : "#4488c8").border_color(P.gold))
       .tooltip(tip)
       .on_click(() => run("agent.focus", { terminal: p.address }))
-      .child(partnerIcon(X, p, shouldHop(p, anim), `hm-si-${p.address}`))
-      .child(div().flex().flex_col().gap(3).flex_1().min_w(0)
-        .child(txt(clip(title, 20), { size: 16, color: P.paper, shadow: P.line }))
+      .child(spriteBox)
+      .child(div().flex().flex_col().gap(2).flex_1().min_w(0)
+        .child(div().flex().items_center().justify_between().gap(4).min_w(0)
+          .child(txt(clip(title, 18), { size: 15, color: P.paper, shadow: P.line }))
+          .when(p.subs.length > 0, (e) => e.child(div().flex_none().px(4).bg(P.seaLo).border(1).border_color(P.line).rounded(3)
+            .child(small(`+${p.subs.length}`, P.gold, 10)))))
         .child(div().flex().items_center().gap(3).min_w(0)
           .when(!!p.shiny, (e) => e.child(div().font_family(uiFont()).text_size(11).text_color(P.gold).flex_none().child("★")))
-          .child(small(`${upper(p.displaySpecies ?? p.species)}  Lv ${p.level}  ·  ${p.program?.name ?? "agent"}`, P.paper)))
-        .child(div().flex().items_center().gap(8)
-          .child(div().px(5).py(1).bg(P.line).rounded(3).child(stateWord(p.status)))
-          .when(p.subs.length > 0, (e) => e.child(small(`+${p.subs.length} sub-agent${p.subs.length > 1 ? "s" : ""}`, P.gold)))));
+          .child(small(`${upper(p.displaySpecies ?? p.species)} Lv ${p.level} · ${p.program?.name ?? "agent"}`, P.paper, 11.5))));
   }
 
   townsperson(p, anim, opts = {}) {
-    const me = p.focused;
+    const me = p.focused, ko = p.ko;
     const title = opts.title || p.tabName || p.program?.name || "shell";
     const bin = p.program?.name || p.shellBin || "shell";
     const keyDiff = p.program?.key && !["shell", "program", "agent"].includes(p.program.key)
       && p.program.key.toLowerCase() !== String(bin).toLowerCase();
     const binLabel = keyDiff ? `${bin} (${p.program.key})` : bin;
-    const statusLine = p.status === "working" ? `running ${bin}` : `idle · ${bin}`;
+    const statusLine = ko
+      ? `${upper(ko.displaySpecies ?? ko.species)} KO · back in ${bin}`
+      : p.status === "working" ? `running ${bin}` : `idle · ${bin}`;
     const tip = [
       title,
-      p.status === "working"
+      ko ? `${upper(ko.displaySpecies ?? ko.species)} fainted (session crashed back to ${binLabel})` : null,
+      !ko && (p.status === "working"
         ? `running ${binLabel}${p.shellBin && p.shellBin !== bin ? ` (in ${p.shellBin})` : ""}`
-        : `idle · ${binLabel}`,
+        : `idle · ${binLabel}`),
       `${p.address} · pane ${p.pane}`,
       p.cwd || null,
     ].filter(Boolean).join("\n");
+    const koMon = ko ? div().id(`hm-fko-m-${p.address}`).absolute().left(1).top(4)
+      .child(partnerIcon(this.X, ko, false, `hm-fko-${p.address}`, 1, "left")) : null;
     return div().id(`hm-folk-${p.address}`).flex_none().flex().items_center().gap(6).pl(4).pr(8).py(3)
-      .bg(me ? P.pick : "#326da8").border(2).border_color(me ? P.gold : "#5c9ee0").rounded(5).cursor_pointer()
+      .bg(me ? P.pick : "#326da8").border(2).border_color(me ? P.gold : ko ? P.blocked : "#5c9ee0").rounded(5).cursor_pointer()
       .hover((s) => s.bg(me ? P.pick : "#3e7ec0").border_color(P.gold))
       .tooltip(tip)
       .on_click(() => run("pane.focus", { pane: p.pane }))
-      .child(div().h(34).w(28).flex_none().flex().items_center().justify_center()
+      .child(div().h(34).w(26).flex_none().flex().items_center().justify_center()
         .child(walker(this.X, p.trainer, "down", anim && p.status === "working", `hm-fw-${p.address}`, 1)))
+      .when(!!ko, (e) => e.child(div().id(`hm-fko-box-${p.address}`).relative().w(34).h(34).flex_none()
+        .child(anim ? koMon.loop("opacity", { from: 0.45, to: 0.78, period: 1100 }) : koMon.opacity(0.65))
+        .child(div().absolute().left(15).top(1).children(koStars(`hm-fko-st-${p.address}`, anim, 0.8)))
+        .child(div().absolute().right(0).bottom(0).px(2).bg(P.blocked).border(1).border_color(P.line).rounded(2)
+          .child(div().font_family(uiFont()).text_size(8.5).text_color(P.paper).child("KO")))))
       .child(div().flex().flex_col().min_w(0).flex_1()
         .child(small(title, P.paper, 13))
-        .child(small(statusLine, "#d4e8fc", 11.5)));
+        .child(small(statusLine, ko ? "#ffc0b4" : "#d4e8fc", 11.5)));
   }
 
-  spaceRow(r, map, ps, all, demoData = null, { sortMode = "manual", pinnedSet = new Set() } = {}) {
-    const { w, g, tree } = r;
+  spaceRow(r, map, ps, all, demoData = null, { sortMode = "manual", pinnedSet = new Set(), anim = true } = {}) {
+    const X = this.X, { w, g, tree } = r;
     const t = map[w.id];
     const whereKey = r.ghost ? null : (this.demo ? w.folder : whereOf(w, ps));
     const pr = whereKey && g ? (this.demo ? demoData?.prFor(whereKey) : gitStore.prFor(whereKey)) : null;
@@ -442,7 +476,7 @@ export default class Party {
             .on_click((_e, cx) => { cx.stop_propagation(); if (pr?.url) openUrl(pr.url); })
             .child(div().font_family(ui).text_size(uiSz(10)).text_color(prToneColor[gb.tone] ?? P.paper).child(gb.text)))))
         .child(small(subText, "#a8c0d8", 11)))
-      .when(!!status, (e) => e.child(stateWord(status, 11)))
+      .when(!!status, (e) => e.child(spaceStatus(X, status, `hm-spst-${w.id}`, anim)))
       .when(collapsible || r.shut, (e) => e.child(div().id(`hm-fold-${w.id}`).flex_none().px(3).py(1).rounded(3).cursor_pointer()
         .hover((s) => s.bg(P.slot))
         .on_mouse_down("left", stop)
