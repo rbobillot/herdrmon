@@ -1,8 +1,7 @@
-// The soundtrack player. The edition's full-soundtrack MP3 is indexed into tracks by
-// tools/music-index.mjs (music/<edition>.json); play.sh cuts tracks out of it and plays them with
-// afplay, in a hidden herdr-core terminal named "herdrmon-music". Any copy of the mod can drive it:
-// the state is shared ("herdrmon.music": the track playing from, the second in it, since when), and
-// the position is worked out from the clock, so nothing has to listen to the player.
+// The soundtrack player. tools/music-index.mjs indexes a full-soundtrack file or folder of
+// tracks into music/<edition>.json; play.sh plays ranges, timed segments, or per-track files via
+// afplay / AVAudioPlayer in a hidden herdr-core terminal named "herdrmon-music". Any copy of the
+// mod drives it through shared("herdrmon.music") and computes position from the clock.
 
 import { appHome, hc, readTextFile, shared, setShared } from "herdr";
 
@@ -20,6 +19,14 @@ export const isMuted = (s = state()) => !!s?.muted;
 // afplay -v is linear gain, so curve 0..100 so low steps stay quiet.
 export const gain = (vol, muted) => (muted || vol <= 0 ? 0 : Math.pow(Math.max(0, Math.min(100, vol)) / 100, 2.5));
 
+/** Map a 1-based edition track number `num` to its 0-based index in `index.tracks` (or -1). */
+export function trackIndex(index, num) {
+  if (!index?.tracks?.length || !num) return -1;
+  const exact = index.tracks.findIndex((t) => t.n === num);
+  if (exact >= 0) return exact;
+  return num >= 1 && num <= index.tracks.length ? num - 1 : -1;
+}
+
 /** Where the music is now: { n (0-based track), at (s into it), playing, vol, muted }, walking past track ends. */
 export function position(index) {
   const s = state(), vol = volumeOf(s), muted = isMuted(s);
@@ -36,17 +43,34 @@ async function stopPlayer() {
   try { await hc(["rm", NAME]); } catch { /* removed on exit */ }
 }
 
+function playArgs(index, n, at, g) {
+  const playSh = `${appHome()}/mods/herdrmon/play.sh`;
+  const t = index.tracks[n];
+  const mode = index.mode ?? (t?.file ? "files" : t?.from != null ? "ranges" : "segments");
+  if (mode === "files") {
+    const startAt = Math.max(0, Math.min(Math.max(0, t.dur - 0.2), at));
+    const pairs = [startAt.toFixed(2), t.file, ...index.tracks.slice(n + 1).flatMap((x) => ["0", x.file])];
+    return ["sh", playSh, "files", g.toFixed(4), ...pairs];
+  }
+  if (mode === "segments") {
+    const firstStart = Math.max(0, t.start + at);
+    const firstDur = Math.max(0.2, t.dur - at);
+    const pairs = [firstStart.toFixed(2), firstDur.toFixed(2), ...index.tracks.slice(n + 1).flatMap((x) => [x.start.toFixed(2), x.dur.toFixed(2)])];
+    return ["sh", playSh, "segments", index.file, g.toFixed(4), ...pairs];
+  }
+  const perSec = (t.to - t.from) / Math.max(0.1, t.dur);
+  const from = Math.max(t.from, Math.min(t.to - 1, Math.round(t.from + at * perSec)));
+  const ranges = [from, t.to, ...index.tracks.slice(n + 1).flatMap((x) => [x.from, x.to])];
+  return ["sh", playSh, "ranges", index.file, g.toFixed(4), ...ranges.map(String)];
+}
+
 /** Plays from track n (0-based), `at` seconds in, through to the end of the soundtrack. */
 export async function play(index, n, at = 0) {
   if (!index?.tracks[n]) return;
   const cur = state(), vol = volumeOf(cur), muted = isMuted(cur), g = gain(vol, muted);
   await stopPlayer();
   if (g > 0) {
-    const t = index.tracks[n], perSec = (t.to - t.from) / t.dur;
-    const from = Math.max(t.from, Math.min(t.to - 1, Math.round(t.from + at * perSec)));
-    const ranges = [from, t.to, ...index.tracks.slice(n + 1).flatMap((x) => [x.from, x.to])];
-    await hc(["run", "--bg", "--no-parent", "--no-notify", "--rm", "--name", NAME, "--",
-      "sh", `${appHome()}/mods/herdrmon/play.sh`, index.file, g.toFixed(4), ...ranges.map(String)]);
+    await hc(["run", "--bg", "--no-parent", "--no-notify", "--rm", "--name", NAME, "--", ...playArgs(index, n, at, g)]);
   }
   setShared(KEY, { playing: true, n, at, since: g > 0 ? Date.now() : 0, vol, muted });
 }

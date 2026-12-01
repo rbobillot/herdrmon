@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../mods/herdrmon/spaces.js";
 import { isShiny, SHINY_ODDS } from "../mods/herdrmon/shiny.js";
+import { matchTrackFiles, parseAfinfoDuration, parseTimestamp, parseTracksFile } from "../tools/lib/music.mjs";
 
 test("parseRevParse detects main checkout vs linked worktree", () => {
   const main = S.parseRevParse("/Users/a/repo\n/Users/a/repo/.git\nmain\n");
@@ -133,4 +134,52 @@ test("isShiny is deterministic, respects odds bounds, and hits roughly 1/N", () 
   let hits = 0;
   for (let i = 0; i < 6400; i++) if (isShiny(`sample-${i}`, 128)) hits++;
   assert.ok(hits >= 25 && hits <= 85, `expected ~50 shinies out of 6400, got ${hits}`);
+});
+
+test("parseTimestamp and parseTracksFile handle YouTube chapter formats", () => {
+  assert.equal(parseTimestamp("0:00"), 0);
+  assert.equal(parseTimestamp("2:15"), 135);
+  assert.equal(parseTimestamp("1:02:03"), 3723);
+  assert.equal(parseTimestamp("0:75"), null);
+
+  const parsed = parseTracksFile([
+    "# comment",
+    "0:00 Title Screen",
+    "2. 2:15 - Littleroot Town",
+    "[4:30] Route 101",
+    "Petalburg City 1:05:10",
+  ].join("\n"));
+  assert.deepEqual(parsed, [
+    [0, "Title Screen"],
+    [135, "Littleroot Town"],
+    [270, "Route 101"],
+    [3910, "Petalburg City"],
+  ]);
+});
+
+test("matchTrackFiles uses strict numbers first, then exact/unambiguous fuzzy names, and reports unmatched", () => {
+  const tracklist = [
+    [0, "Title Screen"],
+    [50, "Littleroot Town"],
+    [100, "Route 101"],
+    [150, "Petalburg City"],
+    [200, "Wild Battle"],
+  ];
+  const files = [
+    "/music/001 Intro Override.mp3",
+    "/music/Littleroot Town.flac",
+    "/music/Route 101.m4a",
+    "/music/Battle Wild.wav",
+    "/music/bonus_mystery_track.mp3",
+  ];
+  const res = matchTrackFiles(files, tracklist);
+  assert.deepEqual(res.matched.map((m) => [m.n, m.how, m.base]), [
+    [1, "number", "001 Intro Override.mp3"],
+    [2, "exact", "Littleroot Town.flac"],
+    [3, "exact", "Route 101.m4a"],
+    [5, "fuzzy", "Battle Wild.wav"],
+  ]);
+  assert.deepEqual(res.unmatchedTracks.map((t) => t.n), [4]);
+  assert.deepEqual(res.unmatchedFiles, ["bonus_mystery_track.mp3"]);
+  assert.equal(parseAfinfoDuration("estimated duration: 142.385442 sec"), 142.385442);
 });
