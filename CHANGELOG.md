@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/rbobillot/herdrmon/compare/v0.2.0...v0.3.0) (2026-12-01)
+
+
+### Features
+
+* music track dropdown and volume control ([#13](https://github.com/rbobillot/herdrmon/issues/13)) ([#16](https://github.com/rbobillot/herdrmon/issues/16)) ([3d49035](https://github.com/rbobillot/herdrmon/commit/3d490351ff719a3cee80728a3ec22cda32aadae8))
+* show Petalburg City in demo mode ([#2](https://github.com/rbobillot/herdrmon/issues/2)) ([#14](https://github.com/rbobillot/herdrmon/issues/14)) ([bf7a6fb](https://github.com/rbobillot/herdrmon/commit/bf7a6fb23ef09f1831b7968cd5b3de1ecb1c808a))
+
+
+### Fixes
+
+* animate less and pause when unseen ([#1](https://github.com/rbobillot/herdrmon/issues/1)) ([#15](https://github.com/rbobillot/herdrmon/issues/15)) ([f167a73](https://github.com/rbobillot/herdrmon/commit/f167a7390cc2acfb7ea36962005548b7c7262679))
+
 ## [0.2.0](https://github.com/rbobillot/herdrmon/compare/v0.1.0...v0.2.0) (2026-12-01)
 
 
