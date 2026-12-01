@@ -87,7 +87,8 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 
 > Screenshots and the GIF use the layout's built-in demo cast (`demo: true`) rather than real
 > projects; `tools/screenshots.sh` retakes them in your Herdr window and restores your session.
-> See [DESIGN.md](DESIGN.md) for the full mapping and [RECIPE.md](RECIPE.md) for the layout brief.
+> See [DESIGN.md](DESIGN.md) for the full mapping, [RECIPE.md](RECIPE.md) for the layout brief,
+> [docs/wiki/](docs/wiki/index.md) for codebase docs, and [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
 
 <details>
 <summary>Controls — clicks, commands &amp; key bindings</summary>
