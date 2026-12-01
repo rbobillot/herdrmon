@@ -2,8 +2,8 @@
 // rename, PR link, network PRs/fetch toggle, and two-click confirmed close.
 
 import { div } from "gpui-kit";
-import { closeOverlay, exec, openOverlay, props, run, setShared, shared } from "herdr";
-import { P, UI, txt } from "./kit.js";
+import { closeOverlay, openOverlay, props, run, setShared, shared } from "herdr";
+import { P, UI, openUrl, txt } from "./kit.js";
 import { netEnabled } from "./git.js";
 
 export default class SpaceMenu {
@@ -28,7 +28,7 @@ export default class SpaceMenu {
     }
     list.push([p.pinned ? "Unpin space" : "Pin space", () => this.togglePin(p.pinKey)]);
     if (p.collapsible) list.push([p.shut ? "Expand worktrees" : "Collapse worktrees", () => this.toggleShut(p.key, p.shut)]);
-    if (p.prUrl) list.push([`Open PR #${p.prNum} in browser`, () => exec("open", [p.prUrl]).catch(() => null)]);
+    if (p.prUrl) list.push([`Open PR #${p.prNum} in browser`, () => openUrl(p.prUrl)]);
     if (p.git) {
       list.push(["New worktree…", () => openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space: p.id, action: "new" } })]);
       list.push(["Open worktree…", () => openOverlay({ mod: "worktree", kind: "dialog", width: 560, height: 480, props: { space: p.id, action: "open" } })]);

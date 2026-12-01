@@ -2,7 +2,7 @@
 // Art is baked ×4 (tools/build-art.mjs) and drawn ×2: one game pixel is 2 logical px on screen.
 
 import { div, image } from "gpui-kit";
-import { layout, settings, shared, window } from "herdr";
+import { exec, layout, settings, shared, window } from "herdr";
 import emerald from "./editions/emerald.js";
 import emeraldArt from "./art/emerald/manifest.js";
 import { hash, pick } from "./shiny.js";
@@ -67,6 +67,15 @@ export function txt(s, { size = 16, color = P.ink, shadow = P.shade, font = FONT
 
 export const upper = (s) => String(s ?? "").toUpperCase();
 export const clip = (s, n) => { const t = String(s ?? ""); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+
+/** Open an external URL in the default browser on macOS, Linux, or Windows. */
+export function openUrl(url) {
+  if (!url) return;
+  const plat = window()?.platform;
+  if (plat === "windows") return exec("cmd", ["/c", "start", "", url]).catch(() => null);
+  if (plat === "linux") return exec("xdg-open", [url]).catch(() => null);
+  return exec("open", [url]).catch(() => exec("xdg-open", [url]).catch(() => null));
+}
 
 // ---- sprites ------------------------------------------------------------------------------------
 

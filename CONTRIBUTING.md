@@ -4,20 +4,20 @@ Welcome! Whether you're fixing a UI detail, adding tests, or building a new Pok�
 
 ## Local Setup & Edit Loop
 
-Herdr loads images and hot-reloads mods only from real files inside its home directory (`HERDR_APP_HOME`, default `~/.config/herdr-app`), so `tools/install.sh` **copies (`rsync`)** rather than symlinks:
+Herdr loads images and hot-reloads mods only from real files inside its home directory (`HERDR_APP_HOME`, default `~/.config/herdr-app` on macOS/Linux or `%APPDATA%\herdr-app` on Windows), so `tools/install.mjs` (also wrapped by `tools/install.sh`) **copies** rather than symlinks:
 
 ```sh
 git clone https://github.com/rbobillot/herdrmon
 cd herdrmon
-tools/install.sh          # bakes Emerald art on first run, then rsyncs mod/layouts/themes
+node tools/install.mjs    # bakes Emerald art on first run, then syncs mod/layouts/themes
 ```
 
 Useful flags:
-- `tools/install.sh --rebuild` — re-run `tools/build-art.mjs` before syncing
-- `tools/install.sh --decomp <path>` — reuse an existing local `pret/pokeemerald` checkout
-- `tools/install.sh --music <file-or-dir> [--tracks <file>]` — index a soundtrack locally
+- `node tools/install.mjs --rebuild` — re-run `tools/build-art.mjs` before syncing
+- `node tools/install.mjs --decomp <path>` — reuse an existing local `pret/pokeemerald` checkout
+- `node tools/install.mjs --music <file-or-dir> [--tracks <file>]` — index a soundtrack into `<herdr-home>/herdrmon/music/`
 
-After editing files in the repo, run `tools/install.sh` again and toggle layouts (`ctrl-shift-l` twice, or `herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'`) so Herdr reloads the updated mod. Never edit the installed copy in `~/.config/herdr-app/` directly.
+After editing files in the repo, run `node tools/install.mjs` (or `tools/install.sh`) again and toggle layouts (`ctrl-shift-l` twice, or `herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'`) so Herdr reloads the updated mod. Never edit the installed copy in `~/.config/herdr-app/` directly.
 
 ## Verification Checklist
 
@@ -36,6 +36,7 @@ sh tools/install.sh && herdr-app check mods/herdrmon
 - **`checking()` guards:** Never start background `cx.timer`, `cx.spawn`, `gitStore.subscribe`, `music.loadIndex`, or `nextCommand()` loops when `checking()` is `true`.
 - **`demo: true` parity:** Roles with `demo: true` must never read or leak real spaces, paths, or terminals, and must not mutate `herdrmon.levels` or `herdrmon.recent`.
 - **Stable state & gallery paths:** Keep `layouts/Herdrmon-Emerald.json`, `themes/Herdrmon-Emerald.json`, `mods/herdrmon/`, `RECIPE.md`, `preview.png`, and `shared.json` keys (`herdrmon.*`) backward-compatible.
+- **Cross-platform parity (macOS, Linux, Windows):** Use `openUrl()` (`mods/herdrmon/kit.js`) rather than `exec("open", ...)`, respect `window()?.buttons` for traffic-light padding and window controls (`Bar`, `PartyHead`), and keep installers/duration probing in pure Node (`tools/install.mjs`, `tools/lib/music.mjs`).
 - **Keep the LLM Wiki current:** Whenever you change `mods/`, `tools/`, `layouts/`, or `KEYS.json`, update the relevant pages in [`docs/wiki/`](docs/wiki/index.md) and append a dated bullet to [`docs/wiki/log.md`](docs/wiki/log.md).
 
 ## Adding a New Edition (Ruby, Sapphire, FireRed, Crystal…)

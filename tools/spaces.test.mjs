@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../mods/herdrmon/spaces.js";
 import { isShiny, SHINY_ODDS } from "../mods/herdrmon/shiny.js";
-import { matchTrackFiles, parseAfinfoDuration, parseTimestamp, parseTracksFile } from "../tools/lib/music.mjs";
+import { matchTrackFiles, parseAfinfoDuration, parseTimestamp, parseTracksFile, probeHeaderDuration } from "../tools/lib/music.mjs";
 import { lintWiki } from "../tools/wiki-lint.mjs";
 import { transformWikiPage } from "../tools/wiki-sync.mjs";
 
@@ -199,4 +199,49 @@ test("transformWikiPage rewrites wiki and repo-relative links without touching c
     out,
     "See [Roles](architecture-and-roles), [Home](Home#pages), [Agents](https://github.com/rbobillot/herdrmon/blob/main/AGENTS.md), and `[x](keep.md)`.",
   );
+});
+
+test("probeHeaderDuration reads WAV, AIFF, and FLAC headers without external tools", () => {
+  // Minimal 2-second 44100 Hz 16-bit mono PCM WAV header
+  const wav = Buffer.alloc(44);
+  wav.write("RIFF", 0, "ascii");
+  wav.writeUInt32LE(36 + 176400, 4);
+  wav.write("WAVE", 8, "ascii");
+  wav.write("fmt ", 12, "ascii");
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(44100, 24);
+  wav.writeUInt32LE(88200, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36, "ascii");
+  wav.writeUInt32LE(176400, 40);
+  assert.equal(probeHeaderDuration(wav, ".wav"), 2);
+
+  // Minimal 3-second 44100 Hz AIFF header
+  const aiff = Buffer.alloc(38);
+  aiff.write("FORM", 0, "ascii");
+  aiff.writeUInt32BE(30, 4);
+  aiff.write("AIFF", 8, "ascii");
+  aiff.write("COMM", 12, "ascii");
+  aiff.writeUInt32BE(18, 16);
+  aiff.writeUInt16BE(1, 20);
+  aiff.writeUInt32BE(44100 * 3, 22);
+  aiff.writeUInt16BE(16, 26);
+  // 44100 as 80-bit IEEE 754 extended BE: exp=0x400E, mantissa=0xAC44000000000000
+  aiff.writeUInt16BE(0x400e, 28);
+  aiff.writeUInt32BE(0xac440000, 30);
+  aiff.writeUInt32BE(0, 34);
+  assert.equal(probeHeaderDuration(aiff, ".aiff"), 3);
+
+  // Minimal 4-second 44100 Hz FLAC STREAMINFO block
+  const flac = Buffer.alloc(42);
+  flac.write("fLaC", 0, "ascii");
+  flac[4] = 0x80; // last metadata block, type 0 (STREAMINFO)
+  flac[5] = 0; flac[6] = 0; flac[7] = 34;
+  // bytes 8+10..8+17: 20-bit sampleRate (44100 = 0x0AC44), 3-bit ch, 5-bit bps, 36-bit totalSamples (176400 = 0x2B110)
+  flac[18] = 0x0a; flac[19] = 0xc4; flac[20] = 0x40;
+  flac.writeUInt32BE(44100 * 4, 21);
+  assert.equal(probeHeaderDuration(flac, ".flac"), 4);
 });

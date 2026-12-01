@@ -413,7 +413,9 @@ class GitStore {
     });
     if (prKeys.length) {
       if (this.direnv === undefined) {
-        this.direnv = (await exec("/bin/sh", ["-c", "command -v direnv"]).catch(() => null))?.code === 0;
+        this.direnv = window()?.platform === "windows"
+          ? false
+          : (await exec("/bin/sh", ["-c", "command -v direnv"]).catch(() => null))?.code === 0;
       }
       let changed = false;
       await pool(prKeys, 4, async ([k, g]) => {

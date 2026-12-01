@@ -13,20 +13,23 @@ No copyrighted Pokémon art or audio lives in the repository (`mods/herdrmon/art
   - **Frames & Effects:** 20 window frames (`tl/tr/bl/br` + 256:1 edge strips) and 6 field effects (`exclamation`, `question`, `heart`, `tall_grass`, `sparkle`, `pokeball_glow`).
 - Outputs `mods/herdrmon/art/<edition>/manifest.json` and `manifest.js`.
 
-## Music Indexing & Playback (`tools/music-index.mjs`, `tools/lib/music.mjs`, `mods/herdrmon/music.js`, `mods/herdrmon/play.sh`)
+## Music Indexing & Playback (`tools/music-index.mjs`, `tools/lib/music.mjs`, `mods/herdrmon/music.js`, `mods/herdrmon/play.sh`, `mods/herdrmon/play.ps1`)
 
-Supports three soundtrack formats written to `mods/herdrmon/music/<edition>.json`:
+Soundtracks and indexes live in `<herdr-home>/herdrmon/music/` (right beside `herdrmon/sprites/`, surviving layout updates). `music.loadIndex(edition)` checks `${appHome()}/herdrmon/music/${edition}.json` first and falls back to `${appHome()}/mods/herdrmon/music/${edition}.json`.
 
-1. **`ranges` (single `.mp3`):** Uses built-in `editions/<key>.js` `soundtrack.tracks` or `--tracks <file>` / sibling `<name>.tracks`. Walks MPEG-1 Layer III `part2_3_length` side-info bits to snap track starts to preceding silence gaps (`±3s`), and `play.sh` cuts byte ranges via `tail`/`head` into `$TMPDIR` for `afplay`.
-2. **`segments` (single `.m4a`, `.wav`, `.aiff`, `.aif`, `.flac`, `.aac`, `.caf`):** Uses `--tracks` or sibling `<name>.tracks` (YouTube-chapter `MM:SS Title` / `H:MM:SS Title` parsed by `parseTracksFile()`, no `editions/*.js` edit required) with `afinfo` total duration and exact unsnapped timestamps; `play.sh` plays timed slices via JXA `AVAudioPlayer`.
-3. **`files` (`--music <folder>`):** Matches per-track audio files via `matchTrackFiles()` (strict leading track number first → exact normalized name → unambiguous Jaccard ≥ 0.6 token match; lists unmatched files and missing tracks instead of guessing) and measures durations via `afinfo`. `play.sh` plays with `afplay` (`at < 0.5s`) or JXA `AVAudioPlayer` when resuming mid-track.
+Supports three soundtrack formats:
+
+1. **`ranges` (single `.mp3`):** Uses built-in `editions/<key>.js` `soundtrack.tracks` or `--tracks <file>` / sibling `<name>.tracks`. Walks MPEG-1 Layer III `part2_3_length` side-info bits to snap track starts to preceding silence gaps (`±3s`), and cuts byte ranges at runtime.
+2. **`segments` (single `.m4a`, `.wav`, `.aiff`, `.aif`, `.flac`, `.aac`, `.caf`):** Uses `--tracks` or sibling `<name>.tracks` (YouTube-chapter `MM:SS Title` / `H:MM:SS Title` parsed by `parseTracksFile()`, no `editions/*.js` edit required) with exact unsnapped timestamps; duration is probed via `afinfo` (macOS), `ffprobe`, or pure-JS `probeHeaderDuration()` (`.wav`/`.aiff`/`.flac`) + MP3 frame count.
+3. **`files` (`--music <folder>`):** Matches per-track audio files via `matchTrackFiles()` (strict leading track number first → exact normalized name → unambiguous Jaccard >= 0.6 token match; lists unmatched files and missing tracks instead of guessing) and measures durations cross-platform.
 
 - `music.js` drives playback via a hidden `herdr-core` terminal (`hc run --name herdrmon-music`) and calculates live track position from `shared("herdrmon.music")` and `Date.now()`. `music.trackIndex(ix, num)` maps 1-based edition track numbers (`herdrmon.theme`) even for partial track folders.
-- Missing-soundtrack hints appear in `Bar` (`♪ no soundtrack: see README`), `Options` (`No soundtrack: see README ›`), `Tracks` (setup instructions), and `tools/install.sh`.
+- Cross-platform players: `play.sh` runs `afplay` / JXA `AVAudioPlayer` on macOS and `ffplay` / `mpv` / `cvlc` / `mpg123` on Linux; `play.ps1` runs PowerShell WPF `PresentationCore` `MediaPlayer` on Windows.
+- Missing-soundtrack hints appear in `Bar` (`♪ no soundtrack: see README`), `Options` (`No soundtrack: see README ›`), `Tracks` (setup instructions pointing to `${appHome()}/herdrmon/music/`), and `tools/install.mjs`.
 
-## Install & Screenshots (`tools/install.sh`, `tools/screenshots.sh`)
+## Install & Screenshots (`tools/install.mjs`, `tools/install.sh`, `tools/screenshots.sh`)
 
-- `tools/install.sh`: `--rebuild`, `--decomp <path>`, `--music <file-or-dir>`, `--tracks <file>`, `--edition <key>`. Automatically triggers `build-art.mjs` if `manifest.js` is missing or lacks `iconShiny`; auto-detects `*Emerald*Soundtrack*` in `~/Downloads` or `~/Music`; `rsync`s `mods/herdrmon/`, `layouts/`, and `themes/` into `$HERDR_APP_HOME` (`~/.config/herdr-app`).
+- `tools/install.mjs` (wrapped by `tools/install.sh`): cross-platform Node installer (`--rebuild`, `--decomp <path>`, `--music <file-or-dir>`, `--tracks <file>`, `--edition <key>`). Auto-bakes art if `manifest.js` is missing or lacks `iconShiny`; checks `<herdr-home>/herdrmon/music/` first (then `~/Music` and `~/Downloads`) for `*Emerald*Soundtrack*` or track folders and writes the index to `<herdr-home>/herdrmon/music/<edition>.json`; copies `mods/herdrmon/`, `layouts/`, and `themes/` into `$HERDR_APP_HOME` (`~/.config/herdr-app` or `%APPDATA%\herdr-app`).
 - `tools/screenshots.sh`: Injects `demo: true` into `bar`, `party-head`, `party`, `pane`, and `world` in a temporary `Herdrmon-Demo.json` layout, stages a simulated Claude Code session, shoots `preview.png`, `docs/sprites.png`, `docs/fly.png`, `docs/rayquaza.png`, and `docs/rayquaza.gif`, then restores the user's layout, space, and frame.
 
 ## Related Pages

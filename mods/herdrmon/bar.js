@@ -105,7 +105,16 @@ export default class Bar {
         .child(txt(`${waiting.length} need${waiting.length > 1 ? "" : "s"} you!`, { size: 14, color: P.paper, shadow: P.line }));
       return anim ? el.loop("opacity", { from: 0.55, to: 1, period: 900 }) : el;
     };
-    const leftPad = blockShown("party") ? 6 : 84;
+    const wInfo = window();
+    const sysButtons = wInfo?.buttons !== false;
+    const leftPad = !blockShown("party") && sysButtons ? 84 : 6;
+    const winBtns = !sysButtons ? div().flex_none().flex().items_center().gap(3)
+      .child(knob("hm-win-min", "─", () => run("window.minimize", {}), { tip: "Minimize" }))
+      .child(knob("hm-win-max", wInfo?.maximized ? "❐" : "□", () => run("window.maximize", {}), { tip: wInfo?.maximized ? "Restore" : "Maximize" }))
+      .child(div().id("hm-win-close").flex_none().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
+        .cursor_pointer().hover((s) => s.bg(P.blocked)).on_mouse_down("left", stop).tooltip("Close window")
+        .on_click(() => run("window.close", {}))
+        .child(div().font_family(UI).text_size(13).text_color(P.paper).child("✕"))) : null;
     return div().id("hm-bar").size_full().flex().items_center().gap(8).pl(leftPad).pr(10).bg(P.emeraldLo)
       .child(div().id("hm-sign").flex_none().relative().h_full().py(0).cursor_pointer()
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.signBounds = e.bounds ?? null; })
@@ -133,7 +142,8 @@ export default class Bar {
         .child(div().flex().items_center().gap(4).font_family(UI).text_size(13).text_color(P.paper)
           .child("Herdrmon")
           .child(div().text_size(11).text_color(P.shade).child("▾"))))
-      .child(knob("hm-settings", "Settings", () => run("app.settings", {}), { tip: "Open Herdr settings" }));
+      .child(knob("hm-settings", "Settings", () => run("app.settings", {}), { tip: "Open Herdr settings" }))
+      .when(!!winBtns, (e) => e.child(winBtns));
   }
 
   tabsStrip(shown, list, ps = []) {
