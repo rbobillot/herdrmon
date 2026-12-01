@@ -25,7 +25,7 @@ When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiate
 | `world` | `world.js` | Block | Town map viewport, trainers/partners/sub-agents/wild Pokémon, level-up & evolution observer, emotes, weather, Rayquaza flyover, message box. |
 | `pane` | `pane.js` (`PaneHead`) | Pane header | Battle name box: partner icon, `★` if shiny, species + `Lv`, status chip (or townsperson + shell), tab/folder, split/zoom/close buttons. Supports `demo: true` for screenshots. |
 | `frame` | `main.js` (`Frame`) | Block | Crops one side (`top`/`bottom`/`left`/`right`) of the active text window frame (`1–20`). |
-| `options` | `options.js` | Popup | `Herdrmon ▾` settings menu: Soundtrack status/transport/volume, `Agent sprites…`, `Animations`, `PRs & git fetch`, `Sort spaces`, `Window frame`, `Key bindings…`. |
+| `options` | `options.js` | Popup | `Herdrmon ▾` settings menu: Soundtrack status/transport/volume, `Agent sprites…`, `Animations`, `Sound effects` (`herdrmon.sfx`, default Off), `PRs & git fetch`, `Sort spaces`, `Window frame`, `Key bindings…`. |
 | `tracks` | `tracks.js` | Popup | Full soundtrack list, transport/volume controls, town theme button, and setup instructions when no soundtrack is indexed. |
 | `fly` | `fly.js` | Popup | Hoenn Town Map with interactive town badges, search filter (space, town, branch, PR), keyboard selection, and `space.select`. |
 | `sprites` | `sprites.js` | Dialog | Gen 1–3 Pokémon picker (#001–#386, memoized filter, paginated `24/page`, capped to `8` during `checking()`) and custom sprite uploader. |

@@ -55,6 +55,7 @@ export default class Options {
     const X = this.X;
     const n = X.frameN?.() ?? 1;
     const pref = animPref();
+    const sfxOn = shared("herdrmon.sfx") === true;
     const netOn = netEnabled();
     const sortKey = shared("herdrmon.sort") ?? "manual";
     const sortIdx = Math.max(0, SPACE_SORTS.findIndex((s) => s.key === sortKey));
@@ -126,6 +127,10 @@ export default class Options {
       .child(row("hm-opt-anim", "Animations",
         pill("hm-opt-anim-pill", pref ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.animations", !pref); }, { active: pref }),
         () => setShared("herdrmon.animations", !pref)))
+      .child(div().h(1).bg(P.seaLo))
+      .child(row("hm-opt-sfx", "Sound effects",
+        pill("hm-opt-sfx-pill", sfxOn ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.sfx", !sfxOn); }, { active: sfxOn, tip: "Play Herdr attention sounds (done / blocked) on agent events" }),
+        () => setShared("herdrmon.sfx", !sfxOn)))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-net", "PRs & git fetch",
         pill("hm-opt-net-pill", netOn ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.net", !netOn); }, { active: netOn, tip: netOn ? "PR checks & git fetch enabled" : "PR checks & git fetch disabled" }),

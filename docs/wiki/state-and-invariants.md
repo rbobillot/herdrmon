@@ -16,6 +16,7 @@
 | `herdrmon.net` | `boolean` (default `true`) | Enables `gh pr view` and periodic `git fetch`. |
 | `herdrmon.frame` | `1..20` | Active Emerald text window frame. |
 | `herdrmon.animations` | `boolean` (default `true`) | Global animations preference. |
+| `herdrmon.sfx` | `boolean` (default `false`) | Optional mod-driven `playSound("done" \| "blocked")` on agent transitions in `World.observe()`. |
 | `herdrmon.shinyOdds` | `number` (default `128`) | Optional override for `isShiny()` odds (`<= 0` disables shinies, `1` makes all shiny). |
 | `herdrmon.music` | `{ playing, n, at, since, vol, muted }` | Clock-based playback state shared across all roles. |
 
