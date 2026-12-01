@@ -16,19 +16,10 @@ UI font Pixelify Sans (shipped in `mods/herdrmon/fonts/`), small text and symbol
 Herdr). Nothing resizes but the left column and the overworld. Art is baked ×4 and drawn ×2: one game
 pixel is 2 logical px. Top to bottom:
 
-1. **Top bar**, 40 px, `#186840`, drags the window, content starts 84 px in (room for the traffic lights).
-   - The **map-name sign**: the shown space's town (`PETALBURG CITY`, 16 px, `#484848` with a
-     `#d0d0c8` drop shadow one game pixel down-right) and `· TAB NAME` (14 px, `#707070`, cut at 24),
-     inside the current text window frame.
-   - The **player**: three 13 px knobs ⏮ ⏯ ⏭ (`#183c68`, 2 px `#303030` border, `#286098` on hover),
-     the track dropdown (`♪ paused` / `♪`, `006 LITTLEROOT TOWN`, `▾`, clipped at 20), and the volume
-     controls (`🔊`/`🔈`/`🔇`, `−`, percentage, `+`). Shows a README hint when no soundtrack is indexed.
-   - On the right: the weather line (14 px, `The sunlight is extremely harsh!` in `#ffd070`,
-     `It started to rain heavily!` in `#a8d0ff`), a red `N needs you!` chip (`#f85838`, opacity
-     pulsing 0.55–1 every 900 ms) when agents wait, `N working` (Geist 13), the clock `HH:MM`
-     (16 px), an `Anim on/off` switch, a `Frame N` knob, and `Keys`.
-2. **Middle row**, 6 px padding and gap:
-   - **Left column** (280 px, 200–420), the party screen on `#286098`, 6 px padding:
+1. **Left column** (`party`, 280 px, 200–420), spanning full window height from top to bottom on `#186840`:
+   - **Header** (`party-head`, 40 px, `window_drag`, `pl: 84` for the traffic lights): `HOENN`,
+     `Fly` button (Town Map), and `+` button (`space.new` overlay).
+   - **Party screen** (`party`, `#286098`, 6 px outer emerald margin, 6 px padding):
      - a `TEAM` title card (`#183c68`, 2 px `#303030` border, radius 4) with the town name in gold
        `#f8d038` and "agents in this space";
      - one **card per agent** of the shown space (`#2a5890`, the focused one `#f87050` with a
@@ -39,23 +30,48 @@ pixel is 2 logical px. Top to bottom:
        joins the team.";
      - `TOWNSFOLK` and one row per shell: its townsperson sprite, the tab name, `running cargo` or
        `idle shell`;
-     - `SPACES` (`HOENN`, "click to travel"): every space with its town and tab count, the shown
-       one `#3878b8` with a gold border, a status word when the space has one. Scrolls.
-   - **Terminal**, inside the text window frame: four 16 px blocks draw the frame's sides around
-     the tab block. Panes: 2 px `#303030` border, `#f87050` when focused, radius 0, gap 6. Each
-     pane header (30 px, `#f8f8d8` focused, `#d8d8c0` otherwise, 2 px bottom border) is the battle
-     name box: for an agent, its partner's icon, `TORCHIC` (15 px), `Lv8` and the status chip; for
-     a shell, its townsperson and the program (`ZSH`); then `tab · folder` (13 px `#707070`, cut at
-     48) and four cream buttons ▸ ▾ □ ✕.
-3. **Overworld** (320 px, 160–640): the shown space's town, the full map image at 32 px per map
-   block on `#0e1e1a`, everyone standing in it. A white text window at the bottom (8 px in) shows
-   messages.
+     - `SPACES` (toolbar with `/`, `PRs`, `Map`): workspaces grouped by repository (collapsible
+       linked worktrees under their main checkout or a ghost repo row), repo colour stripes,
+       unusual git state (`branch`, `↑n`, `↓n`, `*n`), optional Gym PR badge (`★#N` / `✓#N` / `⚔#N` /
+       `✕#N` / `#N`), machine grouping when remotes exist, drag-to-reorder, keyboard navigation
+       (`↑`/`↓`/`←`/`→`/`Enter`), and right-click context menu. Scrolls.
+2. **Right column** (`workspace`):
+   - **Top bar** (40 px, `#186840`, drags the window; `pl: 10` when `party` is shown, `84` when hidden):
+     - The **map-name sign** (clickable → Town Map / Fly): the shown space's town (`PETALBURG CITY`
+       or `PETALBURG CITY › ROUTE 101` for a worktree, 16 px, `#484848` with a `#d0d0c8` drop shadow)
+       and `· TAB NAME` (14 px, `#707070`, cut at 24), inside the current text window frame.
+     - The **player**: three 13 px knobs ⏮ ⏯ ⏭ (`#183c68`, 2 px `#303030` border, `#286098` on hover),
+       the track dropdown (`♪ paused` / `♪`, `006 LITTLEROOT TOWN`, `▾`, clipped at 20), and the volume
+       controls (`🔊`/`🔈`/`🔇`, `−`, percentage, `+`). Shows a README hint when no soundtrack is indexed.
+     - On the right: the weather line (14 px, `The sunlight is extremely harsh!` in `#ffd070`,
+       `It started to rain heavily!` in `#a8d0ff`), a red `N needs you!` chip (`#f85838`, opacity
+       pulsing 0.55–1 every 900 ms) when agents wait, `N working` (Geist 13), the clock `HH:MM`
+       (16 px), an `Anim on/off` switch, a `Frame N` knob, and `Keys`.
+   - **Middle row**, 6 px padding:
+     - **Terminal**, inside the text window frame: four 16 px blocks draw the frame's sides around
+       the tab block. Panes: 2 px `#303030` border, `#f87050` when focused, radius 0, gap 6. Each
+       pane header (30 px, `#f8f8d8` focused, `#d8d8c0` otherwise, 2 px bottom border) is the battle
+       name box: for an agent, its partner's icon, `TORCHIC` (15 px), `Lv8` and the status chip; for
+       a shell, its townsperson and the program (`ZSH`); then `tab · folder` (13 px `#707070`, cut at
+       48) and four cream buttons ▸ ▾ □ ✕.
+   - **Overworld** (320 px, 160–640): the shown space's town, the full map image at 32 px per map
+     block on `#0e1e1a`, everyone standing in it. A white text window at the bottom (8 px in) shows
+     messages.
 
 ## How it behaves
 
 - **Spaces are towns**: the first space seen gets the first free one of the 12 (Littleroot,
   Oldale, Petalburg, Rustboro, Dewford, Slateport, Mauville, Verdanturf, Fallarbor, Lavaridge,
   Fortree, Pacifidlog) and keeps it (`shared("herdrmon.towns")`, by space id); past 12, a hash.
+  Linked git worktrees inherit their parent repository's town and display a route (`Route 101`…
+  `Route 134`); closed spaces are pruned from `herdrmon.towns` when machines finish loading so town
+  slots stay reusable.
+- **Worktrees & Town Map (Fly)**: `gitStore` (`git.js`) hydrates from `localStorage` (`herdrmon.git.v1`)
+  for instant frame-0 grouping, runs Phase 1 (`git rev-parse --show-toplevel --git-common-dir`) in
+  a parallel pool of 10 (~20–40 ms) followed by Phase 2 (`git status --porcelain=v2 --branch`) in a
+  pool of 6, and watches local `.git` directories (`watchFolder`). Opting into `PRs` (`herdrmon.net`)
+  additionally runs `gh pr view` and periodic `git fetch --quiet`. `Fly` (`fly.js`, 660×480 popup)
+  draws the Hoenn map with interactive town pins and a filterable list.
 - **Agents are trainers with a partner.** The trainer class is hashed from the terminal address
   (Brendan, May, Expert, Psychic, Hex Maniac…). The partner line comes from the program: Claude
   Code Torchic → Combusken (16) → Blaziken (36), Codex Mudkip, Gemini Treecko, OpenCode Ralts
@@ -97,8 +113,8 @@ pixel is 2 logical px. Top to bottom:
   `Keys` opens the key list popup (360×420): each command with its binding read live from
   `keys()`, or "not bound".
 - **Commands** (`herdrmon.<name>`, from keys or `herdr-app do`): `play`, `next`, `prev`, `stop`,
-  `tracks`, `theme`, `volume_up`, `volume_down`, `mute`, `rayquaza`, `animations`, `frame`, `keys`.
-  `KEYS.json` suggests ctrl-shift-p . , m y up down 0 r a o k, plus
+  `tracks`, `theme`, `fly`, `volume_up`, `volume_down`, `mute`, `rayquaza`, `animations`, `frame`, `keys`.
+  `KEYS.json` suggests ctrl-shift-p . , m y f up down 0 r a o k, plus
   ctrl-shift-j / b for `layout.toggle` of `world` / `party`, only in `layout:Herdrmon-Emerald`.
 - **Music**: one full-soundtrack MP3 the person brings, indexed into tracks; ⏮ goes to this
   track's start after 3 s, else the one before. It plays to the end of the soundtrack and stops
@@ -106,34 +122,43 @@ pixel is 2 logical px. Top to bottom:
 
 ## Built from
 
-- **Layout** `layouts/Herdrmon-Emerald.json`: a column of `bar` (40 px, `window_drag`), `middle`
-  (row: `party` 280 px; `arena` column of `frame-top`, row `frame-left` / `main` / `frame-right`,
-  `frame-bottom`, the frame blocks 16 px), `world` (320 px). `main` is `{"tab": "active"}` with a
+- **Layout** `layouts/Herdrmon-Emerald.json`: a row of `party` (280 px column of `party-head` 40 px
+  `window_drag` and `party-body`) and `workspace` (column of `bar` 40 px `window_drag`, `middle` row
+  wrapping `arena` column of `frame-top`, row `frame-left` / `main` / `frame-right`, `frame-bottom`,
+  the frame blocks 16 px, and `world` 320 px). `main` is `{"tab": "active"}` with a
   `pane.header` mod (30 px, top, always shown) and `lone: true`. Every other block is the
   `herdrmon` mod with `props.role` and `props.edition: "emerald"`.
 - **Theme** `themes/Herdrmon-Emerald.json`, the game's interface colours.
 - **One mod**, `mods/herdrmon/`, one role per block (`main.js` picks it):
   - `bar.js`: the bar;
-  - `party.js`: the party column;
+  - `party.js`: `PartyHead` (`party-head`) and `Party` (`party`);
   - `world.js`: the overworld, levels and weather;
   - `pane.js`: the pane headers;
   - `Frame` in `main.js`: one side of the text window frame (`props.side`);
-  - `tracks.js`: the track list popup.
+  - `tracks.js`: the track list popup;
+  - `fly.js`: the Hoenn Town Map (`Fly`) popup;
+  - `menu.js`: the space right-click context menu (`space-menu`);
+  - `keys.js`: the key list popup.
 
-  `model.js` casts everyone (spaces → towns, agents → trainers + partners, sub-agents, shells →
-  townsfolk), so every role agrees. `kit.js` holds the palette, shadowed pixel text, sprites, frames.
-  `editions/emerald.js` is the edition as plain data (towns, partner lines, trainer classes, jobs,
-  wild pool, legendaries, soundtrack tracklist and town themes). Without a role (`herdr-app check`)
-  it renders every role at once in demo mode.
-- **herdr API**: `agents`, `panes`, `spaces`, `terminals`, `focused`, `props`, `shared` /
-  `setShared`, `run` (`agent.focus`, `pane.focus`, `space.select`, `pane.split`, `pane.zoom`,
-  `pane.close`), `nextCommand`, `openOverlay`, `setAgentOrder` (the overworld's order),
-  `checking`, `appHome`, `readTextFile`, `hc`.
-- **Programs**: the music only. `music.js` runs `hc run --bg --no-parent --no-notify --rm --name
-  herdrmon-music -- sh mods/herdrmon/play.sh <mp3> <vol> <from> <to>…`, a hidden herdr-core terminal that
-  cuts byte ranges with `tail` / `head` into `$TMPDIR` and plays them with `afplay -v` (macOS); pause
-  is `hc kill` + `hc rm`. Its state is `shared("herdrmon.music")` (`{playing, n, at, since, vol, muted}`) and
-  the position is worked out from the clock. No network.
+  `spaces.js` holds pure Hoenn map / git / PR / town assignment logic (unit tested via
+  `tools/spaces.test.mjs`). `git.js` holds the `gitStore` singleton. `model.js` casts everyone
+  (spaces → towns, agents → trainers + partners, sub-agents, shells → townsfolk), so every role agrees.
+  `kit.js` holds the palette, shadowed pixel text, sprites, frames. `editions/emerald.js` is the
+  edition as plain data (towns, partner lines, trainer classes, jobs, wild pool, legendaries,
+  soundtrack tracklist and town themes). Without a role (`herdr-app check`) it renders every role
+  at once in demo mode.
+- **herdr API**: `agents`, `panes`, `spaces`, `machines`, `terminals`, `focused`, `props`, `shared` /
+  `setShared`, `run` (`agent.focus`, `pane.focus`, `space.select`, `space.move`, `space.rename`,
+  `space.close`, `pane.split`, `pane.zoom`, `pane.close`), `nextCommand`, `openOverlay`, `openUrl`,
+  `setAgentOrder` (the overworld's order), `checking`, `appHome`, `readTextFile`, `exec`, `watchFolder`,
+  `localStorage`, `hc`, `Input`, `ScrollHandle`, `FocusHandle`, `blockShown`.
+- **Programs**: local `git` (`rev-parse`, `status`) by default; `gh pr view` and `git fetch --quiet`
+  only when the user opts into `PRs` (`shared("herdrmon.net")`); and the music player (`hc run --bg
+  --no-parent --no-notify --rm --name herdrmon-music -- sh mods/herdrmon/play.sh <mp3> <vol> <from>
+  <to>…`), a hidden herdr-core terminal that cuts byte ranges with `tail` / `head` into `$TMPDIR`
+  and plays them with `afplay -v` (macOS); pause is `hc kill` + `hc rm`. Its state is
+  `shared("herdrmon.music")` (`{playing, n, at, since, vol, muted}`) and the position is worked out
+  from the clock.
 - **Art**: none in the repo. `tools/build-art.mjs` (Node, no dependencies; PNG codec in
   `tools/lib/png.mjs`) sparse-clones [pret/pokeemerald](https://github.com/pret/pokeemerald) into
   `.cache/` and bakes `mods/herdrmon/art/emerald/`: each town as one PNG from its tilesets,

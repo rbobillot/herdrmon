@@ -52,7 +52,7 @@ trap restore EXIT
 
 node -e '
 const fs = require("fs"), [src, dst] = process.argv.slice(1), l = JSON.parse(fs.readFileSync(src));
-(function walk(n) { const p = n.content?.props; if (p && ["bar", "party", "world"].includes(p.role)) p.demo = true; (n.children || []).forEach(walk); })(l);
+(function walk(n) { const p = n.content?.props; if (p && ["bar", "party-head", "party", "world"].includes(p.role)) p.demo = true; (n.children || []).forEach(walk); })(l);
 fs.writeFileSync(dst, JSON.stringify(l, null, 2));' "$REPO/layouts/Herdrmon-Emerald.json" "$DEMO"
 
 made=$(herdr-app do space.new "{\"name\":\"herdrmon\",\"folder\":\"$REPO\",\"tab\":\"fix login\"}")

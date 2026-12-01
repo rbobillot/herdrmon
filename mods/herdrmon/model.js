@@ -7,8 +7,9 @@
 //   sub-agent  → another Pokémon of that trainer, sent out of its ball
 //   shell      → a townsperson, dressed for what runs in it (a hiker builds, a scientist tests…)
 
-import { agents, panes, spaces, terminals, shared, setShared } from "herdr";
+import { agents, machines, panes, spaces, terminals, shared, setShared } from "herdr";
 import { hash, pick } from "./kit.js";
+import { assignTowns, whereOf } from "./spaces.js";
 
 export const START_LEVEL = 5;
 
@@ -37,18 +38,15 @@ const jobOf = (X, program) => {
   return null;
 };
 
-/** The town of every space: kept in shared state so it never moves, assigned in order of appearance. */
-export function towns(X, list = spaces()) {
-  const known = { ...(shared("herdrmon.towns") ?? {}) };
-  let changed = false;
-  for (const s of list) {
-    if (known[s.id] != null) continue;
-    const used = new Set(Object.values(known)), free = X.towns.findIndex((_, i) => !used.has(i));
-    known[s.id] = free >= 0 ? free : hash(s.id) % X.towns.length;
-    changed = true;
-  }
-  if (changed) setShared("herdrmon.towns", known);
-  return Object.fromEntries(list.map((s) => [s.id, X.towns[known[s.id]]]));
+/** The town of every space: kept in shared state so it never moves, assigned in order of appearance.
+ *  Linked worktrees inherit their main repo's town (with a Route sub-name); closed spaces free theirs. */
+export function towns(X, list = spaces(), gitByWhere = null, paneList = null) {
+  const ps = paneList ?? (gitByWhere ? panes() : []);
+  const gitOf = gitByWhere ? (s) => gitByWhere[whereOf(s, ps)] ?? null : () => null;
+  const prune = list.length > 0 && machines().every((m) => m.layout !== "loading");
+  const res = assignTowns(X.towns, list, shared("herdrmon.towns") ?? {}, gitOf, { prune });
+  if (res.changed) setShared("herdrmon.towns", res.known);
+  return res.towns;
 }
 
 /** Everyone, for one space or all of them. */

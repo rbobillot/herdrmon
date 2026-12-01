@@ -15,6 +15,7 @@ const ROWS = [
   ["Previous track", cmd("prev")],
   ["Track list", cmd("tracks")],
   ["Play the town's theme", cmd("theme")],
+  ["Town map (Fly)", cmd("fly")],
   ["Volume up", cmd("volume_up")],
   ["Volume down", cmd("volume_down")],
   ["Mute / unmute", cmd("mute")],

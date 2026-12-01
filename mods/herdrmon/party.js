@@ -1,41 +1,215 @@
-// The left column. Top: the shown space's team, as the game's POKéMON screen: one card per agent,
-// saying first what it works on (its tab), then who it is (partner, level, program), then its state
-// in words. Then the shells of that space, then every space as a town of the region.
-// Clicking a card focuses that agent or shell; a town selects its space.
+// The left column, top to bottom of the window:
+//   PartyHead: 40 px Emerald header matching the bar (room for macOS traffic lights, + space, Fly)
+//   Party: TEAM (shown space's agents), TOWNSFOLK (shells), and SPACES (grouped worktrees,
+//          unusual git status, optional Gym PR badges, filter, drag-to-reorder, right-click menu).
 
 import { div } from "gpui-kit";
-import { focused, run, spaces } from "herdr";
+import { Input, InputState, ScrollHandle } from "gpui-base";
+import { checking, exec, focused, machines, openOverlay, panes, run, setShared, shared, spaces } from "herdr";
 import { P, UI, txt, upper, clip, icon, walker, stateWord, animOn, shouldHop } from "./kit.js";
 import { cast, demoTown, towns } from "./model.js";
+import { gitStore, netEnabled } from "./git.js";
+import { collapseRows, filterBlocks, gymBadge, memberKey, nestSpaces, placeText, prTip, repoColor, toBlocks, whereOf } from "./spaces.js";
 
+const stop = (_e, cx) => cx.stop_propagation();
 const small = (s, color = P.shade, size = 12) => div().font_family(UI).text_size(size).text_color(color).truncate().child(String(s ?? ""));
+const miniBtn = (id, label, onClick, { active = false, tip = null } = {}) => div().id(id).flex_none().px(5).py(1)
+  .bg(active ? P.pick : P.sea).border(1).border_color(P.line).rounded(3).cursor_pointer()
+  .hover((s) => s.bg(active ? P.pick : P.seaHi))
+  .on_mouse_down("left", stop)
+  .when(!!tip, (e) => e.tooltip(tip))
+  .on_click(onClick)
+  .child(div().font_family(UI).text_size(10.5).text_color(P.paper).child(label));
 
-export default class Party {
+export class PartyHead {
   init(pr, X) { this.X = X; this.demo = !!pr.demo; }
 
   render() {
-    const X = this.X, fs = focused(), all = this.demo ? [] : spaces();
+    const X = this.X;
+    return div().id("hm-party-head").size_full().flex().items_center().justify_between().pl(84).pr(8).bg(P.emeraldLo)
+      .child(txt(X.region, { size: 15, color: P.gold, shadow: P.line }))
+      .when(!this.demo, (e) => e.child(div().flex().items_center().gap(4)
+        .child(miniBtn("hm-ph-fly", "Fly", () => openOverlay({ mod: "herdrmon", props: { role: "fly", edition: X.key }, kind: "popup", width: 660, height: 480 }), { tip: "Open Hoenn Town Map (Fly)" }))
+        .child(miniBtn("hm-ph-new", "+", () => run("space.new", {}), { tip: "New space" }))));
+  }
+}
+
+export default class Party {
+  init(pr, X, cx) {
+    this.X = X;
+    this.demo = !!pr.demo;
+    this.scroll = ScrollHandle.new();
+    this.focus = cx.focus_handle();
+    this.filtering = false;
+    this.query = "";
+    this.sel = -1;
+    this.pressed = null;
+    this.over = null;
+    this.foldedMachines = new Set();
+    this.input = InputState.new({ placeholder: "Filter spaces, branches…" });
+    this.input.on("change", () => {
+      this.query = String(this.input.value() ?? "");
+      cx.notify();
+    });
+    this.input.on("submit", () => this.selectHighlighted());
+    this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
+  }
+
+  close() {
+    this.unsub?.();
+    this.scroll?.release();
+  }
+
+  toggleFilter(cx) {
+    this.filtering = !this.filtering;
+    if (!this.filtering) {
+      this.query = "";
+      this.input.set_value("");
+    } else {
+      this.input.focus();
+      cx.timer.after(30, () => this.input?.focus());
+    }
+    cx.notify();
+  }
+
+  toggleShut(key, isShut) {
+    if (!key) return;
+    const prev = new Set(Array.isArray(shared("herdrmon.shut")) ? shared("herdrmon.shut") : []);
+    if (isShut) prev.delete(key);
+    else prev.add(key);
+    setShared("herdrmon.shut", [...prev]);
+  }
+
+  openFly() {
+    openOverlay({ mod: "herdrmon", props: { role: "fly", edition: this.X.key }, kind: "popup", width: 660, height: 480 });
+  }
+
+  openMenu(r, e, pr) {
+    const shutAll = Array.isArray(shared("herdrmon.shut")) ? shared("herdrmon.shut") : [];
+    const key = memberKey(r);
+    const p = e?.position ? { x: Math.round(e.position.x), y: Math.round(e.position.y) } : undefined;
+    openOverlay({
+      mod: "herdrmon",
+      kind: "popup",
+      width: 230,
+      height: 290,
+      ...(p ? { at: p } : {}),
+      props: {
+        role: "space-menu",
+        edition: this.X.key,
+        id: r.w.id,
+        name: r.w.name,
+        key,
+        ghost: !!r.ghost,
+        first: r.first,
+        folder: r.w.folder ?? null,
+        machine: r.w.machine ?? null,
+        git: !!r.g,
+        linked: !!r.g?.linked,
+        collapsible: !r.tree && (r.kids > 0),
+        shut: !!r.shut,
+        shutAll,
+        prNum: pr?.number ?? null,
+        prUrl: pr?.url ?? null,
+      },
+    });
+  }
+
+  selectHighlighted() {
+    const visible = this.lastFlat ?? [];
+    const target = visible[this.sel] ?? visible.find((r) => !r.ghost);
+    if (target && !target.ghost) run("space.select", { id: target.w.id });
+  }
+
+  render() {
+    const X = this.X, fs = focused(), all = this.demo ? [] : spaces(), ps = this.demo ? [] : panes();
+    const git = this.demo ? {} : gitStore.snapshot();
     const shown = this.demo ? { id: "demo", name: "demo" } : all.find((s) => s.id === fs?.space) ?? all.find((s) => s.active);
     const list = cast(X, { space: shown?.id, demo: this.demo });
     const team = list.filter((p) => p.kind === "agent"), folk = list.filter((p) => p.kind === "shell");
-    const map = this.demo ? {} : towns(X), town = this.demo ? demoTown(X) : map[shown?.id];
+    const map = this.demo ? {} : towns(X, all, git, ps);
+    const town = this.demo ? demoTown(X) : map[shown?.id];
+    const townLabel = town ? `${town.name}${town.sub ? ` · ${upper(town.sub)}` : ""}` : "";
     const anim = animOn();
-    return div().id("hm-party").size_full().flex().flex_col().gap(6).p(6).bg(P.sea).overflow_hidden()
-      .child(this.title("TEAM", town?.name ?? "", "agents in this space"))
-      .child(div().id("hm-slots").flex_none().flex().flex_col().gap(4)
-        .children(team.map((p) => this.slot(p, anim)))
-        .when(!team.length, (e) => e.child(div().p(8).bg(P.slotLo).rounded(6).child(small("No agent in this space yet. Start one and its Pokémon joins the team.", P.paper)).whitespace_normal())))
-      .when(folk.length > 0, (e) => e.child(this.title("TOWNSFOLK", "", "shells in this space"))
-        .child(div().flex_none().flex().flex_col().gap(3).children(folk.map((p) => this.townsperson(p, anim)))))
-      .when(!this.demo, (e) => e.child(this.title("SPACES", X.region, "click to travel"))
-        .child(div().id("hm-towns").flex_1().min_h(0).flex().flex_col().gap(2).overflow_y_scroll().children(all.map((s) => this.town(s, map[s.id])))));
+
+    const shutSet = new Set(Array.isArray(shared("herdrmon.shut")) ? shared("herdrmon.shut") : []);
+    const rawList = all.map((w, i) => ({ w, i, g: git[whereOf(w, ps)] ?? null }));
+    const nested = nestSpaces(rawList);
+    const blocks = filterBlocks(toBlocks(nested), this.query, (w) => map[w.id], (r) => (r.g ? gitStore.prFor(whereOf(r.w, ps)) : null));
+    const drawn = this.query ? blocks.flat().map((r) => ({ ...r, kids: 0 })) : collapseRows(blocks.flat(), shutSet);
+    this.lastFlat = drawn;
+
+    const remote = [...new Set([...drawn.map((r) => r.w.machine).filter(Boolean), ...machines().map((m) => m.name).filter(Boolean)])].sort();
+    const multiMachine = remote.length > 0;
+    const machineList = multiMachine ? [null, ...remote] : [null];
+    const spaceEls = machineList.flatMap((m) => {
+      const mine = multiMachine ? drawn.filter((r) => (r.w.machine ?? null) === m) : drawn;
+      if (!multiMachine) return mine.map((r) => this.spaceRow(r, map, ps, all));
+      if (!mine.length && this.query) return [];
+      const folded = this.foldedMachines.has(m);
+      const head = div().id(`hm-m-${m ?? "local"}`).flex_none().flex().items_center().justify_between().px(6).py(3).mt(2)
+        .bg(P.seaLo).rounded(3).cursor_pointer().hover((s) => s.bg(P.slot))
+        .on_click((_e, cx) => { folded ? this.foldedMachines.delete(m) : this.foldedMachines.add(m); cx.notify(); })
+        .child(small(`${folded ? "▸" : "▾"} ${m ?? "This computer"}`, "#c8dcf0", 11))
+        .child(small(String(mine.filter((r) => !r.ghost).length), "#a8c0d8", 11));
+      return [head, ...(folded ? [] : mine.map((r) => this.spaceRow(r, map, ps, all)))];
+    });
+
+    const netOn = netEnabled();
+    return div().size_full().pl(6).pt(6).pb(6).bg(P.emeraldLo)
+      .child(div().id("hm-party").size_full().flex().flex_col().gap(6).p(6).bg(P.sea).overflow_hidden()
+        .track_focus(this.focus)
+        .on_key_down((e, cx) => {
+          const flat = this.lastFlat ?? [];
+          if (!flat.length) return;
+          if (e.key === "down") {
+            this.sel = (this.sel + 1 + flat.length) % flat.length;
+            this.scroll.scroll_to_item(this.sel);
+            cx.notify();
+          } else if (e.key === "up") {
+            this.sel = (this.sel - 1 + flat.length) % flat.length;
+            this.scroll.scroll_to_item(this.sel);
+            cx.notify();
+          } else if (e.key === "left" || e.key === "right") {
+            const cur = flat[this.sel];
+            if (cur && !cur.tree && (cur.kids > 0 || cur.shut)) {
+              this.toggleShut(memberKey(cur), e.key === "right");
+              cx.notify();
+            }
+          } else if (e.key === "enter") {
+            this.selectHighlighted();
+          }
+        })
+        .child(this.title("TEAM", townLabel, "agents in this space"))
+        .child(div().id("hm-slots").flex_none().flex().flex_col().gap(4)
+          .children(team.map((p) => this.slot(p, anim)))
+          .when(!team.length, (e) => e.child(div().p(8).bg(P.slotLo).rounded(6).child(small("No agent in this space yet. Start one and its Pokémon joins the team.", P.paper)).whitespace_normal())))
+        .when(folk.length > 0, (e) => e.child(this.title("TOWNSFOLK", "", "shells in this space"))
+          .child(div().flex_none().flex().flex_col().gap(3).children(folk.map((p) => this.townsperson(p, anim)))))
+        .when(!this.demo, (e) => e.child(this.spacesHeader(all.length, netOn))
+          .when(this.filtering, (el) => el.child(div().flex_none().px(6).py(3).bg(P.paper).border(2).border_color(P.line).rounded(4)
+            .child(Input.new(this.input).h(22).text_size(12).text_color(P.ink))))
+          .child(div().id("hm-towns").flex_1().min_h(0).flex().flex_col().gap(2).overflow_y_scroll().track_scroll(this.scroll)
+            .on_mouse_up("left", (_e, cx) => { if (this.pressed) { this.pressed = null; this.over = null; cx.notify(); } })
+            .children(spaceEls.length ? spaceEls : [div().p(8).child(small("No matching spaces.", "#c8dcf0", 12))]))));
+  }
+
+  spacesHeader(count, netOn) {
+    return div().flex_none().flex().flex_col().px(8).py(4).bg(P.seaLo).border(2).border_color(P.line).rounded(4)
+      .child(div().flex().items_center().justify_between().gap(4)
+        .child(txt("SPACES", { size: 15, color: P.paper, shadow: P.line }))
+        .child(div().flex().items_center().gap(3)
+          .child(miniBtn("hm-sp-filter", "/", (_e, cx) => this.toggleFilter(cx), { active: this.filtering, tip: "Filter spaces" }))
+          .child(miniBtn("hm-sp-net", netOn ? "PRs on" : "PRs", () => setShared("herdrmon.net", !netOn), { active: netOn, tip: netOn ? "PR checks & git fetch enabled (click to turn off)" : "Enable GitHub PR badges & git fetch (uses network)" }))
+          .child(miniBtn("hm-sp-fly", "Map", () => this.openFly(), { tip: "Open Hoenn Town Map (Fly)" }))))
+      .child(small(`${this.X.region} · ${count} space${count === 1 ? "" : "s"}`, "#a8c0d8", 11));
   }
 
   title(left, right, hint) {
     return div().flex_none().flex().flex_col().px(8).py(4).bg(P.seaLo).border(2).border_color(P.line).rounded(4)
       .child(div().flex().items_center().justify_between().gap(6)
         .child(txt(left, { size: 16, color: P.paper, shadow: P.line }))
-        .child(txt(clip(right, 18), { size: 12, color: P.gold, shadow: P.line })))
+        .child(txt(clip(right, 20), { size: 12, color: P.gold, shadow: P.line })))
       .child(small(hint, "#a8c0d8", 11));
   }
 
@@ -63,14 +237,90 @@ export default class Party {
         .child(small(p.status === "working" ? `running ${p.program?.name}` : "idle shell")));
   }
 
-  town(s, t) {
-    const agents = s.tabs.length;
-    return div().id(`hm-town-${s.id}`).flex_none().flex().items_center().gap(6).px(6).py(3).rounded(4).cursor_pointer()
-      .bg(s.active ? P.seaHi : "#00000000").border(2).border_color(s.active ? P.gold : "#00000000").hover((e) => e.bg(P.seaHi))
-      .on_click(() => run("space.select", { id: s.id }))
+  spaceRow(r, map, ps, all) {
+    const { w, g, tree } = r;
+    const t = map[w.id];
+    const whereKey = r.ghost ? null : whereOf(w, ps);
+    const pr = whereKey && g ? gitStore.prFor(whereKey) : null;
+    const gb = gymBadge(pr);
+    const place = g ? placeText({ name: w.name, repo: g.name, branch: g.branch, tree }) : { tail: "", tip: null };
+    const color = repoColor(g?.repo ?? w.folder ?? w.id);
+    const active = Boolean(w.active || r.holdsActive);
+    const status = r.shut ? (r.hiddenStatus ?? w.status) : w.status;
+    const agents = w.tabs?.length ?? 0;
+    const collapsible = !tree && r.kids > 0;
+    const tipParts = [w.folder || g?.top, place.tip, prTip(pr)].filter(Boolean);
+    const tip = tipParts.join("\n") || null;
+
+    const prToneColor = { gold: P.gold, pass: P.working, pending: P.gold, fail: P.blocked, open: "#78c0f8", dim: P.shade };
+    const gitBits = [];
+    if (g?.ahead > 0) gitBits.push(`↑${g.ahead}`);
+    if (g?.behind > 0) gitBits.push(`↓${g.behind}`);
+    if (g?.dirty > 0) gitBits.push(`*${g.dirty}`);
+
+    const subText = r.ghost
+      ? `${r.kids} worktree${r.kids > 1 ? "s" : ""}`
+      : tree
+        ? `${r.route ?? "Route"}${place.tail ? ` · ${place.tail}` : ""} · ${agents} tab${agents === 1 ? "" : "s"}`
+        : `${t?.name ?? "ROUTE"}${place.tail ? ` · ${place.tail}` : ""} · ${agents} tab${agents === 1 ? "" : "s"}`;
+
+    const isDropTarget = this.pressed && this.over === w.id && this.pressed !== w.id;
+    const rowIdx = (this.lastFlat ?? []).indexOf(r);
+    const keySelected = rowIdx >= 0 && rowIdx === this.sel;
+
+    return div().id(`hm-town-${w.id}`).relative().flex_none().flex().items_center().gap(5)
+      .pl(tree ? 12 : 4).pr(5).py(tree ? 2 : 3).rounded(4).cursor_pointer()
+      .bg(active ? P.seaHi : keySelected ? P.slot : "#00000000")
+      .border(2).border_color(active ? P.gold : keySelected ? "#78a8d8" : "#00000000")
+      .hover((e) => e.bg(P.seaHi))
+      .when(this.pressed === w.id && this.over !== w.id, (e) => e.opacity(0.5))
+      .when(isDropTarget, (e) => e.child(div().absolute().left(0).right(0).bottom(-1).h(2).bg(P.gold)))
+      .when(!!tip, (e) => e.tooltip(tip))
+      .on_mouse_down("left", () => {
+        if (!r.ghost) { this.pressed = w.id; this.over = w.id; }
+      })
+      .on_mouse_move((_e, cx) => {
+        if (!this.pressed || r.ghost) return;
+        const src = all.find((s) => s.id === this.pressed);
+        const over = src && (src.machine ?? null) === (w.machine ?? null) ? w.id : null;
+        if (this.over !== over) { this.over = over; cx.notify(); }
+      })
+      .on_mouse_up("left", (e, cx) => {
+        const from = this.pressed, over = this.over;
+        this.pressed = null; this.over = null;
+        if (r.ghost) {
+          this.toggleShut(memberKey(r), r.shut);
+          cx.notify();
+          return;
+        }
+        if (from && over === w.id && from !== w.id) {
+          const idx = all.findIndex((s) => s.id === w.id);
+          if (idx !== -1) run("space.move", { id: from, index: idx + 1 });
+        } else if (from === w.id) {
+          run("space.select", { id: w.id });
+          if (e?.click_count === 2 && collapsible) this.toggleShut(memberKey(r), r.shut);
+        }
+        cx.notify();
+      })
+      .on_mouse_down("right", (e) => this.openMenu(r, e, pr))
+      .when(!!tree, (e) => e.child(div().flex_none().font_family(UI).text_size(11).text_color(color).child(tree)))
+      .when(!tree, (e) => e.child(div().w(3).h(22).rounded(2).flex_none().bg(color).opacity(r.ghost ? 0.5 : 1)))
       .child(div().flex().flex_col().flex_1().min_w(0)
-        .child(small(s.name, P.paper, 13))
-        .child(small(`${t?.name ?? "ROUTE"} · ${agents} tab${agents > 1 ? "s" : ""}`, "#a8c0d8", 11)))
-      .when(!!s.status, (e) => e.child(stateWord(s.status, 11)));
+        .child(div().flex().items_center().gap(4).min_w(0)
+          .child(div().flex_1().min_w(0).truncate().child(small(w.name, r.ghost ? "#c8dcf0" : P.paper, tree ? 12 : 13)))
+          .when(gitBits.length > 0, (e) => e.child(div().flex_none().font_family(UI).text_size(10.5)
+            .text_color(g?.dirty ? P.gold : "#a8c0d8").child(gitBits.join(" "))))
+          .when(!!gb, (e) => e.child(div().id(`hm-pr-${w.id}`).flex_none().px(4).rounded(3).bg(P.line).cursor_pointer()
+            .hover((s) => s.bg(P.slot))
+            .on_mouse_down("left", stop)
+            .on_click((_e, cx) => { cx.stop_propagation(); if (pr?.url) exec("open", [pr.url]).catch(() => null); })
+            .child(div().font_family(UI).text_size(10).text_color(prToneColor[gb.tone] ?? P.paper).child(gb.text)))))
+        .child(small(subText, "#a8c0d8", 11)))
+      .when(!!status, (e) => e.child(stateWord(status, 11)))
+      .when(collapsible || r.shut, (e) => e.child(div().id(`hm-fold-${w.id}`).flex_none().px(3).py(1).rounded(3).cursor_pointer()
+        .hover((s) => s.bg(P.slot))
+        .on_mouse_down("left", stop)
+        .on_click((_e, cx) => { this.toggleShut(memberKey(r), r.shut); cx.notify(); })
+        .child(div().font_family(UI).text_size(10.5).text_color("#c8dcf0").child(r.shut ? `▸${r.hidden}` : "▾"))));
   }
 }
