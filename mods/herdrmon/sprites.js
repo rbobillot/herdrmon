@@ -297,8 +297,10 @@ export default class Sprites {
           .child(div().font_family(ui).text_size(10.5).text_color("#d4e8fc").truncate().child(upper(p.displaySpecies))));
     };
 
-    const mainRows = allAgents.filter((a) => a.group === "main");
-    const otherRows = allAgents.filter((a) => a.group !== "main");
+    const allMain = allAgents.filter((a) => a.group === "main");
+    const allOther = allAgents.filter((a) => a.group !== "main");
+    const mainRows = checking() ? allMain.slice(0, 4) : allMain;
+    const otherRows = checking() ? allOther.slice(0, 2) : allOther;
 
     const preview = selPartner.customFile
       ? customSprite(selPartner.customFile, 64, false, "hm-sp-preview")

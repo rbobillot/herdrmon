@@ -6,21 +6,21 @@
 import { div, svg } from "gpui-kit";
 import { ScrollHandle } from "gpui-base";
 import { checking, focused, machines, openOverlay, panes, run, setShared, shared, spaces, window } from "herdr";
-import { DEFAULT_REGION_FONT, P, animOn, clip, openUrl, partnerIcon, regionFont, shouldHop, stateWord, txt, uiFont, upper, walker } from "./kit.js";
+import { P, animOn, clip, openUrl, partnerIcon, regionFont, regionSize, shouldHop, stateWord, txt, uiFont, uiSz, upper, walker } from "./kit.js";
 import { cast, demoSpaces, demoTown, towns } from "./model.js";
 import { gitStore } from "./git.js";
 import { SPACE_SORTS, collapseRows, gymBadge, memberKey, nestSpaces, pinKeyOf, placeText, prTip, repoColor, sortBlocks, toBlocks, whereOf } from "./spaces.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 const cleanTitle = (s) => String(s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
-const small = (s, color = P.shade, size = 12) => div().font_family(uiFont()).text_size(size).text_color(color).truncate().child(String(s ?? ""));
+const small = (s, color = P.shade, size = 12) => div().font_family(uiFont()).text_size(uiSz(size)).text_color(color).truncate().child(String(s ?? ""));
 const miniBtn = (id, label, onClick, { active = false, tip = null } = {}) => div().id(id).flex_none().px(5).py(1)
   .bg(active ? P.pick : P.sea).border(1).border_color(P.line).rounded(3).cursor_pointer()
   .hover((s) => s.bg(active ? P.pick : P.seaHi))
   .on_mouse_down("left", stop)
   .when(!!tip, (e) => e.tooltip(tip))
   .on_click(onClick)
-  .child(div().font_family(uiFont()).text_size(10.5).text_color(P.paper).child(label));
+  .child(div().font_family(uiFont()).text_size(uiSz(10.5)).text_color(P.paper).child(label));
 
 export class PartyHead {
   init(pr, X) { this.X = X; this.demo = !!pr.demo; }
@@ -31,13 +31,11 @@ export class PartyHead {
     const w = window();
     // On macOS with titlebar: "none" outside native fullscreen, system traffic lights sit on the left.
     const macTraffic = w?.platform === "macos" && w?.titlebar === "none" && !w?.fullscreen;
-    const gutter = macTraffic ? 78 : 10;
-    const rf = regionFont();
-    const titleSize = rf === DEFAULT_REGION_FONT ? 10 : 15;
+    const gutter = macTraffic ? 74 : 10;
     return div().id("hm-party-head").size_full().flex().items_center().justify_between().bg(P.emeraldLo)
       .child(div().w(gutter).flex_none())
       .child(div().flex_1().min_w(0).flex().justify_center()
-        .child(txt(X.region, { size: titleSize, color: P.gold, shadow: P.line, font: rf })))
+        .child(txt(X.region, { size: regionSize(), color: P.gold, shadow: P.line, font: regionFont(), scale: false })))
       .child(empty
         ? div().flex_none().flex().items_center().gap(4).pr(8)
           .child(miniBtn("hm-ph-fly", "Fly", () => openOverlay({ mod: "herdrmon", props: { role: "fly", edition: X.key }, kind: "popup", width: 660, height: 480 }), { tip: "Town Map (Fly) — jump to a space" }))
@@ -251,7 +249,7 @@ export default class Party {
       .on_click((_e, cx) => this.toggleSection("spaces", cx))
       .child(div().flex().items_center().justify_between().gap(4)
         .child(div().flex().items_center().gap(5)
-          .child(div().font_family(ui).text_size(12).text_color("#a8c0d8").child(shut ? "▸" : "▾"))
+          .child(div().font_family(ui).text_size(uiSz(12)).text_color("#a8c0d8").child(shut ? "▸" : "▾"))
           .child(svg("mods/herdrmon/icons/folder.svg").size(13).flex_none().text_color(P.gold))
           .child(txt("SPACES", { size: 15, color: P.paper, shadow: P.line })))
         .child(div().flex().items_center().gap(3)
@@ -266,7 +264,7 @@ export default class Party {
       .on_click((_e, cx) => this.toggleSection(key, cx))
       .child(div().flex().items_center().justify_between().gap(6)
         .child(div().flex().items_center().gap(5)
-          .child(div().font_family(uiFont()).text_size(12).text_color("#a8c0d8").child(shut ? "▸" : "▾"))
+          .child(div().font_family(uiFont()).text_size(uiSz(12)).text_color("#a8c0d8").child(shut ? "▸" : "▾"))
           .when(!!iconPath, (e) => e.child(svg(iconPath).size(13).flex_none().text_color(P.gold)))
           .child(txt(left, { size: 16, color: P.paper, shadow: P.line })))
         .child(txt(clip(right, 20), { size: 12, color: P.gold, shadow: P.line })))
@@ -425,7 +423,7 @@ export default class Party {
         cx.notify();
       })
       .on_mouse_down("right", (e) => this.openMenu(r, e, pr, pinned))
-      .when(!!tree, (e) => e.child(div().flex_none().font_family(ui).text_size(11).text_color(color).child(tree)))
+      .when(!!tree, (e) => e.child(div().flex_none().font_family(ui).text_size(uiSz(11)).text_color(color).child(tree)))
       .when(!tree, (e) => e.child(div().w(3).h(22).rounded(2).flex_none().bg(color).opacity(r.ghost ? 0.5 : 1)))
       .child(div().flex().flex_col().flex_1().min_w(0)
         .child(div().flex().items_center().gap(4).min_w(0)
@@ -436,19 +434,19 @@ export default class Party {
             .on_click((_e, cx) => { cx.stop_propagation(); if (!this.demo) this.togglePin(pinKey); })
             .child(svg("mods/herdrmon/icons/pin.svg").size(11).text_color(P.gold))))
           .child(div().flex_1().min_w(0).truncate().child(small(w.name, r.ghost ? "#c8dcf0" : P.paper, tree ? 12 : 13)))
-          .when(gitBits.length > 0, (e) => e.child(div().flex_none().font_family(ui).text_size(10.5)
+          .when(gitBits.length > 0, (e) => e.child(div().flex_none().font_family(ui).text_size(uiSz(10.5))
             .text_color(g?.dirty ? P.gold : "#a8c0d8").child(gitBits.join(" "))))
           .when(!!gb, (e) => e.child(div().id(`hm-pr-${w.id}`).flex_none().px(4).rounded(3).bg(P.line).cursor_pointer()
             .hover((s) => s.bg(P.slot))
             .on_mouse_down("left", stop)
             .on_click((_e, cx) => { cx.stop_propagation(); if (pr?.url) openUrl(pr.url); })
-            .child(div().font_family(ui).text_size(10).text_color(prToneColor[gb.tone] ?? P.paper).child(gb.text)))))
+            .child(div().font_family(ui).text_size(uiSz(10)).text_color(prToneColor[gb.tone] ?? P.paper).child(gb.text)))))
         .child(small(subText, "#a8c0d8", 11)))
       .when(!!status, (e) => e.child(stateWord(status, 11)))
       .when(collapsible || r.shut, (e) => e.child(div().id(`hm-fold-${w.id}`).flex_none().px(3).py(1).rounded(3).cursor_pointer()
         .hover((s) => s.bg(P.slot))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { this.toggleShut(memberKey(r), r.shut); cx.notify(); })
-        .child(div().font_family(ui).text_size(10.5).text_color("#c8dcf0").child(r.shut ? `▸${r.hidden}` : "▾"))));
+        .child(div().font_family(ui).text_size(uiSz(10.5)).text_color("#c8dcf0").child(r.shut ? `▸${r.hidden}` : "▾"))));
   }
 }
