@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/rbobillot/herdrmon/compare/v0.8.0...v0.9.0) (2026-12-01)
+
+
+### Features
+
+* add LLM Wiki, auto-update rule, skill, and lint script ([#35](https://github.com/rbobillot/herdrmon/issues/35)) ([4601565](https://github.com/rbobillot/herdrmon/commit/46015651cee193e80b0ded8c4af69e60ebd5790f))
+
 ## [0.8.0](https://github.com/rbobillot/herdrmon/compare/v0.7.0...v0.8.0) (2026-12-01)
 
 
