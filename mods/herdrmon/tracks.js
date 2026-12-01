@@ -12,12 +12,13 @@ const stop = (_e, cx) => cx.stop_propagation();
 
 export default class Tracks {
   init(pr, X, cx) {
-    this.X = X; this.index = null; this.sel = null; this.scrolled = false;
+    this.X = X; this.index = null; this.loaded = false; this.sel = null; this.scrolled = false;
     this.focus = cx.focus_handle();
     this.scroll = ScrollHandle.new();
     this.focus.focus();
     cx.spawn(async (cx) => {
       this.index = await music.loadIndex(X.key);
+      this.loaded = true;
       if (this.index) {
         this.sel = music.position(this.index).n;
         this.focus.focus();
@@ -31,7 +32,28 @@ export default class Tracks {
 
   render(cx) {
     const X = this.X, ix = this.index;
-    if (!ix) return div().p(12).bg(P.paper).size_full().track_focus(this.focus).child(txt("No soundtrack indexed: see the README, Music.", { size: 14 }).whitespace_normal());
+    if (!ix) {
+      const cmdBox = (label, cmd) => div().flex().flex_col().gap(2).px(8).py(6).bg(P.seaLo).border(1).border_color("#4a88c8").rounded(4)
+        .child(div().font_family(UI).text_size(11.5).text_color(P.gold).child(label))
+        .child(div().font_family(UI).text_size(11).text_color(P.paper).whitespace_normal().child(cmd));
+      return div().id("hm-tracks-empty").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
+        .track_focus(this.focus)
+        .on_key_down((e) => { if (e.key === "escape" || e.keystroke === "escape") closeOverlay(props()?.overlay); })
+        .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
+          .child(txt(`${X.title} SOUNDTRACK`, { size: 16, color: P.paper, shadow: P.line }))
+          .child(div().font_family(UI).text_size(11.5).text_color("#d4e8fc").child(this.loaded ? "Not indexed" : "Loading…")))
+        .child(div().flex_1().flex().flex_col().gap(8).p(10)
+          .child(div().font_family(UI).text_size(12.5).text_color(P.paper).whitespace_normal()
+            .child("The repo doesn't ship copyrighted audio. Bring your own soundtrack in any of three ways, then toggle layouts (⌃⇧L twice):"))
+          .child(cmdBox("1. Full-soundtrack file (auto-detected *Emerald*Soundtrack* in ~/Downloads or ~/Music)",
+            "tools/install.sh --music <file.mp3>\nYouTube source: https://www.youtube.com/watch?v=iLd1OoCQNLs"))
+          .child(cmdBox("2. Any long audio + YouTube-chapter timestamps (or <name>.tracks beside the audio)",
+            "tools/install.sh --music <audio> --tracks <timestamps.txt>"))
+          .child(cmdBox("3. Folder of per-track files (mp3, m4a, wav, aiff, flac)",
+            "tools/install.sh --music <folder/>"))
+          .child(div().font_family(UI).text_size(11).text_color("#a8c0d8").whitespace_normal()
+            .child("See README (Music) for details and asking your agent to fetch the Emerald audio + timestamps.")));
+    }
     const p = music.position(ix); this.n = p.n;
     if (this.sel == null) this.sel = p.n;
     if (!this.scrolled) { this.scrolled = true; this.scroll.scroll_to_item(this.sel); }
@@ -40,6 +62,7 @@ export default class Tracks {
     const speaker = muted ? "🔇" : p.vol < 50 ? "🔈" : "🔊";
     const shown = spaces().find((s) => s.id === focused()?.space) ?? spaces().find((s) => s.active);
     const town = towns(X)[shown?.id], theme = town && X.soundtrack.towns[town.key];
+    const themeIdx = music.trackIndex(ix, theme);
 
     const ctrl = (id, label, onClick, { active = false, tip = null } = {}) => div().id(id)
       .flex_none().px(7).py(2).rounded(3).border(2).border_color(active ? P.gold : P.line).cursor_pointer()
@@ -90,8 +113,8 @@ export default class Tracks {
           .child(ctrl("hm-tr-vdown", "−", (_e, c) => music.setVolume(ix, p.vol - 10, c), { tip: "Volume down" }))
           .child(div().w(36).flex().justify_center().font_family(UI).text_size(12).text_color(muted ? "#88a8c8" : P.paper).child(`${p.vol}%`))
           .child(ctrl("hm-tr-vup", "+", (_e, c) => music.setVolume(ix, p.vol + 10, c), { tip: "Volume up" }))))
-      .when(!!theme, (e) => e.child(div().id("hm-theme").px(10).py(6).bg("#2f6dad").border_b(2).border_color(P.line).cursor_pointer().hover((s) => s.bg(P.seaHi))
-        .on_click(() => { this.sel = theme - 1; music.play(ix, theme - 1); })
+      .when(themeIdx >= 0, (e) => e.child(div().id("hm-theme").px(10).py(6).bg("#2f6dad").border_b(2).border_color(P.line).cursor_pointer().hover((s) => s.bg(P.seaHi))
+        .on_click(() => { this.sel = themeIdx; music.play(ix, themeIdx); })
         .child(txt(`▶ Play ${town.name}'s theme`, { size: 14, color: P.gold, shadow: P.line }))))
       .child(div().id("hm-tr-list").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll).children(ix.tracks.map(row)));
   }

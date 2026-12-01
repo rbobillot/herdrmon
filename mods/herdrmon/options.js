@@ -80,8 +80,11 @@ export default class Options {
       const ix = this.index;
       if (!ix) {
         return div().id("hm-opt-music-empty").px(10).py(6).bg(P.sea).flex().items_center().justify_between().gap(8)
+          .when(this.loaded, (e) => e.cursor_pointer().hover((s) => s.bg(P.seaHi)).on_click(() => this.openTracks())
+            .tooltip("Click to see how to add your soundtrack (single file, --tracks, or folder)"))
           .child(div().font_family(UI).text_size(12.5).text_color(P.paper).child("Soundtrack"))
-          .child(div().font_family(UI).text_size(11).text_color("#a8c0d8").child(this.loaded ? "Not installed" : "Loading…"));
+          .child(div().font_family(UI).text_size(11).text_color(this.loaded ? P.gold : "#a8c0d8")
+            .child(this.loaded ? "No soundtrack: see README ›" : "Loading…"));
       }
       const p = music.position(ix), t = ix.tracks[p.n];
       const muted = p.muted || p.vol === 0;

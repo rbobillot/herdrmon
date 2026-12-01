@@ -52,7 +52,8 @@ export default class Bar {
     else if (c === "theme") {
       const s = spaces().find((x) => x.id === focused()?.space) ?? spaces().find((x) => x.active);
       const t = towns(X, spaces(), gitStore.snapshot())[s?.id], n = t && X.soundtrack.towns[t.key];
-      if (n) music.play(ix, n - 1);
+      const idx = music.trackIndex(ix, n);
+      if (idx >= 0) music.play(ix, idx);
     }
   }
 
@@ -117,6 +118,12 @@ export default class Bar {
       .when(!!w.text, (e) => e.child(txt(w.text, { size: 14, color: w.kind === "rain" ? "#a8d0ff" : "#ffd070", shadow: P.line })))
       .when(waiting.length > 0, (e) => e.child(waitChip()))
       .child(div().font_family(UI).text_size(13).text_color(P.paper).child(`${w.working} working`))
+      .when(!this.demo && this.loaded && !this.index, (e) => e.child(div().id("hm-no-music").flex_none().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
+        .cursor_pointer().hover((s) => s.bg(P.sea))
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.optionsBounds = e.bounds ?? null; })
+        .on_click(() => this.openTracks())
+        .tooltip("No soundtrack indexed — see README (Music) or click for install commands")
+        .child(div().font_family(UI).text_size(11.5).text_color("#a8c0d8").child("♪ no soundtrack: see README"))))
       .child(txt(clock, { size: 16, color: P.paper, shadow: P.line }))
       .child(div().id("hm-options").flex_none().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
         .cursor_pointer().hover((s) => s.bg(P.sea))

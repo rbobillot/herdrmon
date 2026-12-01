@@ -48,7 +48,7 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 <summary>Uninstall &amp; permissions summary</summary>
 
 - **Remove:** delete `layouts/Herdrmon-Emerald.json`, `themes/Herdrmon-Emerald.json`, and `mods/herdrmon/` from `~/.config/herdr-app/`.
-- **Runs locally:** `git` (`rev-parse`, `status`, `.git` watching) for worktrees; `hc run … play.sh` (`tail`, `head`, `afplay` on macOS) only when playing your soundtrack MP3.
+- **Runs locally:** `git` (`rev-parse`, `status`, `.git` watching) for worktrees; `hc run … play.sh` (`tail`, `head`, `afplay` / `AVAudioPlayer` on macOS) only when playing your soundtrack.
 - **Network:** off by default outside the first-time `pokeemerald` clone in `tools/install.sh`. **PRs & git fetch** (`gh pr view` and periodic `git fetch`, toggled in **Herdrmon ▾** or a space's right-click menu) only runs when enabled.
 
 </details>
@@ -129,17 +129,39 @@ Run via `herdr-app do herdrmon.<command>`, or merge [`KEYS.json`](KEYS.json) int
 </details>
 
 <details>
-<summary>Music — adding your Emerald soundtrack MP3</summary>
+<summary>Music — adding your soundtrack (single file, timestamps, or folder)</summary>
 
-The soundtrack MP3 isn't in the repo. With none indexed, the player shows "Not installed".
+The repo doesn't ship copyrighted audio. With none indexed, the bar and **Herdrmon ▾** show
+**No soundtrack: see README** (clicking it opens the setup card). Add your own in any of three
+ways, then toggle layouts (`ctrl-shift-l` twice) so Herdr loads `mods/herdrmon/music/emerald.json`
+(kept out of git):
 
-1. Get a full-soundtrack MP3 matching the tracklist of [this video](https://www.youtube.com/watch?v=iLd1OoCQNLs).
-2. Name it `*Emerald*Soundtrack*.mp3` in `~/Downloads` or `~/Music`, or pass its path:
-   `tools/install.sh --music <file.mp3>`.
-3. Switch layouts (`ctrl-shift-l` twice) to load the index.
+1. **Full-soundtrack file (built-in Emerald tracklist):**
+   - Matches the tracklist of [this Emerald soundtrack video](https://www.youtube.com/watch?v=iLd1OoCQNLs)
+     (you can ask your agent to download the audio and timestamps from that video into `~/Music`).
+   - Name it `*Emerald*Soundtrack*.mp3` (or `.m4a` / `.flac` / `.wav` / `.aiff`) in `~/Downloads` or
+     `~/Music`, or pass its path:
+     ```sh
+     tools/install.sh --music <file.mp3>
+     ```
+2. **Any long audio file + YouTube-chapter timestamps:**
+   - Paste timestamps (`0:00 Title Screen`, `2:15 Littleroot Town`, `1:23:45 Credits`) into a file
+     and pass `--tracks`, or save `<audio-basename>.tracks` right next to the audio file:
+     ```sh
+     tools/install.sh --music <audio-file> --tracks <timestamps.txt>
+     ```
+   - Works for any edition (`--edition <key>`) without touching `editions/*.js`. MP3s snap starts
+     to preceding silence gaps; `.m4a`, `.wav`, `.aiff`, and `.flac` use exact timestamps.
+3. **A folder of per-track files:**
+   - Point `--music` at a folder of individual tracks (`.mp3`, `.m4a`, `.wav`, `.aiff`, `.flac`):
+     ```sh
+     tools/install.sh --music <folder/>
+     ```
+   - Matches files strictly by leading track number first (`001 Title Screen.mp3`), then
+     unambiguously by name, and reports any unmatched files or missing tracks without guessing.
 
-`tools/music-index.mjs` snaps track starts to preceding silences, and `play.sh` cuts byte ranges
-with `tail`/`head` for `afplay` (macOS) in a hidden `herdrmon-music` terminal. Leaving the layout stops it.
+`play.sh` runs in a hidden `herdr-core` terminal (`herdrmon-music`) using `afplay` / `AVAudioPlayer`
+on macOS; leaving the layout stops playback.
 
 </details>
 
