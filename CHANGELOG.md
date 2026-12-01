@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0](https://github.com/rbobillot/herdrmon/compare/v0.1.0...v0.2.0) (2026-12-01)
+
+
+### Features
+
+* a key list popup (Keys button, herdrmon.keys, ctrl-shift-k) ([#7](https://github.com/rbobillot/herdrmon/issues/7)) ([a8949a5](https://github.com/rbobillot/herdrmon/commit/a8949a51a8b330df90551319e49d0887806e06cb))
+* say when there is no soundtrack, and how to add it ([#10](https://github.com/rbobillot/herdrmon/issues/10)) ([a63499e](https://github.com/rbobillot/herdrmon/commit/a63499e71d78ddc253b773ee9e1416f790f9b5a1))
+
+
+### Documentation
+
+* switch layout and back after an update, so the new mod loads ([#12](https://github.com/rbobillot/herdrmon/issues/12)) ([5404a65](https://github.com/rbobillot/herdrmon/commit/5404a65d129410ed507532769eb36bb3c5de7306))
+
 ## 0.1.0 (2026-12-01)
 
 
