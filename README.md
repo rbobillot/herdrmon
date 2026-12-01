@@ -106,6 +106,7 @@ game's palettes, window frames and field effects. No dependencies beyond Node.
 | Top bar | ⏮ ⏯ ⏭ | previous track (or the start of this one, after 3 s), play/pause, next track |
 | Top bar | the track's name | opens the track list: click a track to play from it, or the shown town's theme at the top |
 | Top bar | **Frame N** | the next of the game's 20 text-window frames, around the terminal and the message box |
+| Top bar | **Keys** | opens the key list: what each command is bound to in your `keys.json`, or "not bound" |
 | Pane header | ▸ ▾ □ ✕ | split right, split down, zoom, close |
 | Anywhere else on the top bar | drag / double-click | moves / maximises the window |
 
@@ -123,6 +124,7 @@ terminal with `herdr-app do herdrmon.<command>`. They reach the layout while it 
 | `herdrmon.theme` | play the shown town's theme |
 | `herdrmon.rayquaza` | summon Rayquaza's flyover (it also comes by itself when all the work is done) |
 | `herdrmon.frame` | the next window frame type |
+| `herdrmon.keys` | open the key list |
 
 Herdr's own layout commands work on its blocks: `layout.toggle` with `world` (the overworld),
 `party` (the left column) or `bar`.
@@ -141,6 +143,7 @@ to: it checks you don't use those keys already):
 | `ctrl-shift-y` | `herdrmon.theme` |
 | `ctrl-shift-r` | `herdrmon.rayquaza` |
 | `ctrl-shift-o` | `herdrmon.frame` |
+| `ctrl-shift-k` | `herdrmon.keys` |
 | `ctrl-shift-j` | show / hide the overworld |
 | `ctrl-shift-b` | show / hide the left column |
 
