@@ -1,0 +1,25 @@
+---
+description: Keep the Herdrmon LLM Wiki (docs/wiki/) synchronized with code, tools, layouts, and keybindings
+globs:
+  - mods/**
+  - tools/**
+  - layouts/**
+  - KEYS.json
+alwaysApply: false
+---
+
+# Herdrmon LLM Wiki Maintenance
+
+This repository maintains a Karpathy-style LLM Wiki under `docs/wiki/`:
+
+- Read `docs/wiki/index.md` before planning or making non-trivial edits.
+- When you modify behavior, roles, state keys, CLI tools, layouts, or key bindings under `mods/`, `tools/`, `layouts/`, or `KEYS.json`:
+  1. Update every impacted page in `docs/wiki/*.md` so symbol names, file paths, state keys, and invariants stay accurate.
+  2. Update `docs/wiki/index.md` if you add, remove, or rename a page.
+  3. Append a concise dated bullet to `docs/wiki/log.md`.
+- Do not modify Herdr gallery/store paths (`layouts/`, `mods/`, `RECIPE.md`, `preview.png`) solely for wiki housekeeping.
+- Verify before finishing:
+
+```sh
+node tools/wiki-lint.mjs
+```

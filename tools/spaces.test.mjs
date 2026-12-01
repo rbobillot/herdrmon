@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as S from "../mods/herdrmon/spaces.js";
 import { isShiny, SHINY_ODDS } from "../mods/herdrmon/shiny.js";
 import { matchTrackFiles, parseAfinfoDuration, parseTimestamp, parseTracksFile } from "../tools/lib/music.mjs";
+import { lintWiki } from "../tools/wiki-lint.mjs";
 
 test("parseRevParse detects main checkout vs linked worktree", () => {
   const main = S.parseRevParse("/Users/a/repo\n/Users/a/repo/.git\nmain\n");
@@ -182,4 +183,10 @@ test("matchTrackFiles uses strict numbers first, then exact/unambiguous fuzzy na
   assert.deepEqual(res.unmatchedTracks.map((t) => t.n), [4]);
   assert.deepEqual(res.unmatchedFiles, ["bonus_mystery_track.mp3"]);
   assert.equal(parseAfinfoDuration("estimated duration: 142.385442 sec"), 142.385442);
+});
+
+test("lintWiki passes on the repository wiki with zero broken links or orphans", () => {
+  const res = lintWiki();
+  assert.equal(res.ok, true, res.errors.join("; "));
+  assert.ok(res.pages.length >= 8);
 });

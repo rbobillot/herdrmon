@@ -1,0 +1,48 @@
+# Architecture & UI Roles
+
+Herdrmon is a single Herdr mod (`mods/herdrmon/main.js`) paired with one layout (`layouts/Herdrmon-Emerald.json`) and one theme (`themes/Herdrmon-Emerald.json`). Every UI surface is a role class instantiated by `Herdrmon` based on `props.role` (defaulting to `PaneHead` when `props.pane` is set).
+
+When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiates **all 13 roles at once** with `{ demo: true }` so static analysis and rendering checks exercise every view.
+
+## Layout Grid (`layouts/Herdrmon-Emerald.json`)
+
+- **Root**: horizontal row (`#186840`, `titlebar: "none"`, traffic lights at `[16, 19]`).
+- **Left column (`party`)**: `340 px` (`240–460` resizable bounds):
+  - `party-head` (`40 px`, `window_drag: true`): `PartyHead`
+  - `party-body`: `Party`
+- **Right column (`workspace`)**:
+  - `bar` (`40 px`, `window_drag: true`): `Bar`
+  - `middle` (`arena`): `frame-top`, `arena-row` (`frame-left`, `main` active tab with `pane.header` `30 px` `PaneHead`, `frame-right`), `frame-bottom` (`16 px` each, `Frame` role with `props.side`).
+  - `world` (`340 px`, `160–640` resizable bounds): `World`
+
+## Mod Roles (`mods/herdrmon/main.js`)
+
+| Role (`props.role`) | File | Kind | Purpose |
+|---|---|---|---|
+| `bar` | `bar.js` | Block | Map sign (opens Fly), responsive `tabsStrip` + `Tabs (N) ▾` overflow, weather text, pulsing `N needs you!` chip, working count, missing-soundtrack chip, clock, `Herdrmon ▾` menu, `Settings`. |
+| `party-head` | `party.js` (`PartyHead`) | Block | `HOENN` header with traffic-light left padding (`pl(80)`); shows `Fly` and `+ New` buttons when `spaces().length === 0`. |
+| `party` | `party.js` (`Party`) | Block | Collapsible `TEAM` (with split-pane `tabGroup`), `TOWNSFOLK` (shells), and `SPACES` (worktree tree, PR badges, pins, sort indicator, `Fly` / `+ New`, keyboard nav, drag-reorder in `Manual` sort, right-click menu). |
+| `world` | `world.js` | Block | Town map viewport, trainers/partners/sub-agents/wild Pokémon, level-up & evolution observer, emotes, weather, Rayquaza flyover, message box. |
+| `pane` | `pane.js` (`PaneHead`) | Pane header | Battle name box: partner icon, `★` if shiny, species + `Lv`, status chip (or townsperson + shell), tab/folder, split/zoom/close buttons. Supports `demo: true` for screenshots. |
+| `frame` | `main.js` (`Frame`) | Block | Crops one side (`top`/`bottom`/`left`/`right`) of the active text window frame (`1–20`). |
+| `options` | `options.js` | Popup | `Herdrmon ▾` settings menu: Soundtrack status/transport/volume, `Agent sprites…`, `Animations`, `PRs & git fetch`, `Sort spaces`, `Window frame`, `Key bindings…`. |
+| `tracks` | `tracks.js` | Popup | Full soundtrack list, transport/volume controls, town theme button, and setup instructions when no soundtrack is indexed. |
+| `fly` | `fly.js` | Popup | Hoenn Town Map with interactive town badges, search filter (space, town, branch, PR), keyboard selection, and `space.select`. |
+| `sprites` | `sprites.js` | Dialog | Gen 1–3 Pokémon picker (#001–#386, memoized filter, paginated `24/page`, capped to `8` during `checking()`) and custom sprite uploader. |
+| `space-menu` | `menu.js` | Popup | Right-click context menu for spaces/ghosts: pin/unpin, collapse/expand worktrees, open PR, new/open/remove worktree, rename, `PRs & git fetch` toggle, two-click close. |
+| `tabs` | `tabs.js` | Popup | `Tabs (N) ▾` overflow list with active/status indicators, running agent/shell details, `+ New`, and close `×`. |
+| `keys` | `keys.js` | Popup | Displays current bindings for `herdrmon.*` actions read live from `keys()`. |
+
+## Shared UI Kit (`mods/herdrmon/kit.js`)
+
+- Scale constants: `D = 2` (art is baked `×4` in `tools/build-art.mjs` and drawn at `×2` logical px for Retina sharpness).
+- Palette `P` and status condition tags `COND` (`PAR`, `SLP`, `LV↑`).
+- Sprite helpers: `cell()`, `flick()` (clamped opacity loops `on`/`off` — no timers), `walker()`, `icon(X, species, hop, id, scale, shiny)`, `front(X, species, size, shiny)`, `customSprite()`, `partnerIcon()`, `effect()`, `shinySparkle()`.
+- Frame helpers: `frameT()` (zoom-snapped `8 * D` thickness so `256:1` edge strips don't drift), `frame()`, `textWindow()`.
+- Animation gating: `animPref()`, `blockShown(id)`, `animOn(block)`, `shouldHop(p, anim)`.
+
+## Related Pages
+
+- [Model & Cast](model-and-cast.md)
+- [Overworld & Weather](overworld-and-weather.md)
+- [State & Invariants](state-and-invariants.md)
