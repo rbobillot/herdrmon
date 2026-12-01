@@ -4,6 +4,8 @@ Pokémon-game layouts for [Herdr](https://herdr.dev). Your coding agents become 
 real Pokémon town, drawn from the game's own maps, with their partner Pokémon at their side.
 First edition: **Emerald** (Hoenn).
 
+![Herdrmon: the party screen, a terminal in the game's text window and Littleroot Town](docs/herdrmon.png)
+
 - **Every space is a town** of Hoenn: Littleroot, Oldale, Petalburg, Rustboro… rendered tile by
   tile from the game's map data.
 - **Every agent is a trainer with a partner Pokémon.** The partner comes from the program:
@@ -19,6 +21,11 @@ First edition: **Emerald** (Hoenn).
 - **The left column is the POKéMON party screen**, panes wear the battle name box (level,
   status), and the terminal sits in the game's text window frame: **Frame N** cycles its 20 types.
 - **The soundtrack plays in the bar**, track by track, from your own MP3 (see Music).
+
+![Rayquaza crosses the sky over Littleroot, in text window frame 5](docs/rayquaza.png)
+
+The screenshots use the layout's demo cast (`demo: true` in a block's props), not anyone's real
+projects.
 
 See [DESIGN.md](DESIGN.md) for the full mapping, the roadmap and the plan for other editions
 (Ruby, Sapphire, FireRed, Crystal, Gold, Silver, Red, Blue, Yellow…).
@@ -39,7 +46,7 @@ herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'
 
 ### Where the art comes from
 
-None of the games' art is in this repository. The first install fetches the
+None of the games' art is in this repository, apart from the screenshots. The first install fetches the
 [pret/pokeemerald](https://github.com/pret/pokeemerald) decompilation (a sparse, art-only
 checkout into `.cache/`) and `tools/build-art.mjs` bakes it locally: towns from tilesets,
 metatiles and map data, overworld sprites, party icons and battle sprites recoloured with the
@@ -121,6 +128,6 @@ terminal named `herdrmon-music`. Leaving the layout stops it.
 
 Code MIT. Font: Pixelify Sans (SIL Open Font License, in `mods/herdrmon/fonts/`).
 Pokémon and all its art are © Nintendo, Creatures Inc. and GAME FREAK inc. Herdrmon is an
-unaffiliated fan project and ships none of it. Inspired by
+unaffiliated fan project and ships none of it, beyond the two screenshots in `docs/`. Inspired by
 [World of Codecraft](https://github.com/kevinpardo/world-of-codecraft) and
 [Office](https://github.com/zuccs/herdr-office-layout).
