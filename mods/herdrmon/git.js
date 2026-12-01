@@ -30,7 +30,8 @@ class GitStore {
     this.prs = {};        // whereKey -> { branch, at, pr }
     this.checkedAt = {};  // whereKey -> ms (Phase 2 status timestamp)
     this.fetchedAt = {};  // repoKey -> ms
-    this.watching = new Set();
+    this.revRetryAt = {}; // whereKey -> ms (backoff on transient probeRev failure)
+    this.watching = new Map(); // commonDir -> owner cx
     this.subs = new Set();
     this.at = {};         // spaceId -> whereKey
     this.busy = {};       // paneId -> boolean
@@ -40,6 +41,15 @@ class GitStore {
     this.branchHint = {}; // whereKey -> branch from spaces()
     this.direnv = undefined;
     this.started = false;
+    this.running = false;
+    this.netRunning = false;
+    this.timerCx = null;
+    this.runCx = null;
+    this.netCx = null;
+    this.scanGen = 0;
+    this.netGen = 0;
+    this.notifyPending = false;
+    this.cacheLoaded = false;
     this.loadCache();
   }
 
@@ -48,24 +58,64 @@ class GitStore {
       const raw = typeof localStorage !== "undefined" ? localStorage.getItem(CACHE_KEY) : null;
       if (!raw) return;
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) this.git = parsed;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        for (const [k, v] of Object.entries(parsed)) {
+          if (!(k in this.git)) this.git[k] = v;
+        }
+        this.cacheLoaded = true;
+      }
     } catch { /* ignore corrupt cache */ }
   }
 
   saveCache() {
     try {
       if (typeof localStorage === "undefined") return;
-      const entries = Object.entries(this.git).slice(-150);
-      localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
+      const live = new Set(Object.values(this.at));
+      const entries = Object.entries(this.git);
+      const kept = entries.length <= 200
+        ? entries
+        : [...entries.filter(([k]) => live.has(k)), ...entries.filter(([k]) => !live.has(k)).slice(-(200 - Math.min(200, live.size)))];
+      localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(kept)));
     } catch { /* ignore */ }
   }
 
   subscribe(cx) {
     if (!cx) return () => {};
+    if (!this.cacheLoaded) this.loadCache();
     this.subs.add(cx);
     this.ensureStarted();
     this.tick();
-    return () => this.subs.delete(cx);
+    return () => {
+      this.subs.delete(cx);
+      for (const [dir, owner] of this.watching) {
+        if (owner === cx) this.watching.delete(dir);
+      }
+      if (this.timerCx === cx) {
+        this.timerCx = null;
+        this.started = false;
+      }
+      if (this.runCx === cx) {
+        this.runCx = null;
+        this.running = false;
+        this.scanGen++;
+      }
+      if (this.netCx === cx) {
+        this.netCx = null;
+        this.netRunning = false;
+        this.netGen++;
+      }
+      if (this.subs.size > 0) {
+        if (!this.started) this.ensureStarted();
+        if (!this.running && (this.pendingRev.size || this.pendingStat.size)) {
+          this.schedule(new Set(), new Set());
+        }
+        for (const g of Object.values(this.git)) {
+          if (!g) continue;
+          const [on, common] = JSON.parse(g.repo);
+          if (!on) this.watch(common);
+        }
+      }
+    };
   }
 
   notify() {
@@ -75,14 +125,23 @@ class GitStore {
   }
 
   ensureStarted() {
-    if (this.started || checking()) return;
-    this.started = true;
-    // Fast watch tick: detects new spaces, cwd changes, or finished commands immediately.
+    if (checking()) return;
+    if (this.started && this.timerCx && this.subs.has(this.timerCx)) return;
     const cx = [...this.subs][0];
-    if (cx?.timer) cx.timer.every(350, () => this.tick());
+    if (!cx?.timer) return;
+    this.started = true;
+    this.timerCx = cx;
+    // Fast watch tick: detects new spaces, cwd changes, or finished commands immediately.
+    cx.timer.every(350, () => {
+      if (this.timerCx !== cx || !this.subs.has(cx)) return;
+      this.tick();
+    });
   }
 
-  snapshot() { return this.git; }
+  snapshot() {
+    if (!this.cacheLoaded && !checking()) this.loadCache();
+    return this.git;
+  }
 
   prFor(whereKey) { return netEnabled() ? this.prs[whereKey]?.pr ?? null : null; }
 
@@ -92,6 +151,14 @@ class GitStore {
 
   tick() {
     if (checking()) return;
+    if (this.running && (!this.runCx || !this.subs.has(this.runCx))) {
+      this.running = false;
+      this.runCx = null;
+    }
+    if (this.netRunning && (!this.netCx || !this.subs.has(this.netCx))) {
+      this.netRunning = false;
+      this.netCx = null;
+    }
     const now = Date.now(), sp = spaces(), ps = panes();
     const at = {}, keys = new Set();
     for (const s of sp) {
@@ -106,11 +173,15 @@ class GitStore {
 
     const revDue = new Set(), statDue = new Set();
     for (const k of keys) {
-      if (!(k in this.git)) revDue.add(k);
-      else if (this.git[k] && !(k in this.checkedAt)) statDue.add(k);
+      if (!(k in this.git)) {
+        if ((this.revRetryAt[k] ?? 0) <= now) revDue.add(k);
+      } else if (this.git[k] && !(k in this.checkedAt)) {
+        statDue.add(k);
+      }
     }
     for (const [id, k] of Object.entries(at)) {
       if (this.at[id] && this.at[id] !== k && keys.has(k)) {
+        delete this.revRetryAt[k];
         revDue.add(k);
         statDue.add(k);
       }
@@ -133,7 +204,7 @@ class GitStore {
     for (const m of machines()) {
       const r = m.layout === "ready";
       if (r && this.ready[m.name] === false) {
-        for (const k of keys) if (JSON.parse(k)[0] === m.name) { revDue.add(k); statDue.add(k); }
+        for (const k of keys) if (JSON.parse(k)[0] === m.name) { delete this.revRetryAt[k]; revDue.add(k); statDue.add(k); }
       }
       this.ready[m.name] = r;
     }
@@ -156,45 +227,74 @@ class GitStore {
   schedule(revKeys, statKeys) {
     for (const k of revKeys) this.pendingRev.add(k);
     for (const k of statKeys) this.pendingStat.add(k);
-    if (this.running) return;
+    if (this.running && this.runCx && this.subs.has(this.runCx)) return;
     const cx = [...this.subs][0];
     if (!cx?.spawn) return;
     this.running = true;
+    this.runCx = cx;
+    const gen = ++this.scanGen;
     cx.spawn(async () => {
       try {
-        while (this.pendingRev.size || this.pendingStat.size) {
-          // Phase 1: ultra-fast parallel rev-parse -> groups worktrees right away.
-          while (this.pendingRev.size) {
-            const batch = [...this.pendingRev];
+        while (this.scanGen === gen && (this.pendingRev.size || this.pendingStat.size)) {
+          // Phase 1: ultra-fast parallel rev-parse (local first, streaming notify) -> groups worktrees right away.
+          while (this.scanGen === gen && this.pendingRev.size) {
+            this.notifyPending = false;
+            const batch = [...this.pendingRev].sort((a, b) => (JSON.parse(a)[0] ? 1 : 0) - (JSON.parse(b)[0] ? 1 : 0));
             this.pendingRev.clear();
-            let changed = false;
+            let dirty = false;
+            const bump = () => {
+              if (!dirty || this.notifyPending) return;
+              const host = [...this.subs][0];
+              if (!host?.timer?.after) return;
+              this.notifyPending = true;
+              host.timer.after(50, () => {
+                this.notifyPending = false;
+                if (this.scanGen === gen && dirty) {
+                  dirty = false;
+                  this.saveCache();
+                  this.notify();
+                }
+              });
+            };
             await pool(batch, 10, async (k) => {
-              if (await this.probeRev(k)) changed = true;
+              if (this.scanGen !== gen) return;
+              if (await this.probeRev(k)) { dirty = true; bump(); }
               if (this.git[k]) this.pendingStat.add(k);
             });
-            if (changed) { this.saveCache(); this.notify(); }
+            if (dirty && this.scanGen === gen) {
+              dirty = false;
+              this.saveCache();
+              this.notify();
+            }
           }
           // Phase 2: parallel status for dirty / ahead / behind.
-          while (this.pendingStat.size) {
-            const batch = [...this.pendingStat];
+          while (this.scanGen === gen && this.pendingStat.size) {
+            const batch = [...this.pendingStat].sort((a, b) => (JSON.parse(a)[0] ? 1 : 0) - (JSON.parse(b)[0] ? 1 : 0));
             this.pendingStat.clear();
             let changed = false;
             await pool(batch, 6, async (k) => {
+              if (this.scanGen !== gen) return;
               if (await this.probeStatus(k)) changed = true;
             });
-            if (changed) { this.saveCache(); this.notify(); }
+            if (changed && this.scanGen === gen) { this.saveCache(); this.notify(); }
           }
         }
-        this.pruneWatches();
-        if (netEnabled()) await this.runNet();
+        if (this.scanGen === gen) {
+          this.pruneWatches();
+          if (netEnabled()) await this.runNet();
+        }
       } finally {
-        this.running = false;
+        if (this.scanGen === gen) {
+          this.notifyPending = false;
+          this.running = false;
+          this.runCx = null;
+        }
       }
     });
   }
 
   scheduleNet() {
-    if (this.running || this.netRunning) return;
+    if (this.running || (this.netRunning && this.netCx && this.subs.has(this.netCx))) return;
     const now = Date.now();
     const needsPr = Object.entries(this.git).some(([k, g]) => {
       const [on] = JSON.parse(k);
@@ -207,8 +307,15 @@ class GitStore {
     const cx = [...this.subs][0];
     if (!cx?.spawn) return;
     this.netRunning = true;
+    this.netCx = cx;
+    const gen = ++this.netGen;
     cx.spawn(async () => {
-      try { await this.runNet(); } finally { this.netRunning = false; }
+      try { await this.runNet(); } finally {
+        if (this.netGen === gen) {
+          this.netRunning = false;
+          this.netCx = null;
+        }
+      }
     });
   }
 
@@ -218,9 +325,15 @@ class GitStore {
       const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "rev-parse", "--show-toplevel", "--path-format=absolute", "--git-common-dir"], { cwd, on, timeout: 4000 });
       if (r.code !== 0) {
         const had = this.git[key] !== null;
-        if (/not a git repository/i.test(r.stderr)) this.git[key] = null;
-        return had && this.git[key] === null;
+        if (/not a git repository/i.test(r.stderr)) {
+          this.git[key] = null;
+          delete this.revRetryAt[key];
+          return had && this.git[key] === null;
+        }
+        this.revRetryAt[key] = Date.now() + 15000;
+        return false;
       }
+      delete this.revRetryAt[key];
       const parsed = S.parseRevParse(r.stdout, this.branchHint[key]);
       if (!parsed) return false;
       const repo = JSON.stringify([on, parsed.common]);
@@ -240,6 +353,7 @@ class GitStore {
       if (!on) this.watch(parsed.common);
       return !same;
     } catch {
+      this.revRetryAt[key] = Date.now() + 15000;
       return false;
     }
   }
@@ -266,25 +380,25 @@ class GitStore {
     if (this.watching.has(commonDir)) return;
     const cx = [...this.subs][0];
     if (!cx?.spawn) return;
-    this.watching.add(commonDir);
+    this.watching.set(commonDir, cx);
     cx.spawn(async () => {
       try {
-        while (this.watching.has(commonDir)) {
+        while (this.watching.get(commonDir) === cx && this.subs.has(cx)) {
           await watchFolder(commonDir);
-          if (!this.watching.has(commonDir)) break;
+          if (this.watching.get(commonDir) !== cx || !this.subs.has(cx)) break;
           const mine = JSON.stringify([null, commonDir]);
           const hits = Object.keys(this.git).filter((k) => this.git[k]?.repo === mine);
           if (hits.length) this.schedule(new Set(), new Set(hits));
         }
       } catch {
-        this.watching.delete(commonDir);
+        if (this.watching.get(commonDir) === cx) this.watching.delete(commonDir);
       }
     });
   }
 
   pruneWatches() {
     const used = new Set(Object.values(this.git).filter(Boolean).map((g) => JSON.parse(g.repo)).filter(([on]) => !on).map(([, d]) => d));
-    for (const d of this.watching) if (!used.has(d)) this.watching.delete(d);
+    for (const d of this.watching.keys()) if (!used.has(d)) this.watching.delete(d);
   }
 
   async runNet() {
