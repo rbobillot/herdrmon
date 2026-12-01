@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/rbobillot/herdrmon/compare/v0.9.0...v0.9.1) (2026-12-01)
+
+
+### Documentation
+
+* add CONTRIBUTING.md and contributor guide ([#38](https://github.com/rbobillot/herdrmon/issues/38)) ([e521883](https://github.com/rbobillot/herdrmon/commit/e521883c51d49fd1cb0346bf883ae26095f645b9))
+
 ## [0.9.0](https://github.com/rbobillot/herdrmon/compare/v0.8.0...v0.9.0) (2026-12-01)
 
 
