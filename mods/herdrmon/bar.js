@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { checking, focused, nextCommand, openOverlay, panes, run, setShared, spaces, window } from "herdr";
-import { P, UI, txt, upper, clip, frame, FRAME_T, animPref, animOn, blockShown } from "./kit.js";
+import { P, UI, txt, upper, clip, frame, frameT, animPref, animOn, blockShown } from "./kit.js";
 import { cast, demoTown, towns, weather } from "./model.js";
 import { gitStore } from "./git.js";
 import * as music from "./music.js";
@@ -94,7 +94,7 @@ export default class Bar {
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.signBounds = e.bounds ?? null; })
         .on_click(() => { if (!this.demo) this.openFly(); })
         .tooltip("Town Map · Fly")
-        .child(div().relative().h_full().flex().items_center().px(FRAME_T + 6).children(frame(X, n))
+        .child(div().relative().h_full().flex().items_center().px(frameT() + 6).children(frame(X, n))
           .child(div().relative().flex().items_center().gap(8)
             .child(txt(`${town.name}${town.sub ? ` › ${upper(town.sub)}` : ""}`, { size: 16 }))
             .when(!!tab, (e) => e.child(txt(`· ${clip(upper(tab), 18)}`, { size: 14, color: "#707070" }))))))

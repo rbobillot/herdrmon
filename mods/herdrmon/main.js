@@ -10,7 +10,7 @@
 
 import { View, div, image } from "gpui-kit";
 import { props, shared } from "herdr";
-import { edition, frame, D } from "./kit.js";
+import { edition, frame, frameT } from "./kit.js";
 import Bar from "./bar.js";
 import Party, { PartyHead } from "./party.js";
 import World from "./world.js";
@@ -25,7 +25,7 @@ class Frame {
   // A side shows its part of the whole frame: the frame is drawn at the side's size plus the
   // corners, and the box crops it.
   render() {
-    const t = 8 * D, side = this.side, X = this.X;
+    const t = frameT(), side = this.side, X = this.X;
     const whole = div().absolute().children(frame(X, X.frameN(), { fill: false }));
     const placed = side === "top" ? whole.left(0).right(0).top(0).h(4 * t)
       : side === "bottom" ? whole.left(0).right(0).bottom(0).h(4 * t)

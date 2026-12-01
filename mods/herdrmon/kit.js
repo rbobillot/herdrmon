@@ -2,7 +2,7 @@
 // Art is baked ×4 (tools/build-art.mjs) and drawn ×2: one game pixel is 2 logical px on screen.
 
 import { div, image } from "gpui-kit";
-import { layout, shared, window } from "herdr";
+import { layout, settings, shared, window } from "herdr";
 import emerald from "./editions/emerald.js";
 import emeraldArt from "./art/emerald/manifest.js";
 
@@ -132,9 +132,15 @@ export function effect(X, key, id, period = 500, animate = true) {
 
 // ---- window frames --------------------------------------------------------------------------------
 
+/** Frame thickness in layout px, snapped to whole zoomed px so 256:1 edge strips never drift under object-fit: contain. */
+export const frameT = () => {
+  const z = Number(settings()?.zoom ?? 1) || 1;
+  return Math.round(8 * D * z) / z;
+};
+
 /** The game's text window frame `n` (1-20), as absolute layers for a `.relative()` box. */
 export function frame(X, n, { fill = true } = {}) {
-  const f = X.art.frames[n] ?? X.art.frames[1], t = 8 * D, L = 256 * 8 * D;
+  const f = X.art.frames[n] ?? X.art.frames[1], t = frameT(), L = 256 * t;
   const strip = (file, w, h) => image(`${X.dir}/${file}`).absolute().left(0).top(0).w(w).h(h);
   return [
     fill && div().absolute().left(t).right(t).top(t).bottom(t).bg(f.fill),
@@ -151,7 +157,7 @@ export function frame(X, n, { fill = true } = {}) {
 export const FRAME_T = 8 * D;
 
 /** A white text window (the message box), holding `content`. */
-export const textWindow = (X, n, content) => div().relative().p(FRAME_T + 4).children(frame(X, n)).child(div().relative().child(content));
+export const textWindow = (X, n, content) => div().relative().p(frameT() + 4).children(frame(X, n)).child(div().relative().child(content));
 
 /** An HP bar: `ratio` 0..1, the game's green, yellow and red. */
 export function hpBar(ratio, w = 96) {
