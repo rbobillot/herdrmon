@@ -39,6 +39,7 @@
 2. Wiki lint: `node tools/wiki-lint.mjs`
 3. Install & runtime check: `sh tools/install.sh && herdr-app check mods/herdrmon`
 4. Commits follow Conventional Commits (`feat:`, `fix:`, `docs:`); merging to `main` triggers `.github/workflows/release-please.yml` to open/update a release PR.
+5. Contributor setup, edition guide, and screenshot workflow live in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Related Pages
 
