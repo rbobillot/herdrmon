@@ -73,18 +73,21 @@ pixel is 2 logical px. Top to bottom:
   it additionally runs `gh pr view` and periodic `git fetch --quiet`. `Fly` (`fly.js`, 660×480 popup)
   draws the Hoenn map with interactive town pins and a filterable list.
 - **Agents are trainers with a partner.** The trainer class is hashed from the terminal address
-  (Brendan, May, Expert, Psychic, Hex Maniac…). The partner line comes from the program: Claude
-  Code Torchic → Combusken (16) → Blaziken (36), Codex Mudkip, Gemini Treecko, OpenCode Ralts
-  (Kirlia 20, Gardevoir 30), Cursor Nincada, Amp Electrike, Copilot Swablu, Aider Zigzagoon, Goose
-  Wingull, Kiro Beldum, Droid Baltoy, Grok Absol, pi Spinda, any other agent Kecleon.
+  (Brendan, May, Expert, Psychic, Hex Maniac…). The 9 main agents default to the 9 Gen 1–3
+  starters: Claude Code Charmander → Charmeleon (16) → Charizard (36), Codex Mudkip, Cursor
+  Treecko, OpenCode Squirtle, Gemini Bulbasaur, Copilot Totodile, Amp Cyndaquil, Pi Torchic,
+  Grok Chikorita; other agents get non-starter Gen 1–3 Pokémon (Kiro Beldum, goose Wingull,
+  Aider Eevee, Droid Porygon, Kimi Ralts, Hermes Pidgey, Antigravity Dratini, Crush Larvitar,
+  oh-my-pi Pichu, etc., fallback Kecleon). Users can override any agent in **Sprites**
+  (`shared("herdrmon.partners")`, custom uploads saved in `~/.config/herdr-app/herdrmon/sprites/`).
 - **Levels**: every agent starts at Lv 5 and gains one each time it goes from working to done or
   idle (`shared("herdrmon.levels")`, by terminal address). The message box says
-  `TORCHIC grew to Lv. 17!`, then the evolution message when the species changes.
+  `CHARMANDER grew to Lv. 6!`, then the evolution message when the species changes.
 - **Statuses**, in the overworld / party / pane header:
   - working: the trainer faces right and walks in place, the partner hops fast (every 260 ms), a
     wild Hoenn Pokémon (changes each minute) hops out of the tall grass;
-  - blocked: a `!` bobs over the trainer's head, the partner hops when focused, the message box says
-    `MUDKIP is waiting for your command…`, the top bar shows `1 needs you!`;
+  - blocked: a `!` bobs just above the partner Pokémon, the partner hops when focused, the message
+    box says `MUDKIP is waiting for your command…`, the top bar shows `1 needs you!`;
   - done: a heart over the head and a still sparkle on the partner (sprite stands still);
   - idle: standing still, the partner still, static `zZz` beside it.
   When animations are off (`shared("herdrmon.animations") === false`), or the window is hidden
@@ -103,18 +106,17 @@ pixel is 2 logical px. Top to bottom:
 - **Camera**: on the focused person (nameplate under it), else the town's middle, never past the
   map's edge; it glides there in 700 ms.
 - **Clicks**: a trainer or its partner focuses that agent (`agent.focus`), a townsperson its pane
-  (`pane.focus`); party cards the same; a space in SPACES `space.select`; `N needs you!` focuses the
+  (`pane.focus`); party cards the same; `TEAM`, `TOWNSFOLK` and `SPACES` headers collapse/expand
+  their sections (`localStorage`); a space in SPACES `space.select`; `N needs you!` focuses the
   first waiting agent; the pane buttons `pane.split` right / down, `pane.zoom`, `pane.close`;
-  `Frame N` cycles the 20 window frames (`shared("herdrmon.frame")`); `Anim on/off` toggles animations
-  (`shared("herdrmon.animations")`); the track dropdown opens the
-  track list popup (360×520) anchored below it, scrolled to the playing track (↑ ↓ Enter Esc):
-  click a track to play from it, or the shown town's theme on top. `🔊`/`−`/`+` mute or adjust
-  volume (with a curved gain for `afplay -v`).
-  `Keys` opens the key list popup (360×420): each command with its binding read live from
-  `keys()`, or "not bound"; `Settings` runs `app.settings`.
+  `Herdrmon ▾` opens the settings menu (`options.js`: Agent sprites, Animations `herdrmon.animations`,
+  Window frame `herdrmon.frame`, Key bindings); the music dropdown pill shows play state, track,
+  and volume/mute, and opens the soundtrack popup (`tracks.js`, 380×550) with transport & volume
+  controls at the top (`⏮`/`⏯`/`⏭`, `🔊`/`−`/`+` with curved gain for `afplay -v`), the town's
+  theme, and the track list (↑ ↓ Enter Esc); `Settings` runs `app.settings`.
 - **Commands** (`herdrmon.<name>`, from keys or `herdr-app do`): `play`, `next`, `prev`, `stop`,
-  `tracks`, `theme`, `fly`, `volume_up`, `volume_down`, `mute`, `rayquaza`, `animations`, `frame`, `keys`.
-  `KEYS.json` suggests ctrl-shift-p . , m y f up down 0 r a o k, plus
+  `tracks`, `theme`, `fly`, `sprites`, `volume_up`, `volume_down`, `mute`, `rayquaza`, `animations`, `frame`, `keys`.
+  `KEYS.json` suggests ctrl-shift-p . , m y f s up down 0 r a o k, plus
   ctrl-shift-j / b for `layout.toggle` of `world` / `party`, only in `layout:Herdrmon-Emerald`.
 - **Music**: one full-soundtrack MP3 the person brings, indexed into tracks; ⏮ goes to this
   track's start after 3 s, else the one before. It plays to the end of the soundtrack and stops
@@ -135,8 +137,10 @@ pixel is 2 logical px. Top to bottom:
   - `world.js`: the overworld, levels and weather;
   - `pane.js`: the pane headers;
   - `Frame` in `main.js`: one side of the text window frame (`props.side`);
-  - `tracks.js`: the track list popup;
+  - `tracks.js`: the track list & playback controls popup;
+  - `options.js`: the top-bar Herdrmon settings dropdown (`Agent sprites`, `Animations`, `Frame`, `Keys`);
   - `fly.js`: the Hoenn Town Map (`Fly`) popup;
+  - `sprites.js`: the agent Pokémon (#001–#386) & custom sprite picker dialog;
   - `menu.js`: the space right-click context menu (`space-menu`);
   - `keys.js`: the key list popup.
 
@@ -189,7 +193,8 @@ pixel is 2 logical px. Top to bottom:
   redraws once a second only while a message is up.
 - **Updates replace the files and keep the state.** Herdr never updates a layout from the
   gallery: people run `tools/install.sh` again. What they built up lives in `shared.json`
-  (`herdrmon.levels`, `herdrmon.towns`, `herdrmon.frame`, `herdrmon.animations`, `herdrmon.music`), so keep those keys,
+  (`herdrmon.levels`, `herdrmon.partners`, `herdrmon.towns`, `herdrmon.frame`, `herdrmon.animations`,
+  `herdrmon.music`) and `~/.config/herdr-app/herdrmon/sprites/`, so keep those keys,
   the `herdrmon` mod name and `Herdrmon-Emerald.json` stable across versions; a change of shape
   reads the old value and migrates it, never starts over.
 - Only the overworld writes levels, so a finished task counts once however many copies show.

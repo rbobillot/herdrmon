@@ -1,12 +1,14 @@
-// The track list, a popup from the bar's player: the whole soundtrack, the one playing highlighted.
-// A click plays from that track on; the top row plays the shown town's theme.
+// The track list, a popup from the bar's player: transport & volume controls at the top,
+// the shown town's theme, and the whole soundtrack with the playing track highlighted.
 
 import { div } from "gpui-kit";
 import { ScrollHandle } from "gpui-base";
-import { focused, spaces } from "herdr";
+import { closeOverlay, focused, props, spaces } from "herdr";
 import { P, UI, txt, upper } from "./kit.js";
 import { towns } from "./model.js";
 import * as music from "./music.js";
+
+const stop = (_e, cx) => cx.stop_propagation();
 
 export default class Tracks {
   init(pr, X, cx) {
@@ -27,15 +29,26 @@ export default class Tracks {
 
   close() { this.scroll?.release(); }
 
-  render() {
+  render(cx) {
     const X = this.X, ix = this.index;
     if (!ix) return div().p(12).bg(P.paper).size_full().track_focus(this.focus).child(txt("No soundtrack indexed: see the README, Music.", { size: 14 }).whitespace_normal());
     const p = music.position(ix); this.n = p.n;
     if (this.sel == null) this.sel = p.n;
     if (!this.scrolled) { this.scrolled = true; this.scroll.scroll_to_item(this.sel); }
     const cur = this.sel;
+    const muted = p.muted || p.vol === 0;
+    const speaker = muted ? "🔇" : p.vol < 50 ? "🔈" : "🔊";
     const shown = spaces().find((s) => s.id === focused()?.space) ?? spaces().find((s) => s.active);
     const town = towns(X)[shown?.id], theme = town && X.soundtrack.towns[town.key];
+
+    const ctrl = (id, label, onClick, { active = false, tip = null } = {}) => div().id(id)
+      .flex_none().px(7).py(2).rounded(3).border(2).border_color(P.line).cursor_pointer()
+      .bg(active ? P.pick : P.seaLo).hover((s) => s.bg(active ? P.pick : P.sea))
+      .on_mouse_down("left", stop)
+      .when(!!tip, (e) => e.tooltip(tip))
+      .on_click(onClick)
+      .child(div().font_family(UI).text_size(12.5).text_color(P.paper).child(label));
+
     const row = (t, i) => div().id(`hm-tr-${i}`).flex().items_center().gap(8).px(8).py(2).cursor_pointer()
       .bg(i === p.n ? P.gold : i === cur ? P.cream : i % 2 ? "#f0f0e8" : P.paper)
       .border_l(3).border_color(i === cur ? P.pick : "#00000000")
@@ -44,10 +57,12 @@ export default class Tracks {
       .child(div().w(28).font_family(UI).text_size(12).text_color("#808080").child(String(t.n).padStart(3, "0")))
       .child(div().flex_1().min_w(0).truncate().child(txt(upper(t.name), { size: 14 })))
       .child(div().font_family(UI).text_size(12).text_color("#808080").child(music.fmt(t.dur)));
+
     return div().id("hm-tracks").size_full().flex().flex_col().bg(P.paper)
       .track_focus(this.focus)
       .on_key_down((e, cx) => {
         const len = ix.tracks.length, idx = this.sel ?? p.n;
+        if (e.key === "escape" || e.keystroke === "escape") { closeOverlay(props()?.overlay); return; }
         if (e.keystroke === "down" || e.key === "down") {
           this.sel = (idx + 1) % len;
           this.scroll.scroll_to_item(this.sel);
@@ -64,6 +79,17 @@ export default class Tracks {
       .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.emeraldLo)
         .child(txt(`${X.title} SOUNDTRACK`, { size: 16, color: P.paper, shadow: P.line }))
         .child(div().font_family(UI).text_size(12).text_color(P.shade).child(`${ix.tracks.length} tracks`)))
+      // First item: transport & volume controls
+      .child(div().flex_none().flex().items_center().justify_between().gap(6).px(8).py(6).bg(P.cream).border_b(2).border_color(P.line)
+        .child(div().flex().items_center().gap(4)
+          .child(ctrl("hm-tr-prev", "⏮", () => music.skip(ix, -1), { tip: "Previous track" }))
+          .child(ctrl("hm-tr-play", p.playing ? "⏸" : "▶", () => music.toggle(ix), { active: p.playing, tip: p.playing ? "Pause" : "Play" }))
+          .child(ctrl("hm-tr-next", "⏭", () => music.skip(ix, 1), { tip: "Next track" })))
+        .child(div().flex().items_center().gap(4)
+          .child(ctrl("hm-tr-mute", speaker, () => music.toggleMute(ix), { tip: muted ? "Unmute" : "Mute" }))
+          .child(ctrl("hm-tr-vdown", "−", (_e, c) => music.setVolume(ix, p.vol - 10, c), { tip: "Volume down" }))
+          .child(div().w(36).flex().justify_center().font_family(UI).text_size(12).text_color(muted ? "#909088" : P.ink).child(`${p.vol}%`))
+          .child(ctrl("hm-tr-vup", "+", (_e, c) => music.setVolume(ix, p.vol + 10, c), { tip: "Volume up" }))))
       .when(!!theme, (e) => e.child(div().id("hm-theme").px(10).py(6).bg(P.sea).cursor_pointer().hover((s) => s.bg(P.seaHi))
         .on_click(() => { this.sel = theme - 1; music.play(ix, theme - 1); })
         .child(txt(`▶ Play ${town.name}'s theme`, { size: 14, color: P.paper, shadow: P.line }))))

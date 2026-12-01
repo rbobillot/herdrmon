@@ -124,6 +124,22 @@ export function icon(X, species, hop = false, id = species, scale = D) {
 /** A Pokémon's battle sprite, `size` logical px square. */
 export const front = (X, species, size = 64 * D) => image(`${X.dir}/${(X.art.mons[species] ?? X.art.mons.kecleon).front}`).w(size).h(size).flex_none();
 
+/** A custom uploaded sprite image, fitted inside `size` logical px square, bobbing when `hop`. */
+export function customSprite(file, size = 32 * D, hop = false, id = "custom") {
+  const img = image(file).w(size).h(size).flex_none();
+  if (!hop) return div().id(id).w(size).h(size).flex_none().flex().items_center().justify_center().child(img);
+  const period = hop === "fast" ? 260 : 540;
+  return div().id(id).relative().w(size).h(size).flex_none()
+    .child(div().absolute().left(0).top(0).w(size).h(size).flex().items_center().justify_center().child(img)
+      .loop("top", { from: 0, to: -Math.max(2, Math.round(size / 10)), period }));
+}
+
+/** A partner's icon: either a custom uploaded sprite or its Pokémon party icon. */
+export function partnerIcon(X, who, hop = false, id = "partner", scale = D) {
+  if (who?.customFile) return customSprite(who.customFile, 32 * scale, hop, id);
+  return icon(X, who?.species ?? who, hop, id, scale);
+}
+
 /** A field effect (emote, grass, sparkle), animated between two frames when it has them. */
 export function effect(X, key, id, period = 500, animate = true) {
   const e = X.art.effects[key];

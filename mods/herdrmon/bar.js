@@ -18,7 +18,7 @@ const knob = (id, label, onClick, { wide = false, tip = null } = {}) => div().id
 export default class Bar {
   init(pr, X, cx) {
     this.X = X; this.demo = !!pr.demo; this.index = null; this.track = -1; this.trackBounds = null;
-    this.signBounds = null;
+    this.signBounds = null; this.optionsBounds = null;
     this.visible = window()?.visible !== false;
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
     cx.timer.every(30000, (cx) => { if (window()?.visible !== false) cx.notify(); }); // the clock
@@ -39,6 +39,8 @@ export default class Bar {
     if (c === "animations") return setShared("herdrmon.animations", !animPref());
     if (c === "keys") return this.keyList();
     if (c === "fly") return this.openFly();
+    if (c === "sprites") return this.openSprites();
+    if (c === "options") return this.openOptions();
     if (!ix) return;
     if (c === "play") music.toggle(ix);
     else if (c === "next") music.skip(ix, 1);
@@ -58,16 +60,24 @@ export default class Bar {
   openFly() {
     const b = this.signBounds;
     const at = b ? { x: Math.round(b.x), y: Math.round(b.y + b.height + 4) } : undefined;
-    openOverlay({ mod: "herdrmon", props: { role: "fly", edition: this.X.key }, kind: "popup", width: 660, height: 480, ...(at ? { at } : {}) });
+    openOverlay({ mod: "herdrmon", props: { role: "fly", edition: this.X.key, demo: this.demo }, kind: "popup", width: 660, height: 480, ...(at ? { at } : {}) });
   }
 
   openTracks() {
     const b = this.trackBounds;
     const at = b ? { x: Math.round(b.x), y: Math.round(b.y + b.height + 4) } : undefined;
-    openOverlay({ mod: "herdrmon", props: { role: "tracks", edition: this.X.key }, kind: "popup", width: 360, height: 520, ...(at ? { at } : {}) });
+    openOverlay({ mod: "herdrmon", props: { role: "tracks", edition: this.X.key }, kind: "popup", width: 380, height: 550, ...(at ? { at } : {}) });
+  }
+
+  openOptions() {
+    const b = this.optionsBounds;
+    const at = b ? { x: Math.max(8, Math.round(b.x + b.width - 256)), y: Math.round(b.y + b.height + 4) } : undefined;
+    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 256, height: 196, ...(at ? { at } : {}) });
   }
 
   keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 360, height: 420 }); }
+
+  openSprites() { openOverlay({ mod: "herdrmon", props: { role: "sprites", edition: this.X.key }, kind: "dialog", width: 860, height: 560 }); }
 
   // Leaving the layout or quitting Herdr stops the music (the player lives in herdr-core).
   async close() { this.unsub?.(); await music.stop(); }
@@ -104,34 +114,34 @@ export default class Bar {
       .when(waiting.length > 0, (e) => e.child(waitChip()))
       .child(div().font_family(UI).text_size(13).text_color(P.paper).child(`${w.working} working`))
       .child(txt(clock, { size: 16, color: P.paper, shadow: P.line }))
-      .child(knob("hm-anim", pref ? "Anim on" : "Anim off", () => setShared("herdrmon.animations", !pref)))
-      .child(knob("hm-option", `Frame ${n}`, () => setShared("herdrmon.frame", (n % 20) + 1)))
-      .child(knob("hm-keys", "Keys", () => this.keyList()))
+      .child(div().id("hm-options").flex_none().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
+        .cursor_pointer().hover((s) => s.bg(P.sea))
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.optionsBounds = e.bounds ?? null; })
+        .on_click(() => this.openOptions())
+        .tooltip("Herdrmon settings (Sprites, Animations, Frame, Keys)")
+        .child(div().flex().items_center().gap(4).font_family(UI).text_size(13).text_color(P.paper)
+          .child("Herdrmon")
+          .child(div().text_size(11).text_color(P.shade).child("▾"))))
       .child(knob("hm-settings", "Settings", () => run("app.settings", {}), { tip: "Open Herdr settings" }));
   }
 
-  // ◀◀ ▶/❚❚ ▶▶, the track dropdown and the volume control.
+  // Track dropdown: non-clickable play status, track name, volume / mute badge, and caret.
   player(town) {
     const ix = this.index;
     if (!ix) return this.loaded && !this.demo ? div().font_family(UI).text_size(12).text_color(P.shade).child("♪ no soundtrack: see README, Music") : div();
     const p = music.position(ix), t = ix.tracks[p.n];
     const muted = p.muted || p.vol === 0;
-    const speaker = muted ? "🔇" : p.vol < 50 ? "🔈" : "🔊";
-    return div().flex_none().flex().items_center().gap(4)
-      .child(knob("hm-prev", "⏮", () => music.skip(ix, -1)))
-      .child(knob("hm-play", p.playing ? "⏸" : "▶", () => music.toggle(ix)))
-      .child(knob("hm-next", "⏭", () => music.skip(ix, 1)))
-      .child(div().id("hm-track").flex_none().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
-        .cursor_pointer().hover((s) => s.bg(P.sea))
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.trackBounds = e.bounds ?? null; })
-        .on_click(() => this.openTracks())
-        .child(div().flex().items_center().gap(5)
-          .child(div().font_family(UI).text_size(13).text_color(p.playing ? P.gold : P.shade).child(p.playing ? "♪" : "♪ paused"))
-          .child(txt(`${String(t.n).padStart(3, "0")} ${clip(upper(t.name), 20)}`, { size: 14, color: P.paper, shadow: P.line }))
-          .child(div().font_family(UI).text_size(12).text_color(P.shade).child("▾"))))
-      .child(knob("hm-mute", speaker, () => music.toggleMute(ix)))
-      .child(knob("hm-vol-down", "−", (_e, cx) => music.setVolume(ix, p.vol - 10, cx)))
-      .child(div().w(34).flex().justify_center().font_family(UI).text_size(12).text_color(muted ? P.shade : P.paper).child(`${p.vol}%`))
-      .child(knob("hm-vol-up", "+", (_e, cx) => music.setVolume(ix, p.vol + 10, cx)));
+    const statusIcon = p.playing ? "▶" : "⏸";
+    const volText = muted ? "🔇" : `${p.vol}%`;
+    return div().id("hm-track").flex_none().px(7).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
+      .cursor_pointer().hover((s) => s.bg(P.sea))
+      .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.trackBounds = e.bounds ?? null; })
+      .on_click(() => this.openTracks())
+      .tooltip("Soundtrack controls & track list")
+      .child(div().flex().items_center().gap(6)
+        .child(div().font_family(UI).text_size(12).text_color(p.playing ? P.gold : P.shade).child(statusIcon))
+        .child(txt(`${String(t.n).padStart(3, "0")} ${clip(upper(t.name), 22)}`, { size: 14, color: P.paper, shadow: P.line }))
+        .child(div().font_family(UI).text_size(11.5).text_color(muted ? P.shade : "#c8dcf0").child(volText))
+        .child(div().font_family(UI).text_size(11).text_color(P.shade).child("▾")));
   }
 }

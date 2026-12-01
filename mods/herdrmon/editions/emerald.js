@@ -2,11 +2,18 @@
 // to know which art to bake, the mod reads it to cast the scene. Another edition (Crystal, Red…)
 // is another file with the same shape.
 
+import { POKEDEX, EVOLUTIONS } from "./pokedex.js";
+
+export const MAIN_AGENTS = ["claude", "codex", "cursor", "opencode", "gemini", "copilot", "amp", "pi", "grok"];
+
 export default {
   key: "emerald",
   title: "EMERALD",
   region: "HOENN",
   money: "₽",
+  pokedex: POKEDEX,
+  evolutions: EVOLUTIONS,
+  mainAgents: MAIN_AGENTS,
 
   // Spaces become towns, in the order Herdr first sees them (a space keeps its town).
   towns: [
@@ -26,20 +33,37 @@ export default {
 
   // An agent is a trainer with a partner Pokémon. The partner comes from the program and evolves
   // as the agent finishes tasks (its level): [species, level it evolves at, next species, …].
+  // The 9 main agents get the 9 Gen 1–3 starters; all other agents get other Gen 1–3 Pokémon.
   partners: {
-    claude: ["torchic", 16, "combusken", 36, "blaziken"],
+    // 9 main agents → 9 Gen 1–3 starters
+    claude: ["charmander", 16, "charmeleon", 36, "charizard"],
     codex: ["mudkip", 16, "marshtomp", 36, "swampert"],
-    gemini: ["treecko", 16, "grovyle", 36, "sceptile"],
-    opencode: ["ralts", 20, "kirlia", 30, "gardevoir"],
-    cursor: ["nincada", 20, "ninjask"],
-    amp: ["electrike", 26, "manectric"],
-    copilot: ["swablu", 35, "altaria"],
-    aider: ["zigzagoon", 20, "linoone"],
-    goose: ["wingull", 25, "pelipper"],
+    cursor: ["treecko", 16, "grovyle", 36, "sceptile"],
+    opencode: ["squirtle", 16, "wartortle", 36, "blastoise"],
+    gemini: ["bulbasaur", 16, "ivysaur", 32, "venusaur"],
+    copilot: ["totodile", 18, "croconaw", 30, "feraligatr"],
+    amp: ["cyndaquil", 14, "quilava", 36, "typhlosion"],
+    pi: ["torchic", 16, "combusken", 36, "blaziken"],
+    grok: ["chikorita", 16, "bayleef", 32, "meganium"],
+
+    // Other agents → other Gen 1–3 Pokémon
     kiro: ["beldum", 20, "metang", 45, "metagross"],
-    droid: ["baltoy", 36, "claydol"],
-    grok: ["absol"],
-    pi: ["spinda"],
+    goose: ["wingull", 25, "pelipper"],
+    aider: ["eevee", 25, "espeon"],
+    droid: ["porygon", 20, "porygon2"],
+    kimi: ["ralts", 20, "kirlia", 30, "gardevoir"],
+    hermes: ["pidgey", 18, "pidgeotto", 36, "pidgeot"],
+    antigravity: ["dratini", 30, "dragonair", 55, "dragonite"],
+    crush: ["larvitar", 30, "pupitar", 55, "tyranitar"],
+    omp: ["pichu", 15, "pikachu", 30, "raichu"],
+    pig: ["spoink", 32, "grumpig"],
+    "dsh-tui": ["magikarp", 20, "gyarados"],
+    mastracode: ["abra", 16, "kadabra", 36, "alakazam"],
+    qoder: ["aron", 32, "lairon", 42, "aggron"],
+    muse: ["swablu", 35, "altaria"],
+    "command-code": ["magnemite", 30, "magneton"],
+    "prime-agent": ["scyther", 25, "scizor"],
+    ollama: ["mareep", 15, "flaaffy", 30, "ampharos"],
     agent: ["kecleon"], // any other agent: the colour-changing Pokémon, which adapts
   },
 
@@ -199,7 +223,7 @@ export default {
 
 // Every species an edition shows, for the art build.
 export function speciesOf(ed) {
-  const set = new Set([...ed.party, ...ed.wild, ...ed.extraMons]);
+  const set = new Set([...(ed.pokedex ?? []), ...ed.party, ...ed.wild, ...ed.extraMons]);
   for (const line of Object.values(ed.partners)) for (const x of line) if (typeof x === "string") set.add(x);
   return [...set];
 }

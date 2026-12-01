@@ -1,7 +1,7 @@
 // The overworld: the shown space's town, drawn from the real map, with every trainer standing in it.
 //
 //   working  the trainer steps in place, its partner hops at a wild Pokémon out of the tall grass
-//   blocked  a "!" over the trainer's head, as when a trainer spots you; the message box asks for you
+//   blocked  a "!" bobs just above the partner Pokémon; the message box asks for you
 //   done     a "♥" and sparkles: it grew a level (the party and the message box say so)
 //   idle     standing still, the partner asleep ("z")
 //
@@ -10,8 +10,9 @@
 
 import { div, image } from "gpui-kit";
 import { checking, focused, nextCommand, panes, run, setAgentOrder, setShared, settings, spaces, window } from "herdr";
-import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, effect, textWindow, pick, front, animOn, shouldHop } from "./kit.js";
+import { D, P, FONT, txt, upper, clip, hash, walker, walkerSize, icon, partnerIcon, effect, textWindow, pick, front, animOn, shouldHop } from "./kit.js";
 import { cast, demoTown, towns, weather, levels, speciesAt, START_LEVEL } from "./model.js";
+import { monLabel } from "./editions/pokedex.js";
 import { gitStore } from "./git.js";
 
 const T = 16 * D; // one map block on screen
@@ -53,11 +54,15 @@ export default class World {
       if (was === "working" && (p.status === "done" || p.status === "idle")) {
         const before = lv[p.address] ?? START_LEVEL, after = before + 1;
         lv[p.address] = after; changed = true;
-        const a = speciesAt(p.line, before), b = speciesAt(p.line, after);
-        this.say(`${upper(a)} grew to Lv. ${after}!`, now);
-        if (a !== b) this.say(`What? ${upper(a)} is evolving! … Congratulations! Your ${upper(a)} evolved into ${upper(b)}!`, now + MSG_MS);
+        if (p.line) {
+          const a = speciesAt(p.line, before), b = speciesAt(p.line, after);
+          this.say(`${upper(monLabel(a))} grew to Lv. ${after}!`, now);
+          if (a !== b) this.say(`What? ${upper(monLabel(a))} is evolving! … Congratulations! Your ${upper(monLabel(a))} evolved into ${upper(monLabel(b))}!`, now + MSG_MS);
+        } else {
+          this.say(`${upper(p.displaySpecies ?? p.species)} grew to Lv. ${after}!`, now);
+        }
       }
-      if (p.status === "blocked") this.say(`${upper(p.species)} is waiting for your command…`, now);
+      if (p.status === "blocked") this.say(`${upper(p.displaySpecies ?? p.species)} is waiting for your command…`, now);
     }
     if (changed && !this.demo) setShared("herdrmon.levels", lv);
     // When the last agent stops working and nobody waits, Rayquaza crosses the sky.
@@ -147,7 +152,7 @@ export default class World {
       // The partner beside it, and a wild Pokémon out of the grass while it works.
       const px = (s.x + 1) * T - 16, py = (s.y + 1) * T - 32 * D + 4;
       out.push(div().id(`${id}-p`).absolute().left(px).top(py).cursor_pointer().on_click(focus)
-        .child(icon(X, p.species, shouldHop(p, anim), `${id}-pi`)));
+        .child(partnerIcon(X, p, shouldHop(p, anim), `${id}-pi`)));
       if (working) {
         const wild = pick(X.wild, `${p.address}:${Math.floor(Date.now() / 60000)}`);
         out.push(div().absolute().left((s.x + 2) * T + 8).top(py).child(icon(X, wild, anim, `${id}-wild`)));
@@ -160,11 +165,13 @@ export default class World {
         out.push(div().id(`${id}-s${i}`).absolute().left((s.x + dx) * T - 16).top((s.y + dy + 1) * T - 32 * D + 4)
           .child(icon(X, sub.species, anim && sub.status === "working" ? "fast" : false, `${id}-si${i}`)));
       });
-      // Emotes over the trainer's head.
+      // Emotes: "!" bobs just above the partner Pokémon; "♥" over the trainer's head.
       const head = (el) => div().absolute().left(left + (sw - 16 * D) / 2).top(top - 16 * D).child(el);
       if (p.status === "blocked") {
-        const ex = head(effect(X, "exclamation", `${id}-ex`));
-        out.push(anim ? ex.loop("top", { from: top - 16 * D, to: top - 16 * D - 6, period: 500 }) : ex);
+        const exLeft = px + (32 * D - 16 * D) / 2;
+        const exTop = py - (p.customFile ? 16 : 10) * D;
+        const ex = div().absolute().left(exLeft).top(exTop).child(effect(X, "exclamation", `${id}-ex`));
+        out.push(anim ? ex.loop("top", { from: exTop, to: exTop - 6, period: 500 }) : ex);
       }
       if (p.status === "done") {
         out.push(head(effect(X, "heart", `${id}-hx`)));
