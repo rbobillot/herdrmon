@@ -59,11 +59,15 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 
 - **Spaces are Hoenn towns:** Littleroot, Oldale, Petalburg, Rustboro… drawn tile by tile from
   the game's map data, with linked git worktrees on `Route 101`–`134`.
-- **Agents are trainers + starters:** Claude Code (Charmander), Codex (Mudkip), Cursor (Treecko),
+- **Agents are Pokémon + Brendan/May:** Claude Code (Charmander), Codex (Mudkip), Cursor (Treecko),
   OpenCode (Squirtle), Gemini (Bulbasaur), Copilot (Totodile), Amp (Cyndaquil), Pi (Torchic),
-  Grok (Chikorita), plus other Gen 1–3 Pokémon. Finishing tasks levels partners up and evolves
-  them at game levels (e.g. Charmeleon at 16, Charizard at 36), with a 1-in-128 chance of shiny
-  variants (for partners, sub-agents, and wild encounters) complete with `★` badges and sparkles.
+  Grok (Chikorita), plus other Gen 1–3 Pokémon stand on verified walkable town tiles. One player
+  trainer (**Brendan** or **May**, selectable in **Herdrmon ▾**) wears Red, Green, or Blue to match
+  the focused Pokémon's type (or a deterministic color with type-colored Running Shoes), runs along
+  walkable tiles inside the same town, and uses the Gen 3 Fly animation when jumping between towns.
+  Finishing tasks levels partners up and evolves them at game levels (e.g. Charmeleon at 16,
+  Charizard at 36), with a 1-in-128 chance of shiny variants (for partners, sub-agents, and wild
+  encounters) complete with `★` badges and sparkles.
 - **Custom sprites (`ctrl-shift-s`):** pick any Gen 1–3 Emerald Pokémon (#001–#386) or upload your
   own sprite image.
 - **Sub-agents & shells:** sub-agents follow their trainer; plain shells become townsfolk dressed
@@ -103,7 +107,7 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 | Left column header | `Fly` / `+ New` (when empty) | opens Fly or creates a new space |
 | Left column sections | `TEAM` / `TOWNSFOLK` / `SPACES` | collapses or expands section |
 | Top bar | map-name sign / tabs / `Tabs (N) ▾` / **N need(s) you!** | opens Fly, switches/creates tabs, focuses first blocked agent |
-| Top bar | **Herdrmon ▾** | Soundtrack controls & `Tracks ›`, Agent sprites, Fonts, Animations, Sound effects, PRs & git fetch, Sort spaces, Window frame (1–20), Key bindings |
+| Top bar | **Herdrmon ▾** | Soundtrack controls & `Tracks ›`, Trainer (`Brendan` / `May`), Agent sprites, Fonts (families & sizes), Animations, Sound effects, PRs & git fetch, Sort spaces, Window frame (1–20), Key bindings |
 | Top bar | **Settings** | opens Herdr settings (`app.settings`) |
 | Pane header | `▸` `▾` `□` `✕` | split right, split down, zoom, close |
 

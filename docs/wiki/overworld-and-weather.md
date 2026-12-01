@@ -1,19 +1,25 @@
 # Overworld & Weather
 
-`mods/herdrmon/world.js` renders the active space's Hoenn town map, places every trainer/partner/sub-agent/townsperson on walkable blocks, observes task completions for leveling, and renders region-wide weather.
+`mods/herdrmon/world.js` renders the active space's Hoenn town map, places every agent Pokémon, sub-agent, wild encounter, townsperson, and the player trainer on verified walkable blocks, observes task completions for leveling, and renders region-wide weather.
 
 ## Placement & Camera
 
-- `place(list, town, seed, demo)` hashes each person's address (`seed` uses `spaceId` for linked worktrees so worktrees stay distinct) into `town.walk` inside `town.town`, spacing people ≥3×2 blocks apart (≥4×3 in `demo`).
-- Camera centers on the focused person (`me`), clamping to map bounds and gliding with a `700 ms` `ease-out` transition on `left`/`top`.
-- Entities sort by `y` so lower sprites overlap upper ones cleanly.
+- `place(list, town, seed, demo)` hashes each entity's address (`seed` uses `spaceId` for linked worktrees so worktrees stay distinct) into `town.walk` inside `town.town`, reserving verified walkable `town.walk` tiles for the agent Pokémon, its adjacent trainer standing spot (`trainerSpot`), its adjacent `wildSpot`, and BFS-collected `subSpots` (and keeping ≥3×2 spacing between anchors, ≥4×3 in `demo`) so no Pokémon ever fights or stands over buildings, bushes, or signs.
+- Camera centers on the focused person/agent (`me`), clamping to map bounds and gliding with a `700 ms` `ease-out` transition on `left`/`top`.
+- Ground entities (and the grounded player trainer) sort by `y` so lower sprites overlap upper ones cleanly; the Fly bird renders above ground entities during flights.
 
-## Trainer, Partner, Wild & Sub-agent Rendering
+## Player Trainer (`Brendan` / `May`), Running & Gen 3 Fly
 
-- **Working agent:** Trainer faces `right` and walks in place; partner hops (`shouldHop` = `"fast"`, `260 ms` period); a wild Pokémon (`pick(X.wild, "${p.address}:${minute}")`) hops out of animated `tall_grass`. If `isShiny("wild:" + wildKey, shinyOdds())` is true, the wild sprite uses its shiny variant and `shinySparkle()`.
-- **Blocked agent:** `!` (`exclamation`) bobs above the partner; partner hops (`540 ms`) when focused; `observe()` queues `"<SPECIES> is waiting for your command…"`.
-- **Done agent:** `♥` (`heart`) and `sparkle` frames `2↔3` render on the partner; `observe()` increments `herdrmon.levels` on `working → done | idle` and queues level-up + evolution messages (`MSG_MS = 5000`, capped to 4 messages).
-- **Idle agent:** Static trainer + partner + `zZz`.
+- **Single player trainer:** Agents appear as Pokémon alone on the map; a single player trainer (`herdrmon.trainerGender`, `"brendan"` or `"may"` in `Options`) travels to the focused agent.
+- **Type-colored outfits & Running Shoes:** Using `monTypes(species)` from `editions/pokedex.js` (`TYPES`, extracted from `species_info.h`), `playerLook()` dresses Brendan/May in `red` (Fire / `ruby_sapphire_*`), `green` (Grass / Emerald), or `blue` (Water / Sapphire). Non-elemental types pick a deterministic `red` / `green` / `blue` outfit paired with type-colored Running Shoes (`*_shoes_<type>`).
+- **Same-town running vs. cross-town Fly:** Switching to another agent in the same town runs a shortest-path `bfsPath()` over `walkSet` using the `*_run_*` sheets (`~125 ms/tile`, capped around 2s). Switching across towns (or disconnected tiles) snaps the terminal/map immediately and plays the Gen 3 Fly-In animation (`effects.fly_bird` swooping down from the upper-right, trainer hopping off onto `trainerSpot`, bird swooping away to the upper-left).
+
+## Pokémon, Wild & Sub-agent Rendering
+
+- **Working agent:** Partner Pokémon hops (`shouldHop` = `"fast"`, `260 ms` period); a wild Pokémon (`pick(X.wild, "${p.address}:${minute}")`) hops out of animated `tall_grass` on its verified `wildSpot`. If `isShiny("wild:" + wildKey, shinyOdds())` is true, the wild sprite uses its shiny variant and `shinySparkle()`.
+- **Blocked agent:** `!` (`exclamation`) bobs above the Pokémon; partner hops (`540 ms`) when focused; `observe()` queues `"<SPECIES> is waiting for your command…"`.
+- **Done agent:** `♥` (`heart`) and `sparkle` frames `2↔3` render on the Pokémon; `observe()` increments `herdrmon.levels` on `working → done | idle` and queues level-up + evolution messages (`MSG_MS = 5000`, capped to 4 messages).
+- **Idle agent:** Static Pokémon + `zZz`; plain shells render as townsfolk walkers.
 - **Shinies:** Any shiny partner or sub-agent renders `shinySparkle(X, id, anim)` at `(px - 2, py)` so it never collides with the `done` sparkle at `(px + 18*D, py + 4)`.
 
 ## Region-Wide Weather

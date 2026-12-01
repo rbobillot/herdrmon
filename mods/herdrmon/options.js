@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { checking, closeOverlay, openOverlay, props, setShared, shared } from "herdr";
-import { P, animPref, clip, txt, uiFont, upper } from "./kit.js";
+import { P, animPref, clip, txt, uiFont, uiSz, upper } from "./kit.js";
 import { netEnabled } from "./git.js";
 import { SPACE_SORTS } from "./spaces.js";
 import * as music from "./music.js";
@@ -64,6 +64,7 @@ export default class Options {
     const pref = animPref();
     const sfxOn = shared("herdrmon.sfx") === true;
     const netOn = netEnabled();
+    const gender = shared("herdrmon.trainerGender") === "may" ? "may" : "brendan";
     const sortKey = shared("herdrmon.sort") ?? "manual";
     const sortIdx = Math.max(0, SPACE_SORTS.findIndex((s) => s.key === sortKey));
     const sortCur = SPACE_SORTS[sortIdx];
@@ -75,13 +76,13 @@ export default class Options {
       .on_mouse_down("left", stop)
       .when(!!tip, (e) => e.tooltip(tip))
       .on_click(onClick)
-      .child(div().font_family(ui).text_size(11).text_color(P.paper).child(label));
+      .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(label));
 
     const row = (id, label, right, onClick) => div().id(id)
       .flex().items_center().justify_between().gap(8).px(10).py(6).cursor_pointer()
       .bg(P.sea).hover((s) => s.bg(P.seaHi))
       .on_click(onClick)
-      .child(div().font_family(ui).text_size(12.5).text_color(P.paper).child(label))
+      .child(div().font_family(ui).text_size(uiSz(12.5)).text_color(P.paper).child(label))
       .when(!!right, (e) => e.child(right));
 
     const musicBlock = () => {
@@ -126,6 +127,12 @@ export default class Options {
       .child(div().px(10).py(5).bg(P.emeraldLo).border_b(2).border_color(P.line)
         .child(txt(`${X.title} SETTINGS`, { size: 13, color: P.paper, shadow: P.line })))
       .child(musicBlock())
+      .child(div().h(1).bg(P.seaLo))
+      .child(row("hm-opt-trainer", "Trainer",
+        div().flex().items_center().gap(3)
+          .child(pill("hm-opt-tr-brendan", "Brendan", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.trainerGender", "brendan"); }, { active: gender === "brendan" }))
+          .child(pill("hm-opt-tr-may", "May", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.trainerGender", "may"); }, { active: gender === "may" })),
+        () => setShared("herdrmon.trainerGender", gender === "brendan" ? "may" : "brendan")).tooltip("Player trainer in the overworld (Brendan or May)"))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-sprites", "Agent sprites…",
         div().font_family(ui).text_size(11).text_color("#d4e8fc").child("Gen 1–3 / custom"),

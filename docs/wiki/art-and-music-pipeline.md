@@ -7,10 +7,10 @@ No copyrighted Pokémon art or audio lives in the repository (`mods/herdrmon/art
 - Sparse-clones `pret/pokeemerald` (blob-less `--depth 1 --filter=blob:none --sparse`) into `.cache/pokeemerald` (or `--decomp <path>`).
 - Includes `normal.pal` and `shiny.pal` (excludes `footprint.png`, `back.png`, extra Unown forms).
 - Bakes at `K = 4` nearest-neighbor scale (rendered at `D = 2` logical px on screen):
-  - **Town maps:** Composes primary/secondary tilesets, metatiles, and `map.bin` into PNGs + exports walkable tile coordinates and `town` bounds.
-  - **Overworld walkers:** Mirrors left-facing frames into 12-frame sheets (`down`, `up`, `left`, `right`) plus big walkers (`rayquaza`, `kyogre`, `groudon`, `wingull`).
-  - **Pokémon (`386` species):** `icon`, `front`, `iconShiny`, and `frontShiny`. Because `pokeemerald` shares 3 `icon_palette_0..2` palettes across all icons, `shinyIconPal(iconPal, normalPal, shinyPal, front)` weights RGB distance by opaque pixel frequency in `front.png` so dominant body colors (e.g., Charizard's charcoal body, Mudkip's purple body) remap accurately.
-  - **Frames & Effects:** 20 window frames (`tl/tr/bl/br` + 256:1 edge strips) and 6 field effects (`exclamation`, `question`, `heart`, `tall_grass`, `sparkle`, `pokeball_glow`).
+  - **Town maps:** Composes primary/secondary tilesets, metatiles, and `map.bin` into PNGs + exports walkable tile coordinates (`WALK_BEHAVIORS`: normal ground, tall/short grass, sand, and wooden/log bridges, excluding water and warps/doors) and `town` bounds.
+  - **Overworld walkers:** Mirrors left-facing frames into 12-frame sheets (`down`, `up`, `left`, `right`) for townsfolk, gym leaders, big walkers (`rayquaza`, `kyogre`, `groudon`, `wingull`), plus `brendan` / `may` walking and running sheets in `red` (`ruby_sapphire_*.pal`), `green`, and `blue` outfits alongside per-type Running Shoes overlays (`*_shoes_<type>`).
+  - **Pokémon (`386` species):** `icon`, `front`, `iconShiny`, and `frontShiny` (with `TYPES` / `monTypes()` baked into `mods/herdrmon/editions/pokedex.js` from `species_info.h`). Because `pokeemerald` shares 3 `icon_palette_0..2` palettes across all icons, `shinyIconPal(iconPal, normalPal, shinyPal, front)` weights RGB distance by opaque pixel frequency in `front.png` so dominant body colors (e.g., Charizard's charcoal body, Mudkip's purple body) remap accurately.
+  - **Frames & Effects:** 20 window frames (`tl/tr/bl/br` + 256:1 edge strips) and 7 field effects (`exclamation`, `question`, `heart`, `tall_grass`, `sparkle`, `pokeball_glow`, `fly_bird`).
 - Outputs `mods/herdrmon/art/<edition>/manifest.json` and `manifest.js`.
 
 ## Music Indexing & Playback (`tools/music-index.mjs`, `tools/lib/music.mjs`, `mods/herdrmon/music.js`, `mods/herdrmon/play.sh`, `mods/herdrmon/play.ps1`)
