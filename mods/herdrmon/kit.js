@@ -2,7 +2,7 @@
 // Art is baked ×4 (tools/build-art.mjs) and drawn ×2: one game pixel is 2 logical px on screen.
 
 import { div, image } from "gpui-kit";
-import { exec, layout, settings, shared, window } from "herdr";
+import { checking, exec, layout, settings, shared, window } from "herdr";
 import emerald from "./editions/emerald.js";
 import emeraldArt from "./art/emerald/manifest.js";
 import { hash, pick } from "./shiny.js";
@@ -31,19 +31,43 @@ export const shouldHop = (p, anim = true) => (!anim || !p ? false : p.status ===
 export const EDITIONS = { emerald: { ed: emerald, art: emeraldArt } };
 export const D = 2; // logical px per game pixel
 export const DEFAULT_REGION_FONT = "Silkscreen";
+export const DEFAULT_REGION_SIZE = 15;
 export const DEFAULT_PIXEL_FONT = "Pixelify Sans";
+export const DEFAULT_PIXEL_SIZE = 16;
 export const DEFAULT_UI_FONT = "Geist";
+export const DEFAULT_UI_SIZE = 12;
 export const DEFAULT_TERM_FONT = "JetBrains Mono";
+export const DEFAULT_TERM_SIZE = 14;
 export const FONT = DEFAULT_PIXEL_FONT;
 export const UI = DEFAULT_UI_FONT; // small text and symbols: ships with Herdr, readable at 12 px
 
+const IS_CHECK = checking();
+const _prefCache = { at: 0, vals: {} };
+export function invalidateFontPrefs() { _prefCache.at = 0; _prefCache.vals = {}; }
+function cachedShared(key) {
+  const now = Date.now();
+  if (now - _prefCache.at > 200) { _prefCache.at = now; _prefCache.vals = {}; }
+  if (!(key in _prefCache.vals)) _prefCache.vals[key] = shared(key);
+  return _prefCache.vals[key];
+}
 const fontPref = (key, fallback) => {
-  const v = shared(key);
+  if (IS_CHECK) return fallback;
+  const v = cachedShared(key);
   return typeof v === "string" && v.trim() ? v.trim() : fallback;
 };
-export const regionFont = () => fontPref("herdrmon.fontRegion", DEFAULT_REGION_FONT);
-export const pixelFont = () => fontPref("herdrmon.fontPixel", DEFAULT_PIXEL_FONT);
-export const uiFont = () => fontPref("herdrmon.fontUi", DEFAULT_UI_FONT);
+const sizePref = (key, fallback, min, max) => {
+  if (IS_CHECK) return fallback;
+  const v = Number(cachedShared(key));
+  return Number.isFinite(v) && v >= min && v <= max ? Math.round(v) : fallback;
+};
+export const regionFont = () => (IS_CHECK ? DEFAULT_REGION_FONT : fontPref("herdrmon.fontRegion", DEFAULT_REGION_FONT));
+export const regionSize = () => (IS_CHECK ? DEFAULT_REGION_SIZE : sizePref("herdrmon.fontRegionSize", DEFAULT_REGION_SIZE, 8, 28));
+export const pixelFont = () => (IS_CHECK ? DEFAULT_PIXEL_FONT : fontPref("herdrmon.fontPixel", DEFAULT_PIXEL_FONT));
+export const pixelSize = () => (IS_CHECK ? DEFAULT_PIXEL_SIZE : sizePref("herdrmon.fontPixelSize", DEFAULT_PIXEL_SIZE, 10, 24));
+export const uiFont = () => (IS_CHECK ? DEFAULT_UI_FONT : fontPref("herdrmon.fontUi", DEFAULT_UI_FONT));
+export const uiSize = () => (IS_CHECK ? DEFAULT_UI_SIZE : sizePref("herdrmon.fontUiSize", DEFAULT_UI_SIZE, 9, 20));
+export const pxSz = (n) => (IS_CHECK ? n : Math.max(8, Math.round((n * pixelSize()) / DEFAULT_PIXEL_SIZE)));
+export const uiSz = (n) => (IS_CHECK ? n : Math.max(8, Math.round((n * uiSize()) / DEFAULT_UI_SIZE)));
 
 export function edition(key) {
   const e = EDITIONS[key] ?? EDITIONS.emerald;
@@ -70,9 +94,10 @@ export const COND = {
 };
 
 /** Text with the games' drop shadow, one game pixel down and right. */
-export function txt(s, { size = 16, color = P.ink, shadow = P.shade, font } = {}) {
+export function txt(s, { size = 16, color = P.ink, shadow = P.shade, font, scale = true } = {}) {
   const t = String(s ?? "");
-  return div().relative().flex_none().font_family(font ?? pixelFont()).text_size(size).text_color(color).whitespace_nowrap()
+  const sz = IS_CHECK || !scale ? size : pxSz(size);
+  return div().relative().flex_none().font_family(font ?? (IS_CHECK ? DEFAULT_PIXEL_FONT : pixelFont())).text_size(sz).text_color(color).whitespace_nowrap()
     .when(!!shadow, (e) => e.child(div().absolute().left(D).top(D).text_color(shadow).child(t)))
     .child(div().relative().child(t));
 }
@@ -116,12 +141,21 @@ export function flick(X, file, fw, fh, count, a, b, period, id, scale = D) {
 const FACE = { down: [0, 3, 4], up: [1, 5, 6], left: [2, 7, 8], right: [9, 10, 11] };
 
 /** An overworld sprite facing `face`, walking in place when `walk`. */
-export function walker(X, key, face = "down", walk = false, id = key, scale = D) {
+export function walker(X, key, face = "down", walk = false, id = key, scale = D, opts = {}) {
   const w = X.art.walkers[key] ?? X.art.walkers.boy_1;
-  const n = w.frames >= 9 ? w.frames + 3 : w.frames;
   const f = FACE[face] ?? FACE.down, has = w.frames >= 9;
-  if (!has) return flick(X, w.file, w.fw, w.fh, n, 0, walk && n > 1 ? 1 : null, 500, id, scale);
-  return walk ? flick(X, w.file, w.fw, w.fh, n, f[1], f[2], 520, id, scale) : cell(X, w.file, w.fw, w.fh, n, f[0], id, scale);
+  const period = typeof opts?.period === "number" ? opts.period : 520;
+  const draw = (spr, sid) => {
+    const n = spr.frames >= 9 ? spr.frames + 3 : spr.frames;
+    if (!has) return flick(X, spr.file, spr.fw, spr.fh, n, 0, walk && n > 1 ? 1 : null, period, sid, scale);
+    return walk ? flick(X, spr.file, spr.fw, spr.fh, n, f[1], f[2], period, sid, scale) : cell(X, spr.file, spr.fw, spr.fh, n, f[0], sid, scale);
+  };
+  const base = draw(w, id);
+  const shoe = opts?.shoeKey ? X.art.walkers[opts.shoeKey] : null;
+  if (!shoe) return base;
+  return div().relative().w(w.fw * scale).h(w.fh * scale).flex_none()
+    .child(base.absolute().left(0).top(0))
+    .child(draw(shoe, `${id}-sh`).absolute().left(0).top(0));
 }
 export const walkerSize = (X, key) => { const w = X.art.walkers[key] ?? X.art.walkers.boy_1; return { w: w.fw * D, h: w.fh * D }; };
 
@@ -225,7 +259,7 @@ export const stateWord = (status, size = 12) => {
   const s = STATE[status] ?? STATE.idle;
   return div().flex_none().flex().items_center().gap(4)
     .child(div().w(8).h(8).rounded(4).bg(s.color))
-    .child(div().font_family(uiFont()).text_size(size).text_color(s.color).child(s.word));
+    .child(div().font_family(uiFont()).text_size(uiSz(size)).text_color(s.color).child(s.word));
 };
 
 export function condTag(status) {

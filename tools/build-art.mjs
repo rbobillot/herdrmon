@@ -41,6 +41,7 @@ const save = (name, img) => { const f = join(OUT, name); mkdirSync(dirname(f), {
 
 // ---- towns: real maps, rendered from tilesets, metatiles and block data ----------------------
 
+const WALK_BEHAVIORS = new Set([0, 2, 7, 10, 33, 116, 117, 118, 119, 120]);
 const NUM_PRIMARY_TILES = 512, NUM_PRIMARY_METATILES = 512, NUM_PRIMARY_PALS = 6;
 
 function tilesetDir(symbol) {
@@ -93,9 +94,9 @@ function bakeTown(town, layouts) {
     if (!m) continue;
     for (let layer = 0; layer < 2; layer++) for (let k = 0; k < 4; k++)
       drawTile(img, ts, m[layer * 4 + k], pals, tx * 16 + (k & 1) * 8, ty * 16 + (k >> 1) * 8, layer === 0);
-    // A spot a trainer can stand on: passable plain ground or grass (behaviour 0 normal, 2 tall grass).
+    // A spot a trainer/Pokémon can stand on: passable ground, grass, sand, or wooden bridge (not water or doors).
     const b = set.behaviors[mid];
-    if (collision === 0 && (b === 0 || b === 2)) walk.push([tx, ty, b === 2 ? 1 : 0]);
+    if (collision === 0 && WALK_BEHAVIORS.has(b)) walk.push([tx, ty, b === 2 ? 1 : 0]);
   }
   return { file: save(`towns/${town.key}.png`, scale(img, K)), w: TW, h: TH, town: [ox, oy, W, H], walk };
 }
@@ -123,12 +124,46 @@ function objectEventPalettes() {
 
 // A walking sheet is 9 frames: down, up, left standing, then two steps each for down, up, left.
 // The mod mirrors the left frames for right, so the baked sheet adds those three frames: 12 in all.
-function bakeWalker(key, file, palOf, frameW = 16, frameH = 32) {
-  const img = keyOut(png(file)), p = palOf[file];
-  if (p) recolor(img, pal(p)), keyOut(img);
+function bakeWalkerImg(key, img, p, frameW = 16, frameH = 32) {
+  if (p) recolor(img, p), keyOut(img);
   const n = Math.floor(img.w / frameW), sheet = blank(frameW * (n >= 9 ? n + 3 : n), frameH);
   blit(sheet, img, 0, 0);
   if (n >= 9) [2, 7, 8].forEach((f, i) => blit(sheet, flipX(crop(img, f * frameW, 0, frameW, frameH)), (n + i) * frameW, 0));
+  return { file: save(`walkers/${key}.png`, scale(sheet, K)), fw: frameW, fh: frameH, frames: n };
+}
+
+function bakeWalker(key, file, palOf, frameW = 16, frameH = 32) {
+  const img = keyOut(png(file)), p = palOf[file];
+  return bakeWalkerImg(key, img, p ? pal(p) : null, frameW, frameH);
+}
+
+function playerPalette(cfg, color) {
+  if (color === "red") return pal(cfg.palRed);
+  const p = pal(cfg.palBase).map((c) => [...c]);
+  if (color === "green") {
+    p[10] = [106, 213, 88]; p[11] = [65, 164, 52];
+    p[12] = [82, 192, 98]; p[13] = [49, 136, 65];
+  } else if (color === "blue") {
+    p[10] = [123, 205, 255]; p[11] = [65, 148, 205];
+    p[12] = [65, 131, 248]; p[13] = [41, 82, 189];
+  }
+  return p;
+}
+
+function bakeShoeOverlay(key, file, [light, dark], frameW = 16, frameH = 32) {
+  const src = png(file), overlay = blank(src.w, src.h);
+  if (src.index) {
+    for (let y = 28; y < src.h; y++) for (let x = 0; x < src.w; x++) {
+      const idx = src.index[y * src.w + x];
+      if (idx === 12 || idx === 13 || (y >= 29 && idx === 10)) {
+        const c = idx === 13 ? dark : light, o = (y * src.w + x) * 4;
+        overlay.data[o] = c[0]; overlay.data[o + 1] = c[1]; overlay.data[o + 2] = c[2]; overlay.data[o + 3] = 255;
+      }
+    }
+  }
+  const n = Math.floor(overlay.w / frameW), sheet = blank(frameW * (n >= 9 ? n + 3 : n), frameH);
+  blit(sheet, overlay, 0, 0);
+  if (n >= 9) [2, 7, 8].forEach((f, i) => blit(sheet, flipX(crop(overlay, f * frameW, 0, frameW, frameH)), (n + i) * frameW, 0));
   return { file: save(`walkers/${key}.png`, scale(sheet, K)), fw: frameW, fh: frameH, frames: n };
 }
 
@@ -233,6 +268,17 @@ console.log(` ${ed.towns.length} towns`);
 const palOf = objectEventPalettes();
 for (const [key, file] of Object.entries(ed.walkers)) manifest.walkers[key] = bakeWalker(key, file, palOf);
 for (const [key, [file, fw, fh]] of Object.entries(ed.bigWalkers)) manifest.walkers[key] = bakeWalker(key, file, palOf, fw, fh);
+for (const [who, cfg] of Object.entries(ed.playerVariants ?? {})) {
+  for (const color of ["red", "green", "blue"]) {
+    const p = playerPalette(cfg, color);
+    manifest.walkers[`${who}_${color}`] = bakeWalkerImg(`${who}_${color}`, keyOut(png(cfg.walk)), p);
+    manifest.walkers[`${who}_run_${color}`] = bakeWalkerImg(`${who}_run_${color}`, keyOut(png(cfg.run)), p);
+  }
+  for (const [type, pair] of Object.entries(ed.shoePalettes ?? {})) {
+    manifest.walkers[`${who}_shoes_${type}`] = bakeShoeOverlay(`${who}_shoes_${type}`, cfg.walk, pair);
+    manifest.walkers[`${who}_run_shoes_${type}`] = bakeShoeOverlay(`${who}_run_shoes_${type}`, cfg.run, pair);
+  }
+}
 console.log(`${Object.keys(manifest.walkers).length} overworld sprites`);
 
 const iconPal = iconPalettes();
