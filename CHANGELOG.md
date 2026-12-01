@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/rbobillot/herdrmon/compare/v0.5.0...v0.6.0) (2026-12-01)
+
+
+### Features
+
+* top bar tabs, space sorting/pinning, split-pane grouping, and Pokémon Blue UI polish ([#24](https://github.com/rbobillot/herdrmon/issues/24)) ([15fca7c](https://github.com/rbobillot/herdrmon/commit/15fca7cb111bfa97b14288fe59eac69c8cee9aba))
+
+
+### Fixes
+
+* show demo Claude Code pane header and session in screenshots ([#26](https://github.com/rbobillot/herdrmon/issues/26)) ([2e364d3](https://github.com/rbobillot/herdrmon/commit/2e364d35eb7e555eb8858ab1fd3996af57917de7))
+
 ## [0.5.0](https://github.com/rbobillot/herdrmon/compare/v0.4.0...v0.5.0) (2026-12-01)
 
 
