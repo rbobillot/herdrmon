@@ -47,8 +47,8 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 <details>
 <summary>Uninstall &amp; permissions summary</summary>
 
-- **Remove:** delete `layouts/Herdrmon-Emerald.json`, `themes/Herdrmon-Emerald.json`, and `mods/herdrmon/` from `~/.config/herdr-app/` (or `%APPDATA%\herdr-app\` on Windows).
-- **Runs locally:** `git` (`rev-parse`, `status`, `.git` watching) for worktrees; `hc run … play.sh` / `play.ps1` (`afplay` / `AVAudioPlayer` on macOS, `ffplay` / `mpv` / `cvlc` on Linux, PowerShell `MediaPlayer` on Windows) only when playing your soundtrack.
+- **Remove:** delete `layouts/Herdrmon-Emerald.json`, `themes/Herdrmon-Emerald.json`, and `mods/herdrmon/` from `~/.config/herdr-app/` (or `%APPDATA%\herdr-app\` on Windows), plus `herdrmon/bin/` and `herdrmon/saves/` if you installed the optional emulator.
+- **Runs locally:** `git` (`rev-parse`, `status`, `.git` watching) for worktrees; `hc run … play.sh` / `play.ps1` (`afplay` / `AVAudioPlayer` on macOS, `ffplay` / `mpv` / `cvlc` on Linux, PowerShell `MediaPlayer` on Windows) only when playing your soundtrack; and optional `herdrmon-emu` (only built when passing `--emulator`, only launched when you open a ROM).
 - **Network:** off by default outside the first-time `pokeemerald` clone in `tools/install.sh`. **PRs & git fetch** (`gh pr view` and periodic `git fetch`, toggled in **Herdrmon ▾** or a space's right-click menu) only runs when enabled.
 
 </details>
@@ -89,10 +89,18 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
   map, click `N working` to open the **Pokémon Sanctuary** meadow showing every live agent across
   all spaces (or pin it as a dedicated `Pokemons` space), and play tracks from your own Emerald
   soundtrack MP3 inside **Herdrmon ▾**.
+- **Optional GB / GBC / GBA emulator (`ctrl-shift-i`):** install with `--emulator` (pure Rust,
+  no ROMs or BIOS shipped) to play your own `.gb`, `.gbc`, or `.gba` ROMs inside a draggable
+  `Frame N` floating window or a tab, with crisp Kitty graphics, save states, rewind, speed
+  control, and automatic soundtrack pause/resume.
 
-![Full demo: Split mode, Overworld-only speech bubbles & Reply…, Options, Sprites, Town Map, and Rayquaza](docs/demo.gif)
+![Full demo: Split mode, Overworld-only speech bubbles & Reply…, Options, Sprites, Town Map, Sanctuary, Emulator, and Rayquaza](docs/demo.gif)
 
 ![Overworld-only mode (Hidden panes) with live agent & townsfolk speech bubbles](docs/overworld.png)
+
+![Pokémon Sanctuary meadow across all live agents and spaces](docs/sanctuary.png)
+
+![Optional GB / GBC / GBA emulator launcher with recent ROMs and preferences](docs/emulator.png)
 
 ![Rayquaza crosses the sky over Petalburg, in text window frame 5](docs/rayquaza.gif)
 
@@ -119,7 +127,7 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 | Left column header | `Fly` / `+ New` (when empty) | opens Fly or creates a new space |
 | Left column sections | `TEAM` / `TOWNSFOLK` / `SPACES` | collapses or expands section |
 | Top bar | map-name sign / tabs / `Tabs (N) ▾` / **N need(s) you!** / **N working** | opens Fly, switches/creates tabs, focuses first blocked agent, opens Pokémon Sanctuary |
-| Top bar | **Herdrmon ▾** | Soundtrack controls & `Tracks ›`, `Trainer` (`Brendan` / `May`), `Trainer color` (`Green` / `Red` / `Blue`), `Agent sprites…`, `Fonts…`, `Animations`, `Panes` (`Hidden` / `Split` / `Max`), `Sound effects`, `PRs & git fetch`, `Sort spaces`, `Window frame` (1–20), `Key bindings…` |
+| Top bar | **Herdrmon ▾** | Soundtrack controls & `Tracks ›`, `Trainer` (`Brendan` / `May`), `Trainer color` (`Green` / `Red` / `Blue`), `Agent sprites…`, `Fonts…`, `Animations`, `Panes` (`Hidden` / `Split` / `Max`), `Sound effects`, `PRs & git fetch`, `Sort spaces`, `Window frame` (1–20), `Play ROM…`, `Key bindings…` |
 | Top bar | **Settings** | opens Herdr settings (`app.settings`) |
 | Pane header | `▸` `▾` `□` `✕` | split right, split down, zoom, close |
 
@@ -153,6 +161,7 @@ Run via `herdr-app do herdrmon.<command>`, or merge [`KEYS.json`](KEYS.json) int
 | `ctrl-shift-n` | `herdrmon.net` | toggle PRs & git fetch |
 | `ctrl-shift-o` | `herdrmon.frame` | cycle window frame (1–20) |
 | `ctrl-shift-r` | `herdrmon.rayquaza` | summon Rayquaza's flyover |
+| `ctrl-shift-i` | `herdrmon.emulator` | open GB / GBC / GBA emulator launcher (`play_rom:<path>`, `emu_mute`, `emu_save`, `emu_load`, `emu_stop`) |
 | `ctrl-shift-k` | `herdrmon.keys` | open key bindings popup |
 
 </details>
@@ -203,6 +212,35 @@ Leaving the layout stops playback.
 </details>
 
 <details>
+<summary>Emulator (optional) — playing GB / GBC / GBA ROMs inside Herdrmon</summary>
+
+Herdrmon includes an optional pure-Rust emulator (`tools/emulator/`, powered by MIT-licensed
+`termboy-core`, `termboy-gb`, and `termboy-gba` with built-in HLE GBA BIOS). No ROMs or BIOS files
+are shipped.
+
+1. **Build & install** (requires [Rust / Cargo](https://rustup.rs); omitted by default so normal
+   layout installs stay Node-only):
+   ```sh
+   sh tools/install.sh --emulator
+   # or: node tools/install.mjs --emulator
+   ```
+   This builds `herdrmon-emu` in release mode and installs it to `<herdr-home>/herdrmon/bin/herdrmon-emu`.
+2. **Launch a ROM:** open **Herdrmon ▾ → Play ROM…** (or press `ctrl-shift-i` / run
+   `herdr-app do herdrmon.emulator`), pick a `.gb`, `.gbc`, or `.gba` file, and choose **Window**
+   (floating `Frame N` window with `Save`, `Load`, speed, mute, `Keys`, and `⧉ Tab`) or **Tab**
+   (pane header with `⧉ Win` and zoom). **Window** mode starts focused so keyboard controls work
+   immediately, hides terminal panes and pauses overworld animations while playing, and yields focus
+   whenever you click away to work on an agent while the game keeps running in the background.
+   Battery saves (`.sav`), save states (`.ss0`–`.ss9`), screenshots, and clips are stored solely
+   under `<herdr-home>/herdrmon/saves/`.
+3. **Controls:** D-Pad `Arrows`, A `X`, B `Z`, Start `Enter`, Select `Tab`, L/R `A`/`S` (customizable
+   or swappable in the launcher and via `herdrmon.emu_<btn>` entries in `keys.json`), Save/Load
+   `1`–`0` / `Shift+1`–`0`, Speed `+`/`−`, Mute `M`, Rewind `Backspace`, Pause menu `Esc`. When
+   unmuted, any playing Herdrmon soundtrack automatically pauses and resumes when the emulator stops.
+
+</details>
+
+<details>
 <summary>Under the hood — art pipeline &amp; shared state</summary>
 
 - **Art baking:** `tools/build-art.mjs` (Node, zero dependencies) sparse-clones
@@ -217,7 +255,7 @@ Leaving the layout stops playback.
 
 ## Credits
 
-Code MIT. Font: Pixelify Sans (SIL Open Font License, in `mods/herdrmon/fonts/`).
+Code MIT (`tools/emulator/` uses MIT-licensed `termboy-core`, `termboy-gb`, and `termboy-gba`). Font: Pixelify Sans (SIL Open Font License, in `mods/herdrmon/fonts/`).
 Pokémon and all its art are © Nintendo, Creatures Inc. and GAME FREAK inc.; Herdrmon is an
 unaffiliated fan project. Inspired by [World of Codecraft](https://github.com/kevinpardo/world-of-codecraft)
 and [Office](https://github.com/zuccs/herdr-office-layout).

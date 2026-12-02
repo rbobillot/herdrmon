@@ -31,6 +31,11 @@
 | `herdrmon.fontUiSize` | `number` (default `12`, range `9..20`) | Base UI font size scaled across sidebar, bar, and menus. |
 | `herdrmon.shinyOdds` | `number` (default `128`) | Optional override for `isShiny()` odds (`<= 0` disables shinies, `1` makes all shiny). |
 | `herdrmon.music` | `{ playing, n, at, since, vol, muted }` | Clock-based playback state shared across all roles. |
+| `herdrmon.emu` | `{ terminal, rom, name, system, overlayId, mode, muted, speed, paused }` \| `null` | Active `herdrmon-emu` session (`emu.js`), synced with `.status.json` and `hc get herdrmon-emu --json`. |
+| `herdrmon.emuRecent` | `Array<{ path, name, system, at }>` | Up to 10 recently launched ROM paths shown in the Emulator dialog. |
+| `herdrmon.emuPrefs` | `{ palette, colorCorrect, swapAB, muted, keys }` | User preferences for `herdrmon-emu` (GB palette, GBA color correction, A/B swap, start muted, custom key map). |
+| `herdrmon.emuPausedMusic` | `boolean` \| `null` | Tracks whether Herdrmon auto-paused the soundtrack for unmuted emulator gameplay so stopping restores it. |
+| `herdrmon.emuRestore` | `{ paneMode, anim }` \| `null` | Snapshot of `paneMode()` and `herdrmon.animations` before window-mode emulation hides panes and pauses overworld animations; restored on stop or `dockToTab()`. |
 
 ### Other Local Storage
 
@@ -38,20 +43,22 @@
 - `localStorage["herdrmon.sections"]`: `{ team, folk, spaces }` collapsed state in `Party`.
 - `<herdr-home>/herdrmon/sprites/`: User-uploaded custom sprite images.
 - `<herdr-home>/herdrmon/music/`: User soundtrack audio files and `<edition>.json` index (preserved across layout updates).
+- `<herdr-home>/herdrmon/bin/`: Optional compiled `herdrmon-emu` binary installed by `tools/install.sh --emulator`.
+- `<herdr-home>/herdrmon/saves/`: Per-ROM `.sav` battery saves, `.ss0`–`.ss9` save states (+ `.thumb`), `images/`, `clips/`, `.ctrl`, and `.status.json` written by `herdrmon-emu` (never beside ROMs or inside the repo).
 
 ## Runtime Invariants & Gotchas
 
 - **QuickJS step budget in `herdr-app check`:** `herdr-app check mods/herdrmon` renders every role synchronously in a tight QuickJS step budget. Never add unbounded loops or unmemoized sorting over all 386 Pokémon during `checking()` — e.g., `Sprites.filteredMons()` is memoized and `checking()` caps rendered sprite cards to `8`.
 - **`checking()` guards:** Never spawn background `cx.timer`, `cx.spawn`, `gitStore.subscribe`, `music.loadIndex`, or `nextCommand()` loops when `checking()` is true.
-- **`demo: true` parity:** Roles with `demo: true` (`bar`, `party-head`, `party`, `pane`, `world`, `fly`) must never leak real user spaces, git paths, or terminals, and must not mutate `herdrmon.levels` or `herdrmon.recent`.
+- **`demo: true` parity:** Roles with `demo: true` (`bar`, `party-head`, `party`, `pane`, `world`, `fly`, `sanctuary`, `emulator`, `emu-bar`) must never leak real user spaces, git paths, or terminals, and must not mutate `herdrmon.levels` or `herdrmon.recent`.
 - **Read-modify-write on `shared.json`:** `setShared` overwrites the key; avoid firing rapid bursts of `herdrmon.frame` or `herdrmon.levels` updates faster than one frame.
 - **Herdr gallery compatibility:** Keep `layouts/Herdrmon-Emerald.json`, `themes/Herdrmon-Emerald.json`, `mods/herdrmon/`, `RECIPE.md`, and `preview.png` paths intact.
 
 ## Verification & Release Workflow
 
-1. Syntax check & unit tests: `node --test tools/spaces.test.mjs`
+1. Syntax check & unit tests: `node --test tools/spaces.test.mjs` (plus `cargo test --manifest-path tools/emulator/Cargo.toml` when editing `tools/emulator/`)
 2. Wiki lint: `node tools/wiki-lint.mjs`
-3. Install & runtime check: `sh tools/install.sh && herdr-app check mods/herdrmon`
+3. Install & runtime check: `sh tools/install.sh && herdr-app check mods/herdrmon` (add `--emulator` to build/install `herdrmon-emu`)
 4. Commits follow Conventional Commits (`feat:`, `fix:`, `docs:`); merging to `main` triggers `.github/workflows/release-please.yml` to open/update a release PR.
 5. Contributor setup, edition guide, and screenshot workflow live in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 

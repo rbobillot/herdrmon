@@ -10,6 +10,7 @@ import { gitStore, netEnabled } from "./git.js";
 import { SPACE_SORTS } from "./spaces.js";
 import { toggleSanctuarySpace } from "./sanctuary.js";
 import * as music from "./music.js";
+import * as emu from "./emu.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 const knob = (id, label, onClick, { wide = false, tip = null } = {}) => div().id(id).flex_none().px(wide ? 8 : 6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
@@ -23,6 +24,9 @@ export default class Bar {
     this.visible = window()?.visible !== false;
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
     if (!checking()) {
+      if (!shared(emu.EMU_KEY)?.terminal && shared(emu.EMU_RESTORE_KEY)) {
+        emu.restoreWindowQuietMode();
+      }
       cx.timer.every(30000, (cx) => { if (window()?.visible !== false) cx.notify(); }); // the clock
       cx.spawn(async (cx) => {
         this.index = await music.loadIndex(X.key);
@@ -36,6 +40,9 @@ export default class Bar {
         const n = this.index ? music.position(this.index).n : -1;
         if (this.index && music.state().playing && (n !== this.track || ++this.syncTick % 10 === 0)) {
           music.sync(this.index).then(() => cx.notify());
+        }
+        if (shared(emu.EMU_KEY)?.terminal) {
+          emu.syncEmulator(this.X).then(() => { try { cx.notify(); } catch {} });
         }
         if (v !== this.visible || n !== this.track) { this.visible = v; this.track = n; cx.notify(); }
       });
@@ -84,6 +91,14 @@ export default class Bar {
     if (c === "sprites") return this.openSprites();
     if (c === "fonts") return this.openFonts();
     if (c === "options") return this.openOptions();
+    if (c === "emulator") return emu.openEmulatorLauncher(X, { demo: this.demo });
+    if (c.startsWith("play_rom:")) return emu.launchRom(X, c.slice(9), { cx });
+    if (c.startsWith("play_rom_muted:")) return emu.launchRom(X, c.slice(15), { mute: true, cx });
+    if (c.startsWith("play_rom_tab_muted:")) return emu.launchRom(X, c.slice(19), { mode: "tab", mute: true, cx });
+    if (c === "emu_mute") return emu.sendCtrl("toggle_mute");
+    if (c === "emu_save") return emu.sendCtrl("save:1");
+    if (c === "emu_load") return emu.sendCtrl("load:1");
+    if (c === "emu_stop") return emu.stopEmulator(X);
     if (!ix) return;
     if (c === "play") music.toggle(ix);
     else if (c === "next") music.skip(ix, 1);
@@ -116,7 +131,7 @@ export default class Bar {
   openOptions() {
     const b = this.optionsBounds;
     const at = b ? { x: Math.max(8, Math.round(b.x + b.width - 304)), y: Math.round(b.y + b.height + 4) } : undefined;
-    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 320, height: 484, ...(at ? { at } : {}) });
+    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 320, height: 516, ...(at ? { at } : {}) });
   }
 
   openTabs(spaceId) {
@@ -125,7 +140,7 @@ export default class Bar {
     openOverlay({ mod: "herdrmon", props: { role: "tabs", edition: this.X.key, spaceId, demo: this.demo }, kind: "popup", width: 340, height: 380, ...(at ? { at } : {}) });
   }
 
-  keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 380, height: 520 }); }
+  keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 380, height: 540 }); }
 
   openSanctuary() { openOverlay({ mod: "herdrmon", props: { role: "sanctuary", edition: this.X.key, demo: this.demo }, kind: "dialog", width: 900, height: 580 }); }
 
@@ -133,8 +148,8 @@ export default class Bar {
 
   openFonts() { openOverlay({ mod: "herdrmon", props: { role: "fonts", edition: this.X.key }, kind: "dialog", width: 820, height: 540 }); }
 
-  // Leaving the layout or quitting Herdr stops the music (the player lives in herdr-core).
-  async close() { this.unsub?.(); await music.stop(); }
+  // Leaving the layout or quitting Herdr stops the music and emulator (both live in herdr-core).
+  async close() { this.unsub?.(); await music.stop(); await emu.stopEmulator(this.X); }
 
   render() {
     const X = this.X, fs = focused(), all = this.demo ? [] : spaces(), ps = this.demo ? [] : panes();
@@ -168,6 +183,10 @@ export default class Bar {
       .child(this.tabsStrip(shown, list, ps))
       .when(!!w.text, (e) => e.child(txt(w.text, { size: 14, color: w.kind === "rain" ? "#a8d0ff" : "#ffd070", shadow: P.line })))
       .when(waiting.length > 0, (e) => e.child(waitChip()))
+      .when(!this.demo && !!shared(emu.EMU_KEY)?.terminal, (e) => {
+        const curEmu = shared(emu.EMU_KEY);
+        return e.child(knob("hm-emu-pill", `${curEmu.muted ? "🔇" : "▶"} ${curEmu.system || "ROM"}`, () => emu.openEmulatorLauncher(X), { tip: `Playing ${curEmu.name ?? "ROM"} · click to switch or stop` }));
+      })
       .child(div().id("hm-working").flex_none().px(7).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
         .cursor_pointer().hover((s) => s.bg(P.sea).border_color(P.gold))
         .on_mouse_down("left", stop)

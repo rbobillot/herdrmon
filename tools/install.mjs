@@ -7,12 +7,14 @@
 //   node tools/install.mjs --music <file-or-dir>  index a soundtrack file or folder of track files
 //   node tools/install.mjs --tracks <file>        YouTube-chapter timestamps file for --music
 //   node tools/install.mjs --edition <key>        edition key for --music (default: emerald)
+//   node tools/install.mjs --emulator             build and install the optional GB/GBC/GBA emulator (requires Rust)
 //
 // Art isn't in this repo: tools/build-art.mjs bakes it locally from pret/pokeemerald.
-// User sprites live in <herdr-home>/herdrmon/sprites/ and user music lives in
-// <herdr-home>/herdrmon/music/, so updating Herdrmon preserves both.
+// User sprites live in <herdr-home>/herdrmon/sprites/, user music lives in
+// <herdr-home>/herdrmon/music/, and emulator binary/saves live in <herdr-home>/herdrmon/bin|saves/,
+// so updating Herdrmon preserves all of them.
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +22,7 @@ import { AUDIO_EXTS } from "./lib/music.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
-let REBUILD = false, DECOMP = "", MUSIC = "", TRACKS = "", EDITION = "emerald";
+let REBUILD = false, DECOMP = "", MUSIC = "", TRACKS = "", EDITION = "emerald", EMULATOR = false;
 
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
@@ -29,6 +31,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === "--music") MUSIC = argv[++i] ?? "";
   else if (a === "--tracks") TRACKS = argv[++i] ?? "";
   else if (a === "--edition") EDITION = argv[++i] ?? "emerald";
+  else if (a === "--emulator") EMULATOR = true;
   else {
     console.error(`unknown option: ${a}`);
     process.exit(2);
@@ -149,6 +152,26 @@ mkdirSync(join(DEST, "mods"), { recursive: true });
 syncDir(join(REPO, "mods", "herdrmon"), join(DEST, "mods", "herdrmon"));
 copyMerge(join(REPO, "layouts"), join(DEST, "layouts"));
 copyMerge(join(REPO, "themes"), join(DEST, "themes"));
+
+if (EMULATOR) {
+  const emuManifest = join(REPO, "tools", "emulator", "Cargo.toml");
+  const binName = process.platform === "win32" ? "herdrmon-emu.exe" : "herdrmon-emu";
+  const builtBin = join(REPO, "tools", "emulator", "target", "release", binName);
+  const destBinDir = join(DEST, "herdrmon", "bin");
+  const destBin = join(destBinDir, binName);
+  try {
+    execFileSync("cargo", ["--version"], { stdio: "ignore" });
+  } catch {
+    console.error("cargo (Rust toolchain) is required for --emulator: https://rustup.rs");
+    process.exit(1);
+  }
+  console.log("Building optional GB/GBC/GBA emulator (herdrmon-emu)...");
+  execFileSync("cargo", ["build", "--release", "--manifest-path", emuManifest], { stdio: "inherit" });
+  mkdirSync(destBinDir, { recursive: true });
+  cpSync(builtBin, destBin, { force: true });
+  if (process.platform !== "win32") chmodSync(destBin, 0o755);
+  console.log(`Emulator installed at ${destBin}`);
+}
 
 console.log(`Herdrmon installed in ${DEST}`);
 console.log(`Switch to it: herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'  (ctrl-shift-l cycles back)`);

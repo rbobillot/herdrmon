@@ -3,7 +3,8 @@
 # using the layout's demo cast instead of your real spaces and agents.
 #
 #   tools/screenshots.sh            write preview.png, docs/overworld.png, docs/rayquaza.png,
-#                                   docs/rayquaza.gif, docs/demo.gif, docs/sprites.png, docs/fly.png
+#                                   docs/rayquaza.gif, docs/demo.gif, docs/sprites.png, docs/fly.png,
+#                                   docs/sanctuary.png, docs/emulator.png
 #   tools/screenshots.sh <dir>      write them into <dir> instead (to compare before replacing)
 #
 # What it does, and puts back afterwards:
@@ -12,7 +13,8 @@
 #   2. opens a throwaway space "herdrmon" on this repo, tab "fix login" (the demo's focused agent),
 #      whose shell shows a simulated Claude Code session;
 #   3. shoots preview.png (frame 1), docs/overworld.png (Hidden panes / overworld-only speech bubbles),
-#      docs/sprites.png (Agent Sprites picker), docs/fly.png (Hoenn Town Map), docs/rayquaza.png
+#      docs/sprites.png (Agent Sprites picker), docs/fly.png (Hoenn Town Map), docs/sanctuary.png
+#      (Pokémon Sanctuary meadow), docs/emulator.png (GB/GBC/GBA emulator launcher), docs/rayquaza.png
 #      (frame 5 with Rayquaza's flyover), docs/rayquaza.gif, and docs/demo.gif (full walkthrough);
 #   4. shrinks PNGs and optimizes the GIFs (if ImageMagick `magick` is available);
 #   5. closes that space, deletes the demo layout, and restores your layout, space and frame.
@@ -34,6 +36,8 @@ RAY_GIF=${OUT:+$OUT/rayquaza.gif}; RAY_GIF=${RAY_GIF:-$REPO/docs/rayquaza.gif}
 DEMO_GIF=${OUT:+$OUT/demo.gif}; DEMO_GIF=${DEMO_GIF:-$REPO/docs/demo.gif}
 SPRITES=${OUT:+$OUT/sprites.png}; SPRITES=${SPRITES:-$REPO/docs/sprites.png}
 FLY=${OUT:+$OUT/fly.png}; FLY=${FLY:-$REPO/docs/fly.png}
+SANCTUARY=${OUT:+$OUT/sanctuary.png}; SANCTUARY=${SANCTUARY:-$REPO/docs/sanctuary.png}
+EMULATOR=${OUT:+$OUT/emulator.png}; EMULATOR=${EMULATOR:-$REPO/docs/emulator.png}
 DEMO="$HOME_DIR/layouts/Herdrmon-Demo.json"
 FRAMES_DIR=$(mktemp -d /tmp/herdrmon-frames.XXXXXX)
 DEMO_DIR=$(mktemp -d /tmp/herdrmon-demo.XXXXXX)
@@ -144,7 +148,25 @@ shrink_png "$FLY"
 herdr-app do overlay.close >/dev/null
 nap 0.3
 
-# 7. Frame 5 + Rayquaza flyover (GIF + still)
+# 7. Pokémon Sanctuary meadow
+herdr-app do herdrmon.sanctuary >/dev/null
+nap 0.8
+herdr-app shot "$SANCTUARY" >/dev/null
+cp "$SANCTUARY" "$DEMO_DIR/07-sanctuary.png"
+shrink_png "$SANCTUARY"
+herdr-app do overlay.close >/dev/null
+nap 0.3
+
+# 8. Optional GB / GBC / GBA Emulator launcher
+herdr-app do herdrmon.emulator >/dev/null
+nap 0.8
+herdr-app shot "$EMULATOR" >/dev/null
+cp "$EMULATOR" "$DEMO_DIR/08-emulator.png"
+shrink_png "$EMULATOR"
+herdr-app do overlay.close >/dev/null
+nap 0.3
+
+# 9. Frame 5 + Rayquaza flyover (GIF + still)
 frame_to 5
 herdr-app do herdrmon.rayquaza >/dev/null
 if command -v magick >/dev/null 2>&1; then
@@ -160,7 +182,7 @@ if command -v magick >/dev/null 2>&1; then
   magick -loop 0 \
     -delay 28 "$DEMO_DIR"/01-hero-*.png \
     -delay 30 "$DEMO_DIR"/02-overworld-*.png \
-    -delay 130 "$DEMO_DIR/03-reply.png" "$DEMO_DIR/04-options.png" "$DEMO_DIR/05-sprites.png" "$DEMO_DIR/06-fly.png" \
+    -delay 130 "$DEMO_DIR/03-reply.png" "$DEMO_DIR/04-options.png" "$DEMO_DIR/05-sprites.png" "$DEMO_DIR/06-fly.png" "$DEMO_DIR/07-sanctuary.png" "$DEMO_DIR/08-emulator.png" \
     -delay 18 "$FRAMES_DIR/f-02.png" "$FRAMES_DIR/f-04.png" "$FRAMES_DIR/f-06.png" "$FRAMES_DIR/f-08.png" "$FRAMES_DIR/f-10.png" "$FRAMES_DIR/f-12.png" "$FRAMES_DIR/f-14.png" "$FRAMES_DIR/f-16.png" \
     -filter Point -resize 1280x720 -layers OptimizeFrame -layers OptimizeTransparency "$DEMO_GIF"
 else

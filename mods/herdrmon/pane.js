@@ -3,9 +3,10 @@
 // folder, and the pane buttons.
 
 import { div } from "gpui-kit";
-import { panes, props, run } from "herdr";
-import { P, txt, uiFont, upper, clip, partnerIcon, walker, stateWord, animOn, shouldHop } from "./kit.js";
+import { panes, props, run, shared } from "herdr";
+import { P, txt, uiFont, uiSz, upper, clip, partnerIcon, walker, stateWord, animOn, shouldHop } from "./kit.js";
 import { cast } from "./model.js";
+import * as emu from "./emu.js";
 
 const button = (id, label, cmd, args) => div().id(id).px(5).bg(P.cream).border(2).border_color(P.line).cursor_pointer()
   .hover((s) => s.bg(P.gold)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run(cmd, args))
@@ -17,10 +18,21 @@ export default class PaneHead {
   render() {
     const X = this.X, pane = props()?.pane ?? this.pane, demo = !!(props()?.demo ?? this.demo);
     const info = demo ? null : panes().find((p) => p.pane === pane);
+    const curEmu = demo ? null : shared(emu.EMU_KEY);
+    const isFocused = demo || info?.focused;
+    if (!demo && curEmu?.terminal && info?.terminal === curEmu.terminal) {
+      const ui = uiFont();
+      return div().id("hm-pane").size_full().flex().items_center().justify_between().gap(8).px(8)
+        .bg(isFocused ? P.emeraldLo : "#1b5839").border_b(2).border_color(P.line)
+        .child(div().flex().items_center().gap(6).min_w(0).flex_1()
+          .child(div().flex_none().px(5).py(1).rounded(3).bg(P.seaLo).border(1).border_color(P.gold)
+            .child(div().font_family(ui).text_size(uiSz(10)).text_color(P.gold).child(curEmu.system || "ROM")))
+          .child(div().min_w(0).truncate().child(txt(clip(upper(curEmu.name || "GAME"), 36), { size: 13, color: P.paper, shadow: P.line }))))
+        .child(emu.renderEmuControls(X, curEmu, { demo, inTab: true, pane, zoomed: !!info?.zoomed }));
+    }
     const who = demo ? cast(X, { demo: true })[0] : cast(X).find((p) => p.pane === pane);
     const dir = demo ? "herdrmon" : (info?.cwd ? info.cwd.split("/").filter(Boolean).pop() : "");
     const anim = animOn();
-    const isFocused = demo || info?.focused;
     const lead = !who ? txt(upper(info?.title ?? ""), { size: 14 })
       : who.kind === "agent"
         ? div().flex().items_center().gap(6)

@@ -142,6 +142,7 @@ pixel is 2 logical px. Top to bottom:
   - `fly.js`: the Hoenn Town Map (`Fly`) popup;
   - `sprites.js`: the agent Pokémon (#001–#386) & custom sprite picker dialog;
   - `menu.js`: the space right-click context menu (`space-menu`);
+  - `emu.js`: optional GB / GBC / GBA emulator launcher (`emulator`) and floating `Frame N` window bar (`emu-bar`), backed by `tools/emulator/` (`herdrmon-emu`, installed with `--emulator`);
   - `keys.js`: the key list popup.
 
   `spaces.js` holds pure Hoenn map / git / PR / town assignment logic (unit tested via
