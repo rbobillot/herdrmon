@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/rbobillot/herdrmon/compare/v0.18.0...v0.18.1) (2026-12-02)
+
+
+### Fixes
+
+* prevent Fly inside scene interiors ([#81](https://github.com/rbobillot/herdrmon/issues/81)) ([63d82e9](https://github.com/rbobillot/herdrmon/commit/63d82e9fae09912e337860efdae8d78f72777f8c))
+
 ## [0.18.0](https://github.com/rbobillot/herdrmon/compare/v0.17.1...v0.18.0) (2026-12-02)
 
 
