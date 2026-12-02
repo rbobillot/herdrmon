@@ -26,6 +26,7 @@ import Options from "./options.js";
 import TabsMenu from "./tabs.js";
 import Reply from "./reply.js";
 import Sanctuary from "./sanctuary.js";
+import GitHistory from "./history.js";
 import Emulator, { EmuBar } from "./emu.js";
 
 class Frame {
@@ -43,7 +44,7 @@ class Frame {
   }
 }
 
-const ROLES = { bar: Bar, "party-head": PartyHead, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks, keys: Keys, fly: Fly, "space-menu": SpaceMenu, sprites: Sprites, fonts: FontsDialog, options: Options, tabs: TabsMenu, reply: Reply, sanctuary: Sanctuary, emulator: Emulator, "emu-bar": EmuBar };
+const ROLES = { bar: Bar, "party-head": PartyHead, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks, keys: Keys, fly: Fly, "space-menu": SpaceMenu, sprites: Sprites, fonts: FontsDialog, options: Options, tabs: TabsMenu, reply: Reply, sanctuary: Sanctuary, git: GitHistory, emulator: Emulator, "emu-bar": EmuBar };
 export const ROLE_NAMES = Object.freeze(Object.keys(ROLES));
 
 export default class Herdrmon extends View {

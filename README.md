@@ -65,9 +65,9 @@ herdr-app do layout.switch '{"name":"main"}' &&
 | Capability | When and scope |
 |---|---|
 | Network | The installer fetches the pinned `github.com/pret/pokeemerald` source when managed art is absent/rebuilt. Runtime network is off by default; explicit `herdrmon.net=true` enables `gh pr view` and periodic non-interactive `git fetch` in detected local repositories. |
-| Filesystem reads | Package files; Herdr terminal/space metadata; local repository metadata; an explicit `--decomp`, `--music`, or selected ROM/sprite path. In `Hidden` panes mode, speech polling reads up to 160 terminal lines per agent and shell-result polling reads up to 80 lines per tracked shell command. Soundtrack discovery otherwise stays inside `<herdr-home>/herdrmon/music/`. |
+| Filesystem reads | Package files; Herdr terminal/space metadata; local repository metadata; an explicit `--decomp`, `--music`, or selected ROM/sprite path. Opening Files or Changes can leave Herdr's keep-alive panel scanners active after the panel is hidden. The SAVE journal runs bounded read-only `git rev-parse` and `git log --all -n 200` only while its panel and window are visible. In `Hidden` panes mode, speech polling reads up to 160 terminal lines per agent and shell-result polling reads up to 80 lines per tracked shell command. Sanctuary uses the same bounded 160-line agent reads only while visible. Soundtrack discovery otherwise stays inside `<herdr-home>/herdrmon/music/`. |
 | Filesystem writes | Same-name package targets `mods/herdrmon/`, canonical `layouts/herdrmon.json` / `layouts/herdrmon.svg`, and `themes/Herdrmon-Emerald.json`; existing compatibility `layouts/Herdrmon-Emerald.json` / `layouts/Herdrmon-Emerald.svg` are updated only when already installed, so fresh installs expose one layout. Generated `.cache/` and `mods/herdrmon/art/`; optional Cargo output under `tools/emulator/target/`; soundtrack indexes, sprites, saves, and the emulator binary live under `<herdr-home>/herdrmon/`. Destination symlinks in package target trees are rejected; unrelated layout/mod/theme names are retained. |
-| Programs | Local `git` (`rev-parse`, `status`, optional fetch), opt-in `gh`, Node art/music tools, `hc`, platform audio players, and optional locked Cargo build / `herdrmon-emu`. No automatic `direnv` execution. |
+| Programs | Local `git` (`rev-parse`, `status`, bounded read-only `log --all`, optional fetch), opt-in `gh`, Node art/music tools, `hc`, platform audio players, and optional locked Cargo build / `herdrmon-emu`. Herdr's Changes panel can run write operations such as `git add -A` and `git commit` when its actions are clicked; Herdrmon's SAVE journal itself is read-only. No automatic `direnv` execution. |
 | Herdr operations | The mod uses `exec`, `hc`, and documented `herdr-app do` commands for local status, playback, replies, panes/spaces, and layout switching. The updater prints—rather than automatically runs—the switch command, so headless installs remain supported. |
 | Retention | Progress/configuration is in `shared.json`; git metadata cache is bounded; user music, sprites, ROM saves, and emulator binary remain under `<herdr-home>/herdrmon/` across updates. Sending `Reply…` to a shell records up to the preceding 40 terminal lines as `baseline` in shared `herdrmon.shellRuns`; completed entries currently age out only on later sends. `herdrmon.emuRecent` retains up to 10 absolute paths to recently launched ROMs. |
 
@@ -107,10 +107,19 @@ herdr-app do layout.switch '{"name":"main"}' &&
 - **Party sidebar & top bar:** `TEAM` (with split-pane tab grouping), `TOWNSFOLK`, and `SPACES`
   (git state, PR Gym badges, pinned spaces, sorting by Manual/Recent/Name/Status, drag-reorder,
   context menu); top bar tabs with `Tabs (N) ▾` overflow and the **Herdrmon ▾** settings menu.
+- **Files, Changes & SAVE journal (`ctrl-shift-1/2/3`):** open one remembered-per-space utility
+  panel beside the terminal. Files and Changes are Herdr's shipped panels; SAVE is Herdrmon's
+  bounded, read-only local/remote Git graph. Opening a panel restores `Split` panes when needed.
+- **Activity scenes:** specific terminal titles or explicit `herdrmon.activity` /
+  `herdrmon.scene` labels can move the focused Pokémon to baked Route 117, Gym, Pokémon Center,
+  Lab, Mart, Battle Arena, or Sootopolis scenes. Generic `working` / `done` / `blocked` / `idle`
+  states remain in the assigned town.
 - **Town Map / Fly (`ctrl-shift-f`), Sanctuary (`ctrl-shift-v`) & soundtrack:** jump across towns on an interactive Hoenn
   map, click `N working` to open the **Pokémon Sanctuary** meadow showing every live agent across
-  all spaces (or pin it as a dedicated `Pokemons` space), and play tracks from your own Emerald
-  soundtrack MP3 inside **Herdrmon ▾**.
+  all spaces on the real baked Route 117 map (collision-safe multi-pasture paging, status filters,
+  space/town grouping, keyboard navigation, battles, bubbles/actions, trainer camera, and regional
+  weather), or pin it as a dedicated `Pokemons` space; play tracks from your own Emerald soundtrack
+  MP3 inside **Herdrmon ▾**.
 - **Optional GB / GBC / GBA emulator (`ctrl-shift-i`):** install with `--emulator` (pure Rust,
   no ROMs or BIOS shipped) to play your own `.gb`, `.gbc`, or `.gba` ROMs inside a draggable
   `Frame N` floating window or a tab, with crisp Kitty graphics, save states, rewind, speed
@@ -119,6 +128,8 @@ herdr-app do layout.switch '{"name":"main"}' &&
 ![Full demo: Split mode, Overworld-only speech bubbles & Reply…, Options, Sprites, Town Map, Sanctuary, Emulator, and Rayquaza](docs/demo.gif)
 
 ![Overworld-only mode (Hidden panes) with live agent & townsfolk speech bubbles](docs/overworld.png)
+
+![Files, Changes, and the read-only SAVE journal utility panel](docs/panels.png)
 
 ![Pokémon Sanctuary meadow across all live agents and spaces](docs/sanctuary.png)
 
@@ -130,8 +141,9 @@ herdr-app do layout.switch '{"name":"main"}' &&
 
 ![Hoenn Town Map (Fly) with space status pins and worktrees](docs/fly.png)
 
-> Screenshots and the GIFs use the layout's built-in demo cast (`demo: true`) rather than real
-> projects; `tools/screenshots.sh` retakes them in your Herdr window and restores your session.
+> Screenshots and the GIFs use the layout's built-in demo cast (`demo: true`) and an isolated
+> temporary fixture repository rather than real projects; `tools/screenshots.sh` retakes them in
+> your Herdr window and restores your layout, selected space, panel state, and frame.
 > See [DESIGN.md](DESIGN.md) for the full mapping, [RECIPE.md](RECIPE.md) for the layout brief,
 > [docs/wiki/](docs/wiki/index.md) for codebase docs, and [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
 
@@ -149,6 +161,7 @@ herdr-app do layout.switch '{"name":"main"}' &&
 | Left column header | `Fly` / `+ New` (when empty) | opens Fly or creates a new space |
 | Left column sections | `TEAM` / `TOWNSFOLK` / `SPACES` | collapses or expands section |
 | Top bar | map-name sign / tabs / `Tabs (N) ▾` / **N need(s) you!** / **N working** | opens Fly, switches/creates tabs, focuses first blocked agent, opens Pokémon Sanctuary |
+| Top bar | **Files** / **Changes** / **Git** | toggles the remembered utility panel for the current space (BAG / POKéNAV / read-only SAVE journal) |
 | Top bar | **Herdrmon ▾** | opens **HERDRMON SETTINGS**, grouped into sprite-guided `LOOK` (trainer, Game color, sprites, fonts, frame), `WORK` (panes, sorting, animations, network), `SOUND` (soundtrack and effects), and `TOOLS` (emulator and keys) |
 | Top bar | **Settings** | opens Herdr settings (`app.settings`) |
 | Pane header | `▸` `▾` `□` `✕` | split right, split down, zoom, close |
@@ -173,6 +186,7 @@ Run via `herdr-app do herdrmon.<command>`, or merge [`KEYS.json`](KEYS.json) int
 | `ctrl-shift-e` | `herdrmon.reply` | open quick-reply popup for focused agent/shell |
 | `ctrl-shift-h` | `herdrmon.overworld` | toggle overworld-only (`Hidden` ↔ `Split` panes) |
 | `ctrl-shift-z` | `herdrmon.panes` | cycle `Panes` (`Split` → `Hidden` → `Max`) |
+| `ctrl-shift-1` / `ctrl-shift-2` / `ctrl-shift-3` | `herdrmon.files` / `.changes` / `.git` | toggle Files / Changes / read-only SAVE journal for this space |
 | `ctrl-shift-j` / `ctrl-shift-b` | `layout.toggle` (`world` / `party`) | show / hide overworld or left panel |
 | `ctrl-shift-g` | `herdrmon.options` | open Herdrmon settings menu |
 | `ctrl-shift-s` | `herdrmon.sprites` | open agent Pokémon & custom sprite picker |
@@ -190,6 +204,27 @@ Run via `herdr-app do herdrmon.<command>`, or merge [`KEYS.json`](KEYS.json) int
 Herdr's default layout-cycle shortcut is `cmd-shift-l` on macOS. On Linux and Windows it is
 `ctrl-shift-l`, but merging this optional keymap overrides that chord while Herdrmon is active:
 it opens the tabs list as shown above. `herdr-app do layout.switch` remains portable.
+
+</details>
+
+<details>
+<summary>Activity and interaction scene labels</summary>
+
+Herdrmon reads explicit labels from `terminals()[].labels`; terminal names/titles are only a
+fallback for specific activity words. Set labels with Herdr Core:
+
+```sh
+hc label <terminal> herdrmon.scene=gym
+hc label <terminal> herdrmon.activity=research
+hc label <terminal> herdrmon.interaction=challenge:review-42
+hc label <terminal> herdrmon.interaction=arbitrate:review-42
+```
+
+Supported explicit scenes are `town`, `route`, `gym`, `center`, `lab`, `mart`, `arena`, and
+`legends` (`route` uses the Route 117 map). Two challengers plus an arbitrator select the legends
+scene; three or more challengers select the arena. This is the generic scene foundation—Gym
+Leader choreography, Pokémon Center machine animation, idle-house roaming, and sub-agent attack
+effects remain follow-up work, as do co-rendered Arena/Legends participant and legendary standoffs.
 
 </details>
 

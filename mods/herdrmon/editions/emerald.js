@@ -31,6 +31,18 @@ export default {
     { key: "pacifidlog", name: "PACIFIDLOG TOWN", layout: "LAYOUT_PACIFIDLOG_TOWN" },
   ],
 
+  // Activity and interaction locations. These are independent of stable space→town assignment.
+  locations: [
+    { key: "route117", name: "ROUTE 117 · DAY CARE", layout: "LAYOUT_ROUTE117" },
+    { key: "gym", name: "RUSTBORO GYM", layout: "LAYOUT_RUSTBORO_CITY_GYM" },
+    { key: "center", name: "POKéMON CENTER", layout: "LAYOUT_POKEMON_CENTER_1F" },
+    { key: "lab", name: "PROF. BIRCH'S LAB", layout: "LAYOUT_LITTLEROOT_TOWN_PROFESSOR_BIRCHS_LAB" },
+    { key: "mart", name: "POKé MART", layout: "LAYOUT_MART" },
+    { key: "arena", name: "BATTLE ARENA", layout: "LAYOUT_BATTLE_FRONTIER_BATTLE_ARENA_BATTLE_ROOM" },
+    { key: "legends", name: "SOOTOPOLIS · LEGENDS", layout: "LAYOUT_SOOTOPOLIS_CITY_LEGENDS_BATTLE" },
+  ],
+  sanctuaryLocation: "route117",
+
   // An agent is a trainer with a partner Pokémon. The partner comes from the program and evolves
   // as the agent finishes tasks (its level): [species, level it evolves at, next species, …].
   // The 9 main agents get the 9 Gen 1–3 starters; all other agents get other Gen 1–3 Pokémon.

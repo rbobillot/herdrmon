@@ -4,12 +4,12 @@ A cross-linked knowledge base for `herdrmon` contributors and coding agents. Kep
 
 ## Pages
 
-- [Architecture & UI Roles](architecture-and-roles.md) — Canonical layout grid (`layouts/herdrmon.json`), compatibility alias, grouped sprite-guided settings and keys dialogs, mod entrypoint (`main.js`), all 18 UI roles, compact all-role check fixtures, and `kit.js` rendering primitives.
-- [Model & Cast](model-and-cast.md) — `model.js` casting (standalone agent/sub-agent Pokémon, player trainer `Brendan`/`May`, townsfolk), partner starter lines & evolutions, `shiny.js` 1-in-128 shiny rolls, townsfolk jobs, and `demo: true` fixtures.
-- [Spaces, Git & PRs](spaces-git-and-prs.md) — `spaces.js` pure logic, `gitStore` 2-phase polling & folder watches, worktree nesting, Gym PR badges, pinning, sorting, `Fly`, and `SpaceMenu`.
-- [Overworld & Weather](overworld-and-weather.md) — `world.js` collision-free walkable placement, standalone Pokémon, `Brendan`/`May` with the selected Emerald/Ruby/Sapphire outfit-and-chrome palette, running & Gen 3 Fly, tall-grass wild encounters, shiny sparkles, emotes, Groudon/Kyogre/Rayquaza weather, and animation gating.
-- [Art & Music Pipeline](art-and-music-pipeline.md) — `build-art.mjs` sparse decomp baking (including `shinyIconPal`), `music-index.mjs` (`ranges`/`segments`/`files`), `play.sh`, `install.sh`, and `screenshots.sh`.
-- [State & Invariants](state-and-invariants.md) — `shared.json` & `localStorage` keys, opt-in network and cache bounds, QuickJS step-budget limits, updater invariants, verification commands, and release workflow.
+- [Architecture & UI Roles](architecture-and-roles.md) — Canonical layout grid and hidden utility stack, compatibility alias, grouped settings/keys, mod entrypoint (`main.js`), all 19 UI roles, compact check fixtures, and `kit.js` primitives.
+- [Model & Cast](model-and-cast.md) — `model.js` casting (standalone agent/sub-agent Pokémon, player trainer `Brendan`/`May`, townsfolk), terminal scene-label propagation, partner lines/evolutions, shiny rolls, jobs, and demo fixtures.
+- [Spaces, Git & PRs](spaces-git-and-prs.md) — `spaces.js`, `gitStore`, worktrees, Gym PR badges, pinning/sorting/Fly, plus per-space Files/Changes/SAVE utility panels and visible-only read-only history.
+- [Overworld & Weather](overworld-and-weather.md) — shared `field.js` collision-safe placement/BFS, pure `scenes.js` activity/interaction resolution, seven baked location maps, trainer Run/Fly, encounters, weather, and Route 117 Sanctuary.
+- [Art & Music Pipeline](art-and-music-pipeline.md) — metadata-derived sparse map baking with asserted non-empty towns/locations, music indexing/playback, install, and privacy-safe fixture screenshots.
+- [State & Invariants](state-and-invariants.md) — persistent panel/Sanctuary state, keep-alive scan and visible-execution rules, opt-in network/cache bounds, check/demo privacy, updater invariants, and verification.
 
 ## Maintenance
 

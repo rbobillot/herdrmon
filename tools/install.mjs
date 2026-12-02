@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   artBuildArgs,
+  artManifestCurrent,
   copyMerge,
   copySelectedFiles,
   layoutFilesForInstall,
@@ -71,9 +72,7 @@ preflightPackageOperations(packageOperations);
 const artSpec = (await import(`./editions/${EDITION}.mjs`)).default;
 const manifestPath = join(REPO, "mods", "herdrmon", "art", EDITION, "manifest.js");
 const manifestTxt = existsSync(manifestPath) ? readFileSync(manifestPath, "utf8") : "";
-const needsBake = REBUILD || !manifestTxt || !manifestTxt.includes("iconShiny") || !manifestTxt.includes("iconCols")
-  || !manifestTxt.includes("walkVer") || !manifestTxt.includes("brendan_red")
-  || !manifestTxt.includes("fly_bird") || (!DECOMP && !manifestTxt.includes(artSpec.decomp.revision));
+const needsBake = REBUILD || !artManifestCurrent(manifestTxt, artSpec, { requireRevision: !DECOMP });
 if (needsBake) {
   const args = artBuildArgs(join(REPO, "tools", "build-art.mjs"), EDITION, DECOMP);
   execFileSync(process.execPath, args, { stdio: "inherit" });

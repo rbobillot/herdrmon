@@ -3,25 +3,28 @@
 // sprites, animations, window frame, keys), and Herdr Settings.
 
 import { div, svg } from "gpui-kit";
-import { checking, focused, nextCommand, openOverlay, panes, run, setShared, shared, spaces, window } from "herdr";
+import { checking, focused, machines, nextCommand, openOverlay, panes, run, setShared, shared, spaces, window } from "herdr";
 import { P, txt, uiFont, uiSz, upper, clip, frame, frameT, animPref, animOn, blockShown, paneMode, setPaneMode, cyclePaneMode } from "./kit.js";
 import { cast, demoSpaces, demoTown, tabMeta, towns, weather } from "./model.js";
 import { COLORWAY_KEYS, colorway } from "./appearance.js";
 import { gitStore, netEnabled } from "./git.js";
+import { PANEL_IDS, panelChoice, readPanelState, togglePanelChoice } from "./panels.js";
 import { SPACE_SORTS } from "./spaces.js";
 import { toggleSanctuarySpace } from "./sanctuary.js";
 import * as music from "./music.js";
 import * as emu from "./emu.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
-const knob = (id, label, onClick, { wide = false, tip = null } = {}) => div().id(id).flex_none().px(wide ? 8 : 6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
+const PANEL_STATE_KEY = "herdrmon.panels";
+const knob = (id, label, onClick, { wide = false, tip = null, active = false } = {}) => div().id(id).flex_none().px(wide ? 8 : 6).py(1).bg(active ? P.pick : P.seaLo).border(2).border_color(active ? P.gold : P.line).rounded(3)
   .cursor_pointer().hover((s) => s.bg(P.sea)).on_mouse_down("left", stop).when(!!tip, (e) => e.tooltip(tip)).on_click(onClick)
-  .child(div().font_family(uiFont()).text_size(uiSz(13)).text_color(P.paper).child(label));
+  .child(div().font_family(uiFont()).text_size(uiSz(13)).text_color(active ? P.line : P.paper).child(label));
 
 export default class Bar {
   init(pr, X, cx) {
     this.X = X; this.demo = !!pr.demo; this.index = null; this.track = -1; this.syncTick = 0;
     this.signBounds = null; this.optionsBounds = null; this.tabsMoreBounds = null; this.tabsW = null;
+    this.panelSpace = null;
     this.visible = window()?.visible !== false;
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
     if (!checking()) {
@@ -49,7 +52,53 @@ export default class Bar {
       });
       // Key commands (keys.json: "herdrmon.<command>"); README, "Commands".
       cx.spawn(async (cx) => { for (;;) { this.command(await nextCommand(), cx); cx.notify(); } });
+      cx.timer.after(20, (c) => this.syncPanels(c));
+      cx.timer.every(250, (c) => this.syncPanels(c));
     }
+  }
+
+  activeSpaceId() {
+    const all = spaces();
+    return focused()?.space ?? all.find((space) => space.active)?.id ?? null;
+  }
+
+  applyPanelChoice(choice) {
+    if (!choice) {
+      if (blockShown("utility-panel")) run("layout.hide", { id: "utility-panel" });
+      return;
+    }
+    if (paneMode() === "hidden") setPaneMode("split");
+    run("layout.select", { stack: "utility-stack", child: PANEL_IDS[choice] });
+    if (!blockShown("utility-panel")) run("layout.show", { id: "utility-panel" });
+  }
+
+  syncPanels() {
+    if (this.demo || checking()) return;
+    const all = spaces();
+    const spaceId = this.activeSpaceId();
+    if (spaceId && spaceId !== this.panelSpace) {
+      this.panelSpace = spaceId;
+      this.applyPanelChoice(panelChoice(readPanelState(shared(PANEL_STATE_KEY)), spaceId));
+    }
+    if (machines().every((machine) => machine.layout !== "loading")) {
+      const before = readPanelState(shared(PANEL_STATE_KEY));
+      const live = new Set(all.map((space) => space.id));
+      const spacesNext = Object.fromEntries(Object.entries(before.spaces).filter(([id]) => live.has(id)));
+      const after = { version: 1, spaces: spacesNext };
+      if (JSON.stringify(after) !== JSON.stringify(before)) setShared(PANEL_STATE_KEY, after);
+    }
+  }
+
+  togglePanel(choice) {
+    if (this.demo || checking()) return;
+    const all = spaces();
+    const spaceId = this.activeSpaceId();
+    if (!spaceId) return;
+    const liveIds = machines().every((machine) => machine.layout !== "loading") ? all.map((space) => space.id) : undefined;
+    const state = togglePanelChoice(readPanelState(shared(PANEL_STATE_KEY)), spaceId, choice, liveIds);
+    setShared(PANEL_STATE_KEY, state);
+    this.panelSpace = spaceId;
+    this.applyPanelChoice(panelChoice(state, spaceId));
   }
 
   command(c, cx) {
@@ -71,6 +120,7 @@ export default class Bar {
     }
     if (c === "overworld") return setPaneMode(paneMode() === "hidden" ? "split" : "hidden");
     if (c === "panes") return cyclePaneMode();
+    if (c === "files" || c === "changes" || c === "git") return this.togglePanel(c);
     if (c === "blocked") {
       const waiting = cast(X, { demo: this.demo }).filter((p) => p.kind === "agent" && p.status === "blocked");
       if (!waiting.length) return;
@@ -161,6 +211,8 @@ export default class Bar {
     const waiting = list.filter((p) => p.kind === "agent" && p.status === "blocked");
     const d = new Date(), clock = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
     const n = X.frameN(), anim = animOn();
+    const activePanel = this.demo ? null : panelChoice(readPanelState(shared(PANEL_STATE_KEY)), shown?.id);
+    const panelOpen = !this.demo && blockShown("utility-panel");
     const waitChip = () => {
       const el = div().id("hm-wait").px(6).py(1).bg(P.blocked).border(2).border_color(P.line).cursor_pointer()
         .on_mouse_down("left", stop)
@@ -181,6 +233,18 @@ export default class Bar {
           .child(div().relative().flex().items_center().gap(8)
             .child(txt(`${town.name}${town.sub ? ` › ${upper(town.sub)}` : ""}`, { size: 16 })))))
       .child(this.tabsStrip(shown, list, ps))
+      .child(knob("hm-panel-files", "Files", () => this.togglePanel("files"), {
+        active: panelOpen && activePanel === "files",
+        tip: "BAG · Files (directory scans may continue after first open)",
+      }))
+      .child(knob("hm-panel-changes", "Changes", () => this.togglePanel("changes"), {
+        active: panelOpen && activePanel === "changes",
+        tip: "POKéNAV · Changes (diffs; its Commit action writes Git state)",
+      }))
+      .child(knob("hm-panel-git", "Git", () => this.togglePanel("git"), {
+        active: panelOpen && activePanel === "git",
+        tip: "SAVE · read-only Git history",
+      }))
       .when(!!w.text, (e) => e.child(txt(w.text, { size: 14, color: w.kind === "rain" ? "#a8d0ff" : "#ffd070", shadow: P.line })))
       .when(waiting.length > 0, (e) => e.child(waitChip()))
       .when(!this.demo && !!shared(emu.EMU_KEY)?.terminal, (e) => {

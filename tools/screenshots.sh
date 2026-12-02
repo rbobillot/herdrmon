@@ -2,7 +2,7 @@
 # Retake the README screenshots, Rayquaza GIF, and complete demo GIF in the running Herdr window,
 # using the layout's demo cast instead of your real spaces and agents.
 #
-#   tools/screenshots.sh            write preview.png, docs/overworld.png, docs/rayquaza.png,
+#   tools/screenshots.sh            write preview.png, docs/panels.png, docs/overworld.png, docs/rayquaza.png,
 #                                   docs/rayquaza.gif, docs/demo.gif, docs/sprites.png, docs/fly.png,
 #                                   docs/sanctuary.png, docs/emulator.png
 #   tools/screenshots.sh <dir>      write them into <dir> instead (to compare before replacing)
@@ -10,9 +10,11 @@
 # What it does, and puts back afterwards:
 #   1. writes layouts/Herdrmon-Demo.json into the Herdr home: herdrmon with `demo: true` on
 #      bar, party-head, party, pane and world, built from the real layout so it follows its changes;
-#   2. opens a throwaway space "herdrmon" on this repo, tab "fix login" (the demo's focused agent),
+#   2. creates an isolated fixture Git repository, then opens a throwaway space "herdrmon" there,
+#      tab "fix login" (the demo's focused agent),
 #      whose shell shows a simulated Claude Code session;
-#   3. shoots preview.png (frame 1), docs/overworld.png (Hidden panes / overworld-only speech bubbles),
+#   3. shoots preview.png (frame 1), docs/panels.png (fixture SAVE journal),
+#      docs/overworld.png (Hidden panes / overworld-only speech bubbles),
 #      docs/sprites.png (Agent Sprites picker), docs/fly.png (Hoenn Town Map), docs/sanctuary.png
 #      (Pokémon Sanctuary meadow), docs/emulator.png (GB/GBC/GBA emulator launcher), docs/rayquaza.png
 #      (frame 5 with Rayquaza's flyover), docs/rayquaza.gif, and docs/demo.gif (full walkthrough);
@@ -31,6 +33,7 @@ HOME_DIR=${HERDR_APP_HOME:-"$HOME/.config/herdr-app"}
 OUT=${1:-}
 HERO=${OUT:+$OUT/preview.png}; HERO=${HERO:-$REPO/preview.png}
 OVERWORLD=${OUT:+$OUT/overworld.png}; OVERWORLD=${OVERWORLD:-$REPO/docs/overworld.png}
+PANELS=${OUT:+$OUT/panels.png}; PANELS=${PANELS:-$REPO/docs/panels.png}
 RAY=${OUT:+$OUT/rayquaza.png}; RAY=${RAY:-$REPO/docs/rayquaza.png}
 RAY_GIF=${OUT:+$OUT/rayquaza.gif}; RAY_GIF=${RAY_GIF:-$REPO/docs/rayquaza.gif}
 DEMO_GIF=${OUT:+$OUT/demo.gif}; DEMO_GIF=${DEMO_GIF:-$REPO/docs/demo.gif}
@@ -41,6 +44,7 @@ EMULATOR=${OUT:+$OUT/emulator.png}; EMULATOR=${EMULATOR:-$REPO/docs/emulator.png
 DEMO="$HOME_DIR/layouts/Herdrmon-Demo.json"
 FRAMES_DIR=$(mktemp -d /tmp/herdrmon-frames.XXXXXX)
 DEMO_DIR=$(mktemp -d /tmp/herdrmon-demo.XXXXXX)
+FIXTURE_DIR=$(mktemp -d /tmp/herdrmon-fixture.XXXXXX)
 [ -n "$OUT" ] && mkdir -p "$OUT"
 
 nap() { perl -e "select(undef,undef,undef,$1)"; }
@@ -60,7 +64,9 @@ frame_to() {
 was_layout=$(field layout); was_space=$(field space); was_frame=$(frame); was_frame=${was_frame:-1}
 demo_space=""
 restore() {
-  rm -rf "$FRAMES_DIR" "$DEMO_DIR"
+  status=$?
+  trap - EXIT
+  rm -rf "$FRAMES_DIR" "$DEMO_DIR" "$FIXTURE_DIR"
   herdr-app do overlay.close >/dev/null 2>&1 || true
   herdr-app do layout.switch '{"name":"Herdrmon-Demo"}' >/dev/null 2>&1 && nap 1 && {
     herdr-app do layout.show '{"id":"middle"}' >/dev/null 2>&1 || true
@@ -68,11 +74,10 @@ restore() {
     frame_to "$was_frame" || true
   } || true
   herdr-app do layout.switch "{\"name\":\"$was_layout\"}" >/dev/null 2>&1 || true
-  herdr-app do layout.show '{"id":"middle"}' >/dev/null 2>&1 || true
-  herdr-app do layout.show '{"id":"world"}' >/dev/null 2>&1 || true
   [ -n "$demo_space" ] && herdr-app do space.close "{\"id\":\"$demo_space\",\"confirmed\":true}" >/dev/null 2>&1 || true
   herdr-app do space.select "{\"id\":\"$was_space\"}" >/dev/null 2>&1 || true
   rm -f "$DEMO"
+  exit "$status"
 }
 trap restore EXIT
 
@@ -80,18 +85,34 @@ node -e '
 const fs = require("fs"), [src, dst] = process.argv.slice(1), l = JSON.parse(fs.readFileSync(src));
 (function walk(n) {
   for (const p of [n.content?.props, n.content?.pane?.header?.content?.props]) {
-    if (p && ["bar", "party-head", "party", "pane", "world"].includes(p.role)) p.demo = true;
+    if (p && ["bar", "party-head", "party", "pane", "world", "git"].includes(p.role)) p.demo = true;
   }
   (n.children || []).forEach(walk);
 })(l);
 fs.writeFileSync(dst, JSON.stringify(l, null, 2));' "$REPO/layouts/herdrmon.json" "$DEMO"
 
-made=$(herdr-app do space.new "{\"name\":\"herdrmon\",\"folder\":\"$REPO\",\"tab\":\"fix login\"}")
+mkdir -p "$FIXTURE_DIR/src/auth" "$FIXTURE_DIR/docs"
+git -C "$FIXTURE_DIR" init -q
+git -C "$FIXTURE_DIR" symbolic-ref HEAD refs/heads/main
+git -C "$FIXTURE_DIR" config user.name "May"
+git -C "$FIXTURE_DIR" config user.email "may@example.invalid"
+git -C "$FIXTURE_DIR" config core.hooksPath /dev/null
+printf '%s\n' '# Potion Shop' > "$FIXTURE_DIR/README.md"
+printf '%s\n' 'export const refreshSession = () => "old";' > "$FIXTURE_DIR/src/auth/session.ts"
+git -C "$FIXTURE_DIR" add README.md src/auth/session.ts
+git -C "$FIXTURE_DIR" commit -q -m "feat: open the potion shop"
+printf '%s\n' 'Remember-me sessions last seven days.' > "$FIXTURE_DIR/docs/sessions.md"
+git -C "$FIXTURE_DIR" add docs/sessions.md
+git -C "$FIXTURE_DIR" commit -q -m "docs: explain session refresh"
+printf '%s\n' 'export const refreshSession = () => "remembered";' > "$FIXTURE_DIR/src/auth/session.ts"
+printf '%s\n' 'fixture-only notes' > "$FIXTURE_DIR/NOTES.md"
+
+made=$(herdr-app do space.new "{\"name\":\"herdrmon\",\"folder\":\"$FIXTURE_DIR\",\"tab\":\"fix login\"}")
 demo_space=$(echo "$made" | sed -n 's/.*"space": "\([^"]*\)".*/\1/p')
 term=$(echo "$made" | sed -n 's/.*"terminal": "\([^"]*\)".*/\1/p')
 herdr-app do layout.switch '{"name":"Herdrmon-Demo"}' >/dev/null
 nap 1
-hc send "$term" 'clear && printf "\033[1;38;5;209m ▐▛███▜▌\033[0m  \033[1mClaude Code\033[0m \033[2mv2.1.0\033[0m\n\033[1;38;5;209m▝▜█████▛▘\033[0m \033[2mOpus 4.5 · ~/Perso/herdrmon\033[0m\n\033[1;38;5;209m  ▘▘ ▝▝\033[0m\n\n\033[1;37m❯ fix login: keep session cookie on token refresh\033[0m\n\n\033[32m●\033[0m \033[1mRead\033[0m(\033[36msrc/auth/session.ts\033[0m)\n  \033[2m⎿  Read 84 lines\033[0m\n\n\033[32m●\033[0m \033[1mUpdate\033[0m(\033[36msrc/auth/login.ts\033[0m)\n  \033[2m⎿  Updated src/auth/login.ts with 2 additions and 1 removal\033[0m\n     \033[2m42\033[0m    export async function refreshSession(req: Request) {\n     \033[2m43\033[0m \033[48;5;52m\033[31m-   return issueCookie(req.userId, { maxAge: 0 });\033[0m\n     \033[2m43\033[0m \033[48;5;22m\033[32m+   const ttl = req.remember ? 604800 : 86400;\033[0m\n     \033[2m44\033[0m \033[48;5;22m\033[32m+   return issueCookie(req.userId, { maxAge: ttl, httpOnly: true });\033[0m\n     \033[2m45\033[0m    }\n\n\033[33m●\033[0m \033[1mBash\033[0m(npm test -- auth/login.test.ts)\n  \033[2m⎿  Running…\033[0m\n\n\033[38;5;209m✻\033[0m \033[1;38;5;209mTesting session refresh…\033[0m \033[2m(esc to interrupt)\033[0m\n"; sleep 120' >/dev/null
+hc send "$term" 'clear && printf "\033[1;38;5;209m ▐▛███▜▌\033[0m  \033[1mClaude Code\033[0m \033[2mv2.1.0\033[0m\n\033[1;38;5;209m▝▜█████▛▘\033[0m \033[2mOpus 4.5 · ~/code/potion-shop\033[0m\n\033[1;38;5;209m  ▘▘ ▝▝\033[0m\n\n\033[1;37m❯ fix login: keep session cookie on token refresh\033[0m\n\n\033[32m●\033[0m \033[1mRead\033[0m(\033[36msrc/auth/session.ts\033[0m)\n  \033[2m⎿  Read 84 lines\033[0m\n\n\033[32m●\033[0m \033[1mUpdate\033[0m(\033[36msrc/auth/login.ts\033[0m)\n  \033[2m⎿  Updated src/auth/login.ts with 2 additions and 1 removal\033[0m\n     \033[2m42\033[0m    export async function refreshSession(req: Request) {\n     \033[2m43\033[0m \033[48;5;52m\033[31m-   return issueCookie(req.userId, { maxAge: 0 });\033[0m\n     \033[2m43\033[0m \033[48;5;22m\033[32m+   const ttl = req.remember ? 604800 : 86400;\033[0m\n     \033[2m44\033[0m \033[48;5;22m\033[32m+   return issueCookie(req.userId, { maxAge: ttl, httpOnly: true });\033[0m\n     \033[2m45\033[0m    }\n\n\033[33m●\033[0m \033[1mBash\033[0m(npm test -- auth/login.test.ts)\n  \033[2m⎿  Running…\033[0m\n\n\033[38;5;209m✻\033[0m \033[1;38;5;209mTesting session refresh…\033[0m \033[2m(esc to interrupt)\033[0m\n"; sleep 120' >/dev/null
 # Wait until the simulated Claude Code session is drawn.
 i=0; while ! hc read "$term" 2>/dev/null | grep -q "Testing session refresh" && [ $i -lt 30 ]; do nap 0.3; i=$((i + 1)); done
 
@@ -104,7 +125,23 @@ nap 0.25; herdr-app shot "$DEMO_DIR/01-hero-c.png" >/dev/null
 nap 0.25; herdr-app shot "$DEMO_DIR/01-hero-d.png" >/dev/null
 shrink_png "$HERO"
 
-# 2. Overworld-only mode (Hidden panes + speech bubbles + townsfolk status)
+# 2. Side panels. Files and Changes only ever see the isolated fixture; Git is demo-only.
+herdr-app do layout.select '{"stack":"utility-stack","child":"utility-files"}' >/dev/null
+herdr-app do layout.show '{"id":"utility-panel"}' >/dev/null
+nap 0.8
+herdr-app shot "$DEMO_DIR/02-files.png" >/dev/null
+herdr-app do layout.select '{"stack":"utility-stack","child":"utility-changes"}' >/dev/null
+nap 0.8
+herdr-app shot "$DEMO_DIR/02-changes.png" >/dev/null
+herdr-app do layout.select '{"stack":"utility-stack","child":"utility-git"}' >/dev/null
+nap 0.8
+herdr-app shot "$PANELS" >/dev/null
+cp "$PANELS" "$DEMO_DIR/02-git.png"
+shrink_png "$PANELS"
+herdr-app do layout.hide '{"id":"utility-panel"}' >/dev/null
+nap 0.3
+
+# 3. Overworld-only mode (Hidden panes + speech bubbles + townsfolk status)
 herdr-app do herdrmon.overworld >/dev/null
 nap 0.9
 herdr-app shot "$OVERWORLD" >/dev/null
@@ -114,7 +151,7 @@ nap 0.25; herdr-app shot "$DEMO_DIR/02-overworld-c.png" >/dev/null
 nap 0.25; herdr-app shot "$DEMO_DIR/02-overworld-d.png" >/dev/null
 shrink_png "$OVERWORLD"
 
-# 3. Quick Reply popup in Overworld-only mode
+# 4. Quick Reply popup in Overworld-only mode
 herdr-app do herdrmon.reply >/dev/null
 nap 0.6
 herdr-app shot "$DEMO_DIR/03-reply.png" >/dev/null
@@ -123,14 +160,14 @@ nap 0.25
 herdr-app do herdrmon.overworld >/dev/null
 nap 0.6
 
-# 4. Herdrmon options menu
+# 5. Herdrmon options menu
 herdr-app do herdrmon.options >/dev/null
 nap 0.6
 herdr-app shot "$DEMO_DIR/04-options.png" >/dev/null
 herdr-app do overlay.close >/dev/null
 nap 0.25
 
-# 5. Agent Sprites picker
+# 6. Agent Sprites picker
 herdr-app do herdrmon.sprites >/dev/null
 nap 0.8
 herdr-app shot "$SPRITES" >/dev/null
@@ -139,7 +176,7 @@ shrink_png "$SPRITES"
 herdr-app do overlay.close >/dev/null
 nap 0.3
 
-# 6. Hoenn Town Map (Fly)
+# 7. Hoenn Town Map (Fly)
 herdr-app do herdrmon.fly >/dev/null
 nap 0.8
 herdr-app shot "$FLY" >/dev/null
@@ -148,7 +185,7 @@ shrink_png "$FLY"
 herdr-app do overlay.close >/dev/null
 nap 0.3
 
-# 7. Pokémon Sanctuary meadow
+# 8. Pokémon Sanctuary meadow
 herdr-app do herdrmon.sanctuary >/dev/null
 nap 0.8
 herdr-app shot "$SANCTUARY" >/dev/null
@@ -157,7 +194,7 @@ shrink_png "$SANCTUARY"
 herdr-app do overlay.close >/dev/null
 nap 0.3
 
-# 8. Optional GB / GBC / GBA Emulator launcher
+# 9. Optional GB / GBC / GBA Emulator launcher
 herdr-app do herdrmon.emulator >/dev/null
 nap 0.8
 herdr-app shot "$EMULATOR" >/dev/null
@@ -166,7 +203,7 @@ shrink_png "$EMULATOR"
 herdr-app do overlay.close >/dev/null
 nap 0.3
 
-# 9. Frame 5 + Rayquaza flyover (GIF + still)
+# 10. Frame 5 + Rayquaza flyover (GIF + still)
 frame_to 5
 herdr-app do herdrmon.rayquaza >/dev/null
 if command -v magick >/dev/null 2>&1; then
@@ -181,6 +218,7 @@ if command -v magick >/dev/null 2>&1; then
 
   magick -loop 0 \
     -delay 28 "$DEMO_DIR"/01-hero-*.png \
+    -delay 130 "$DEMO_DIR/02-git.png" \
     -delay 30 "$DEMO_DIR"/02-overworld-*.png \
     -delay 130 "$DEMO_DIR/03-reply.png" "$DEMO_DIR/04-options.png" "$DEMO_DIR/05-sprites.png" "$DEMO_DIR/06-fly.png" "$DEMO_DIR/07-sanctuary.png" "$DEMO_DIR/08-emulator.png" \
     -delay 18 "$FRAMES_DIR/f-02.png" "$FRAMES_DIR/f-04.png" "$FRAMES_DIR/f-06.png" "$FRAMES_DIR/f-08.png" "$FRAMES_DIR/f-10.png" "$FRAMES_DIR/f-12.png" "$FRAMES_DIR/f-14.png" "$FRAMES_DIR/f-16.png" \

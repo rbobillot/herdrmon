@@ -36,6 +36,14 @@ export function artBuildArgs(script, edition, decomp = "") {
   return [script, "--edition", edition, ...(decomp ? ["--decomp", decomp] : [])];
 }
 
+export function artManifestCurrent(source, edition, { requireRevision = true } = {}) {
+  const text = String(source ?? "");
+  const schema = ["iconShiny", "iconCols", "walkVer", "brendan_red", '"sceneVer":1', '"locations":', "fly_bird"];
+  if (!text || schema.some((token) => !text.includes(token))) return false;
+  if ((edition.locations ?? []).some(({ key }) => !text.includes(`"file":"locations/${key}.png"`))) return false;
+  return !requireRevision || text.includes(edition.decomp.revision);
+}
+
 export function resolveInstallDest({
   env = process.env,
   platform = process.platform,

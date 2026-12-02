@@ -17,6 +17,144 @@ import { GIT_CACHE_LIMIT, gitFetchArgs, networkEnabled, retainedCacheKeys } from
 
 const appearanceModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "appearance.js");
 const settingsModelModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "settings-model.js");
+const panelsModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "panels.js");
+const historyModelModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "history-model.js");
+const scenesModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "scenes.js");
+const fieldModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "field.js");
+const sanctuaryModelModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "sanctuary-model.js");
+
+test("utility panels normalize legacy state, toggle per space, and prune only explicit live ids", async () => {
+  assert.equal(fs.existsSync(panelsModule), true, "panels.js must define testable panel state");
+  const P = await import(pathToFileURL(panelsModule));
+  assert.deepEqual(P.readPanelState(), { version: 1, spaces: {} });
+  assert.deepEqual(P.readPanelState({ a: "files", b: "invalid", c: null }), {
+    version: 1,
+    spaces: { a: "files", c: null },
+  });
+  const first = P.setPanelChoice(P.readPanelState(), "a", "changes");
+  assert.equal(P.panelChoice(first, "a"), "changes");
+  assert.equal(P.panelChoice(P.togglePanelChoice(first, "a", "changes"), "a"), null);
+  assert.equal(P.panelChoice(P.togglePanelChoice(first, "a", "git"), "a"), "git");
+  assert.deepEqual(P.setPanelChoice({ version: 1, spaces: { a: "files", stale: "git" } }, "a", "changes", ["a"]), {
+    version: 1,
+    spaces: { a: "changes" },
+  });
+});
+
+test("git history context follows local and remote focused spaces and parses bounded graph rows", async () => {
+  assert.equal(fs.existsSync(historyModelModule), true, "history-model.js must define testable git history logic");
+  const H = await import(pathToFileURL(historyModelModule));
+  const spaces = [
+    { id: "a", active: false, machine: null, tabs: [{ id: "ta", active: true }] },
+    { id: "cloud/b", active: true, machine: "cloud", folder: "/srv/work", tabs: [{ id: "cloud/tb", active: true }] },
+  ];
+  const panes = [{ tab: "cloud/tb", cwd: "/srv/work/repo", focused: true }];
+  assert.deepEqual(H.repositoryContext(spaces, panes, { space: "cloud/b", cwd: "/srv/work/repo" }), {
+    spaceId: "cloud/b",
+    cwd: "/srv/work/repo",
+    on: "cloud",
+  });
+  assert.deepEqual(H.repositoryContext(
+    [{ id: "local", active: true, machine: "", folder: "/local/repo", tabs: [{ id: "local-tab", active: true }] }],
+    [{ tab: "other-tab", cwd: "/secret/other", focused: true }],
+    { space: "local" },
+  ), { spaceId: "local", cwd: "/local/repo", on: null });
+  const raw = [
+    ["\x1eaaa", "bbb ccc", "Ada", "2026-12-02T10:00:00Z", "Merge ✓"].join("\0"),
+    ["\x1ebbb", "", "Bob", "2026-12-01T09:00:00Z", "Initial | subject"].join("\0"),
+  ].join("");
+  const commits = H.parseGitLog(raw);
+  assert.deepEqual(commits.map((c) => [c.hash, c.parents, c.author, c.subject]), [
+    ["aaa", ["bbb", "ccc"], "Ada", "Merge ✓"],
+    ["bbb", [], "Bob", "Initial | subject"],
+  ]);
+  const rows = H.layoutCommitLanes(commits, 2);
+  assert.equal(rows.length, 2);
+  assert.equal(rows.every((row) => row.lane >= 0 && row.lane < 2), true);
+});
+
+test("scene resolver keeps ordinary work in town and handles explicit scenes and grouped interactions", async () => {
+  assert.equal(fs.existsSync(scenesModule), true, "scenes.js must define the pure scene resolver");
+  const S = await import(pathToFileURL(scenesModule));
+  const person = (address, title, labels = {}, name = "Agent", status = "working") => ({
+    address, title, tabName: title, labels, name, status, kind: "agent", subs: [],
+  });
+  assert.equal(S.sceneForPerson(person("a", "run unit tests")), "gym");
+  assert.equal(S.sceneForPerson(person("a", "install dependencies")), "mart");
+  assert.equal(S.sceneForPerson(person("a", "run unit tests", { "herdrmon.scene": "lab" })), "lab");
+  assert.equal(S.sceneForPerson(person("a", "ordinary coding")), "town");
+  assert.equal(S.sceneForPerson(person("a", "finished", {}, "Agent", "done")), "town");
+
+  const legends = [
+    person("a", "review", { "herdrmon.interaction": "challenge:g1" }),
+    person("b", "review", { "herdrmon.interaction": "challenge:g1" }),
+    person("c", "judge", { "herdrmon.interaction": "arbitrate:g1" }),
+  ];
+  assert.equal(S.resolveScene(legends, { focusedAddress: "a" }).id, "legends");
+  const arena = [
+    ...legends.slice(0, 2),
+    person("d", "critic", { "herdrmon.interaction": "challenge:g1" }),
+  ];
+  assert.equal(S.resolveScene(arena, { focusedAddress: "a" }).id, "arena");
+  assert.equal(S.resolveScene(arena, { focusedAddress: "outside" }).id, "town");
+
+  const fallback = person("parent", "coordinate", {}, "Agent", "working");
+  fallback.subs = [
+    { address: "s1", name: "challenger", status: "working", labels: {} },
+    { address: "s2", name: "opponent", status: "working", labels: {} },
+    { address: "s3", name: "judge", status: "working", labels: {} },
+  ];
+  assert.equal(S.resolveScene([fallback], { focusedAddress: "parent" }).id, "legends");
+});
+
+test("shared placement keeps entities unique and uses additional real-map pasture pages when dense", async () => {
+  assert.equal(fs.existsSync(fieldModule), true, "field.js must define shared pure placement");
+  const F = await import(pathToFileURL(fieldModule));
+  const walk = [];
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 10; x++) walk.push([x, y, y === 3 ? 1 : 0]);
+  const map = { town: [0, 0, 10, 8], walk };
+  const people = Array.from({ length: 5 }, (_, i) => ({
+    kind: "agent", address: `a${i}`, status: i % 2 ? "working" : "idle", subs: [],
+  }));
+  const placed = F.placeCast(people, map, "fixture", { strict: true });
+  assert.equal(Object.keys(placed.out).length, people.length);
+  assert.equal(placed.overflow.length, 0);
+  assert.ok(placed.reservedTiles.size >= people.length);
+  for (const key of placed.reservedTiles) assert.equal(placed.walkSet.has(key), true);
+  assert.deepEqual(F.bfsPath(placed.walkSet, 0, 0, 3, 0)?.at(-1), [3, 0]);
+  const crew = [{ kind: "agent", address: "lead", status: "working", subs: Array.from({ length: 4 }, (_, i) => ({ address: `sub${i}` })) }];
+  const crewPage = F.placePastures(crew, map, "crew")[0];
+  assert.equal(crewPage.out.lead.subSpots.length, crew[0].subs.length);
+  assert.equal(new Set(crewPage.out.lead.subSpots.map(({ x, y }) => `${x},${y}`)).size, crew[0].subs.length);
+
+  const denseMap = { town: [0, 0, 5, 5], walk: Array.from({ length: 25 }, (_, i) => [i % 5, Math.floor(i / 5), 0]) };
+  const dense = Array.from({ length: 12 }, (_, i) => ({ kind: "agent", address: `dense${i}`, status: "idle", subs: [] }));
+  const pages = F.placePastures(dense, denseMap, "dense");
+  assert.ok(pages.length > 1);
+  assert.deepEqual(pages.flatMap((page) => Object.keys(page.out)).sort(), dense.map((p) => p.address).sort());
+  for (const page of pages) {
+    assert.equal(new Set(page.reservedTiles).size, page.reservedTiles.size);
+    for (const key of page.reservedTiles) assert.equal(page.walkSet.has(key), true);
+  }
+});
+
+test("Sanctuary model filters, groups, and navigates spatially without changing the full herd", async () => {
+  assert.equal(fs.existsSync(sanctuaryModelModule), true, "sanctuary-model.js must define pure Sanctuary behavior");
+  const M = await import(pathToFileURL(sanctuaryModelModule));
+  const herd = [
+    { address: "a", status: "blocked", space: "s1", town: "LITTLEROOT" },
+    { address: "b", status: "working", space: "s1", town: "LITTLEROOT" },
+    { address: "c", status: "idle", space: "s2", town: "OLDALE" },
+  ];
+  assert.deepEqual(M.filterSanctuary(herd, "blocked").map((p) => p.address), ["a"]);
+  assert.deepEqual(M.filterSanctuary(herd, "working").map((p) => p.address), ["b"]);
+  assert.deepEqual(M.filterSanctuary(herd, "all"), herd);
+  assert.deepEqual(M.groupSanctuary(herd, "space").map((g) => [g.label, g.people.length]), [["s1", 2], ["s2", 1]]);
+  assert.deepEqual(M.groupSanctuary(herd, "town").map((g) => g.label), ["LITTLEROOT", "OLDALE"]);
+  const spots = { a: { x: 1, y: 1 }, b: { x: 5, y: 1 }, c: { x: 1, y: 5 } };
+  assert.equal(M.spatialNeighbor("a", "right", herd, spots), "b");
+  assert.equal(M.spatialNeighbor("a", "down", herd, spots), "c");
+});
 
 test("game colorways keep legacy sprite keys while exposing version names and distinct chrome", async () => {
   assert.equal(fs.existsSync(appearanceModule), true, "appearance.js must define testable visual preferences");
@@ -65,6 +203,76 @@ test("Herdrmon has a canonical layout identity and preserves the Emerald compati
   assert.equal(fs.existsSync(path.join(root, "layouts", "herdrmon.svg")), true);
   const keyScopes = JSON.parse(fs.readFileSync(path.join(root, "KEYS.json"), "utf8"));
   assert.deepEqual(keyScopes["layout:herdrmon"], keyScopes["layout:Herdrmon-Emerald"]);
+});
+
+test("canonical and legacy layouts expose the hidden utility stack and matching panel keys", () => {
+  const root = path.join(import.meta.dirname, "..");
+  const canonical = JSON.parse(fs.readFileSync(path.join(root, "layouts", "herdrmon.json"), "utf8"));
+  const legacy = JSON.parse(fs.readFileSync(path.join(root, "layouts", "Herdrmon-Emerald.json"), "utf8"));
+  const node = (rootNode, id) => rootNode.id === id
+    ? rootNode
+    : (rootNode.children ?? []).map((child) => node(child, id)).find(Boolean);
+  const panel = node(canonical, "utility-panel");
+  assert.equal(panel.hidden, true);
+  assert.equal(panel.min, 280);
+  assert.equal(panel.max, 900);
+  const stack = node(canonical, "utility-stack");
+  assert.deepEqual(stack.children.map((child) => child.id), ["utility-files", "utility-changes", "utility-git"]);
+  assert.equal(node(canonical, "utility-files").content.mod, "files");
+  assert.equal(node(canonical, "utility-changes").content.mod, "changes");
+  assert.equal(node(canonical, "utility-git").content.props.role, "git");
+  assert.deepEqual({ ...canonical, preview: undefined }, { ...legacy, preview: undefined });
+
+  const keys = JSON.parse(fs.readFileSync(path.join(root, "KEYS.json"), "utf8"));
+  assert.equal(keys["layout:herdrmon"]["ctrl-shift-1"], "herdrmon.files");
+  assert.equal(keys["layout:herdrmon"]["ctrl-shift-2"], "herdrmon.changes");
+  assert.equal(keys["layout:herdrmon"]["ctrl-shift-3"], "herdrmon.git");
+  assert.deepEqual(keys["layout:herdrmon"], keys["layout:Herdrmon-Emerald"]);
+});
+
+test("Emerald declares seven scene maps and derives exact sparse paths from upstream metadata", async () => {
+  const root = path.join(import.meta.dirname, "..");
+  const runtime = await import(pathToFileURL(path.join(root, "mods", "herdrmon", "editions", "emerald.js")));
+  const tooling = await import(pathToFileURL(path.join(root, "tools", "editions", "emerald.mjs")));
+  const locations = runtime.default.locations;
+  assert.deepEqual(locations.map((location) => location.key), ["route117", "gym", "center", "lab", "mart", "arena", "legends"]);
+  const layouts = [...runtime.default.towns, ...locations].map((entry, i) => ({
+    id: entry.layout,
+    blockdata_filepath: `data/layouts/Exact_${i}/map.bin`,
+    border_filepath: `data/layouts/Exact_${i}/border.bin`,
+  }));
+  const paths = tooling.sparseMapPaths(layouts, runtime.default);
+  for (let i = 0; i < layouts.length; i++) assert.ok(paths.includes(`/data/layouts/Exact_${i}/`));
+  assert.ok(tooling.default.decomp.paths.includes("/data/tilesets/primary/building/"));
+  const manifest = {
+    towns: Object.fromEntries(runtime.default.towns.map(({ key }) => [key, { walk: [[1, 1, 0]] }])),
+    locations: Object.fromEntries(locations.map(({ key }) => [key, { walk: [[1, 1, 0]] }])),
+  };
+  assert.equal(tooling.assertRequiredMapWalks(manifest, runtime.default), true);
+  manifest.locations.gym.walk = [];
+  assert.throws(() => tooling.assertRequiredMapWalks(manifest, runtime.default), /locations\.gym/);
+});
+
+test("Git history and Sanctuary background work have explicit privacy and visibility guards", () => {
+  const root = path.join(import.meta.dirname, "..");
+  const historyPath = path.join(root, "mods", "herdrmon", "history.js");
+  assert.equal(fs.existsSync(historyPath), true, "history.js must provide the Git role");
+  const history = fs.readFileSync(historyPath, "utf8");
+  assert.match(history, /checking\(\)|this\.demo/);
+  assert.match(history, /gitPanelVisible\(\)/);
+  assert.match(history, /if \(!gitPanelVisible\(\)\) return/);
+  assert.match(history, /window\(\)\?\.visible === false/);
+  assert.doesNotMatch(history, /["'](?:fetch|push|reset|checkout|add|commit)["']/);
+  const sanctuary = fs.readFileSync(path.join(root, "mods", "herdrmon", "sanctuary.js"), "utf8");
+  assert.match(sanctuary, /surfaceVisible\(\)/);
+  assert.match(sanctuary, /this\.demo \|\| checking\(\)/);
+  assert.match(sanctuary, /"--lines", "160"/);
+  const screenshots = fs.readFileSync(path.join(root, "tools", "screenshots.sh"), "utf8");
+  assert.match(screenshots, /FIXTURE_DIR=\$\(mktemp -d/);
+  assert.match(screenshots, /git -C "\$FIXTURE_DIR" init/);
+  assert.match(screenshots, /config core\.hooksPath \/dev\/null/);
+  assert.match(screenshots, /space\.new .*\$FIXTURE_DIR/);
+  assert.doesNotMatch(screenshots, /space\.new .*\$REPO/);
 });
 
 test("Herdrmon settings and keys expose concise, meaningful groups", async () => {
