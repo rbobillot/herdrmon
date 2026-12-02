@@ -17,7 +17,7 @@ import { isShiny } from "./shiny.js";
 import { monLabel } from "./editions/pokedex.js";
 import { gitStore } from "./git.js";
 import { bfsPath, faceToward, placeCast } from "./field.js";
-import { resolveScene } from "./scenes.js";
+import { resolveScene, sceneTransitionMode } from "./scenes.js";
 
 const T = 16 * D; // one map block on screen
 const MSG_MS = 5000;
@@ -311,11 +311,12 @@ export default class World {
 
   close() { this.unsub?.(); }
 
-  // Computes current interpolated player trainer state & handles same-town Run vs cross-town Fly transitions.
-  syncPlayer(spaceId, townKey, walkSet, entityTiles, target, targetSpot, anim, now, cx) {
+  // Computes player travel: Run on one map, Fly between outdoor maps, and enter interiors without Fly.
+  syncPlayer(spaceId, townKey, interior, walkSet, entityTiles, target, targetSpot, anim, now, cx) {
+    const mapState = { spaceId, townKey, interior: !!interior };
     if (!target || !targetSpot) {
       if (spaceId) {
-        this.player = { spaceId, townKey, targetAddr: null, mode: "idle", x: 0, y: 0, tx: 0, ty: 0, face: "down", endFace: "down", path: null, stepMs: 125, startedAt: now };
+        this.player = { ...mapState, targetAddr: null, mode: "idle", x: 0, y: 0, tx: 0, ty: 0, face: "down", endFace: "down", path: null, stepMs: 125, startedAt: now };
       }
       return null;
     }
@@ -324,7 +325,7 @@ export default class World {
     const endFace = faceToward(tx, ty, targetSpot.x, targetSpot.y);
 
     if (this.demo || checking() || !anim || !this.player) {
-      this.player = { spaceId, townKey, targetAddr: target.address, mode: "idle", x: tx, y: ty, tx, ty, face: endFace, endFace, path: null, stepMs: 125, startedAt: now };
+      this.player = { ...mapState, targetAddr: target.address, mode: "idle", x: tx, y: ty, tx, ty, face: endFace, endFace, path: null, stepMs: 125, startedAt: now };
       return { x: tx, y: ty, face: endFace, mode: "idle", progress: 0 };
     }
 
@@ -335,8 +336,16 @@ export default class World {
 
     if (targetChanged) {
       if (!sameMap) {
-        this.player = { spaceId, townKey, targetAddr: target.address, mode: "fly", x: tx, y: ty, tx, ty, face: "left", endFace, path: null, stepMs: 125, startedAt: now };
-        this.ensureAnimTicker(cx);
+        const transition = sceneTransitionMode(
+          { spaceId: this.player.spaceId, mapKey: this.player.townKey, interior: this.player.interior },
+          { spaceId, mapKey: townKey, interior },
+        );
+        if (transition === "fly") {
+          this.player = { ...mapState, targetAddr: target.address, mode: "fly", x: tx, y: ty, tx, ty, face: "left", endFace, path: null, stepMs: 125, startedAt: now };
+          this.ensureAnimTicker(cx);
+        } else {
+          this.player = { ...mapState, targetAddr: target.address, mode: "idle", x: tx, y: ty, tx, ty, face: endFace, endFace, path: null, stepMs: 125, startedAt: now };
+        }
       } else {
         const sx = Math.round(cur.x), sy = Math.round(cur.y);
         const path = bfsPath(walkSet, sx, sy, tx, ty, entityTiles) ?? bfsPath(walkSet, sx, sy, tx, ty);
@@ -344,13 +353,14 @@ export default class World {
           const steps = path.length - 1;
           const stepMs = steps > 16 ? Math.max(70, Math.round(2000 / steps)) : 125;
           const f0 = faceToward(path[0][0], path[0][1], path[1][0], path[1][1]);
-          this.player = { spaceId, townKey, targetAddr: target.address, mode: "run", x: sx, y: sy, tx, ty, face: f0, endFace, path, stepMs, startedAt: now };
+          this.player = { ...mapState, targetAddr: target.address, mode: "run", x: sx, y: sy, tx, ty, face: f0, endFace, path, stepMs, startedAt: now };
           this.ensureAnimTicker(cx);
         } else if (sx !== tx || sy !== ty) {
-          this.player = { spaceId, townKey, targetAddr: target.address, mode: "fly", x: tx, y: ty, tx, ty, face: "left", endFace, path: null, stepMs: 125, startedAt: now };
-          this.ensureAnimTicker(cx);
+          const mode = interior ? "idle" : "fly";
+          this.player = { ...mapState, targetAddr: target.address, mode, x: tx, y: ty, tx, ty, face: mode === "fly" ? "left" : endFace, endFace, path: null, stepMs: 125, startedAt: now };
+          if (mode === "fly") this.ensureAnimTicker(cx);
         } else {
-          this.player = { spaceId, townKey, targetAddr: target.address, mode: "idle", x: tx, y: ty, tx, ty, face: endFace, endFace, path: null, stepMs: 125, startedAt: now };
+          this.player = { ...mapState, targetAddr: target.address, mode: "idle", x: tx, y: ty, tx, ty, face: endFace, endFace, path: null, stepMs: 125, startedAt: now };
         }
       }
     }
@@ -481,6 +491,7 @@ export default class World {
     const sceneMap = locationInfo ? X.art.locations?.[locationInfo.key] : null;
     const town = sceneMap ?? X.art.towns[townInfo.key];
     const mapKey = sceneMap ? locationInfo.key : townInfo.key;
+    const interior = !!(sceneMap && locationInfo?.interior);
     const placed = this.demo
       ? (this._demoPlaced ??= placeCast(list, town, "", { demo: true }))
       : placeCast(list, town, townInfo.linked ? spaceId : "");
@@ -495,7 +506,7 @@ export default class World {
     const targetSpot = target && rawTargetSpot && target.kind === "agent" && target.status === "working"
       ? { ...rawTargetSpot, trainerSpot: rawTargetSpot.battleTrainerSpot ?? rawTargetSpot.trainerSpot }
       : rawTargetSpot;
-    const playerState = this.syncPlayer(spaceId, mapKey, walkSet, entityTiles, target, targetSpot, anim, now, cx);
+    const playerState = this.syncPlayer(spaceId, mapKey, interior, walkSet, entityTiles, target, targetSpot, anim, now, cx);
     const townsfolkFlies = this.syncTownsfolkFlies(`${spaceId}:${mapKey}`, list, spots, rayAnim, now, cx);
     const flyingInAddrs = new Set(townsfolkFlies.filter((f) => f.kind === "in").map((f) => f.address));
 

@@ -8,7 +8,7 @@ These core rules govern the overworld and are kept consistent across enhancement
 
 1. **Agents & sub-agents are Pokémon alone:** Agents and sub-agents appear on the map as Pokémon without per-agent random trainers. Plain shells remain townsfolk.
 2. **One player trainer (`Brendan` / `May`):** Only one human player trainer (chosen with sprite buttons, with the `Emerald` / `Ruby` / `Sapphire` palette chosen in **Herdrmon ▾ → Trainer / Game color**) represents the user.
-3. **Instant terminal switch, animated Run / Fly:** Switching focus updates the terminal and map immediately while `World` animates the trainer's travel: BFS running along walkable tiles in the same town/road, or Gen 3 Fly (`effects.fly_bird`) across towns — both to Pokémon and to townsfolk.
+3. **Instant terminal switch, authentic Run / Fly:** Switching focus updates the terminal and map immediately while `World` animates the trainer's travel: BFS running along walkable tiles in the same town/road, Gen 3 Fly (`effects.fly_bird`) across outdoor maps, and an immediate doorway entry/exit for interiors where Fly is invalid.
 4. **Collision-free placement:** Every Pokémon, wild encounter + tall grass, sub-agent, townsperson, and trainer standing tile must sit on a verified walkable `town.walk` tile (never over buildings, bushes, trees, water, doors, or signs).
 
 ## Placement & Camera
@@ -21,7 +21,7 @@ These core rules govern the overworld and are kept consistent across enhancement
 
 - **Single player trainer:** Agents appear as Pokémon alone on the map; a single player trainer (`herdrmon.trainerGender`, `"brendan"` or `"may"` in `Options`) travels to the focused agent Pokémon or focused townsperson (`shell`).
 - **Game color (`Emerald` / `Ruby` / `Sapphire`):** `playerLook()` dresses Brendan/May from the user's chosen `herdrmon.trainerColor` (`"green"`, `"red"`, or `"blue"`, default `"green"` for sprite-key compatibility, pickable in **Herdrmon ▾ → Game color**). The same preference drives dynamic Herdrmon chrome through `P.version*`; semantic status colors such as HP, working, and blocked stay fixed. When visiting a townsperson, the townsperson turns to face them when greeted.
-- **Same-town running vs. cross-town Fly:** Switching to another agent or townsperson in the same town runs a shortest-path `bfsPath()` over `walkSet` (preferring paths around `entityTiles` occupied by other Pokémon and townsfolk, falling back to plain `walkSet` if a chokepoint is blocked) using the `*_run_*` sheets (`~125 ms/tile`, capped around 2s). Because `town.walk` excludes `ltype === 0` Layer-1 foreground overhangs (roofs, tree tops, bushes, behind-signs) and disconnected water/cliff pockets, the trainer never walks over buildings, trees, signs, or water. Switching across towns (or disconnected tiles) snaps the terminal/map immediately and plays the Gen 3 Fly-In animation (`effects.fly_bird` swooping down from the upper-right, trainer hopping off onto `trainerSpot`, bird swooping away to the upper-left).
+- **Same-map running, outdoor Fly, interior doors:** Switching to another agent or townsperson on the same map runs a shortest-path `bfsPath()` over `walkSet` (preferring paths around `entityTiles` occupied by other Pokémon and townsfolk, falling back to plain `walkSet` if a chokepoint is blocked) using the `*_run_*` sheets (`~125 ms/tile`, capped around 2s). Because `town.walk` excludes `ltype === 0` Layer-1 foreground overhangs (roofs, tree tops, bushes, behind-signs) and disconnected water/cliff pockets, the trainer never walks over buildings, trees, signs, or water. `sceneTransitionMode()` plays Fly only when both old and new maps are outdoors. Entering, leaving, or moving across disconnected tiles in Gym, Center, Lab, Mart, and Arena interiors snaps to the doorway destination without rendering the Fly bird.
 - **Townsfolk Fly-In & Fly-Out (`syncTownsfolkFlies()`, `renderTownspersonFly()`):** When a townsperson (`kind === "shell"`) appears in or leaves the currently viewed space (opening/closing a shell pane, or converting between shell and agent), `World` plays the `1650 ms` Gen 3 Fly animation (`effects.fly_bird`): swooping down from the upper-right to drop off arriving townsfolk, or swooping in to pick up departing townsfolk and flying off toward the upper-left. Space switches reset `prevTownsfolk` without flying pre-existing residents.
 
 ## Pokémon, Wild, Crashed KO & Sub-agent Rendering
@@ -59,7 +59,9 @@ Computed by `weather(list)` across **all** agents in every space:
   select Battle Arena. Sub-agent names containing reviewer/challenger or arbiter/judge provide a
   conservative fallback. `hc label <terminal> herdrmon.scene=gym` is the supported explicit path.
 - `World.stableScene()` debounces map switches for 300 ms, selects the corresponding baked
-  `X.art.locations` map (`route` → `route117`), and gives Run/Fly collision logic a stable map key.
+  `X.art.locations` map (`route` → `route117`), and gives travel logic a stable map key.
+  `X.locations[].interior` marks Gym, Center, Lab, Mart, and Arena; `sceneTransitionMode()` returns
+  `same`, `door`, or `fly` so no interior transition renders Fly.
   This is intentionally the generic foundation, not completion of issue #18: Gym Leader facing,
   Center healing-machine balls, idle-house roaming, sub-agent attack rendering, and co-rendered
   Arena/Legends participant and legendary standoffs are deferred.

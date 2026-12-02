@@ -113,7 +113,8 @@ herdr-app do layout.switch '{"name":"main"}' &&
 - **Activity scenes:** specific terminal titles or explicit `herdrmon.activity` /
   `herdrmon.scene` labels can move the focused Pokémon to baked Route 117, Gym, Pokémon Center,
   Lab, Mart, Battle Arena, or Sootopolis scenes. Generic `working` / `done` / `blocked` / `idle`
-  states remain in the assigned town.
+  states remain in the assigned town. Fly is reserved for outdoor map changes; Gym, Center, Lab,
+  Mart, and Arena scenes enter and exit without an indoor Fly animation.
 - **Town Map / Fly (`ctrl-shift-f`), Sanctuary (`ctrl-shift-v`) & soundtrack:** jump across towns on an interactive Hoenn
   map, click `N working` to open the **Pokémon Sanctuary** meadow showing every live agent across
   all spaces on the real baked Route 117 map (collision-safe multi-pasture paging, status filters,

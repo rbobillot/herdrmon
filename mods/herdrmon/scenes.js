@@ -98,3 +98,11 @@ export function resolveScene(regionCast, { focusedAddress = null } = {}) {
     participants: focused ? [focused] : [],
   };
 }
+
+export function sceneTransitionMode(previous, next) {
+  if (previous
+    && next
+    && previous.spaceId === next.spaceId
+    && previous.mapKey === next.mapKey) return "same";
+  return previous?.interior || next?.interior ? "door" : "fly";
+}
