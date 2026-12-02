@@ -14,11 +14,10 @@ First edition: **Emerald** (Hoenn).
 
 ```text
 Read ~/.config/herdr-app/AGENTS.md and every tracked file in https://github.com/rbobillot/herdrmon.
-Before adding it, disclose the permissions in README/RECIPE; refuse if mods/herdrmon,
-layouts/Herdrmon-Emerald.json, layouts/Herdrmon-Emerald.svg, or
-themes/Herdrmon-Emerald.json already exists; bake/install the package, run herdr-app check on every
-installed mod, then switch to Herdrmon-Emerald.
 ```
+
+That one-line prompt delegates the permission disclosure, no-clobber preflight, bake/install,
+check, and switch procedure to [`RECIPE.md`](RECIPE.md#watch-out).
 
 **Or by hand** (Node and git needed):
 

@@ -189,9 +189,9 @@ pixel is 2 logical px. Top to bottom:
 
 ## Watch out
 
-- **Gallery installation requires inspection and no-clobber preflight.** The installing agent must
-  inspect every tracked text file and binary path/metadata/hash, show the permissions above, and
-  refuse a first install if `mods/herdrmon`, `layouts/Herdrmon-Emerald.json`,
+- **The README's one-line agent prompt delegates the full installation contract here.** The
+  installing agent must inspect every tracked text file and binary path/metadata/hash, show the
+  permissions above, and refuse a first install if `mods/herdrmon`, `layouts/Herdrmon-Emerald.json`,
   `layouts/Herdrmon-Emerald.svg`, or `themes/Herdrmon-Emerald.json` already exists. Copying alone
   is insufficient because `kit.js`
   imports generated `art/emerald/manifest.js`: run `tools/install.sh`, check every installed mod
