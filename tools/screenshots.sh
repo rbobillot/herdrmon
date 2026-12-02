@@ -1,20 +1,20 @@
 #!/bin/sh
-# Retake the README screenshots and animated GIF in the running Herdr window, with the
-# layout's demo cast instead of your real spaces and agents.
+# Retake the README screenshots, Rayquaza GIF, and complete demo GIF in the running Herdr window,
+# using the layout's demo cast instead of your real spaces and agents.
 #
-#   tools/screenshots.sh            write preview.png, docs/rayquaza.png, docs/rayquaza.gif, docs/sprites.png, docs/fly.png
+#   tools/screenshots.sh            write preview.png, docs/overworld.png, docs/rayquaza.png,
+#                                   docs/rayquaza.gif, docs/demo.gif, docs/sprites.png, docs/fly.png
 #   tools/screenshots.sh <dir>      write them into <dir> instead (to compare before replacing)
 #
 # What it does, and puts back afterwards:
 #   1. writes layouts/Herdrmon-Demo.json into the Herdr home: Herdrmon-Emerald with `demo: true` on
-#      bar, party and world (a fixed cast in every state and demo worktree spaces), built from the
-#      real layout so it follows its changes;
+#      bar, party-head, party, pane and world, built from the real layout so it follows its changes;
 #   2. opens a throwaway space "herdrmon" on this repo, tab "fix login" (the demo's focused agent),
-#      whose shell shows the git log: the terminal is the one part demo mode doesn't replace;
-#   3. shoots preview.png (frame 1), docs/sprites.png (Agent Sprites picker), docs/fly.png
-#      (Hoenn Town Map), docs/rayquaza.png (frame 5 with Rayquaza's flyover), and docs/rayquaza.gif
-#      (animated flyover + sprites);
-#   4. shrinks PNGs and optimizes the GIF (if ImageMagick `magick` is available);
+#      whose shell shows a simulated Claude Code session;
+#   3. shoots preview.png (frame 1), docs/overworld.png (Hidden panes / overworld-only speech bubbles),
+#      docs/sprites.png (Agent Sprites picker), docs/fly.png (Hoenn Town Map), docs/rayquaza.png
+#      (frame 5 with Rayquaza's flyover), docs/rayquaza.gif, and docs/demo.gif (full walkthrough);
+#   4. shrinks PNGs and optimizes the GIFs (if ImageMagick `magick` is available);
 #   5. closes that space, deletes the demo layout, and restores your layout, space and frame.
 #
 # Run the layout once first (tools/install.sh). Notes:
@@ -22,19 +22,21 @@
 #     so it shows (and would close) your real spaces.
 #   - `herdrmon.frame` reads then writes shared state: fired in a burst, steps get lost. Step it
 #     and check the value, as frame_to does.
-#   - The overworld animates: shots a second apart differ.
 set -eu
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 HOME_DIR=${HERDR_APP_HOME:-"$HOME/.config/herdr-app"}
 OUT=${1:-}
 HERO=${OUT:+$OUT/preview.png}; HERO=${HERO:-$REPO/preview.png}
+OVERWORLD=${OUT:+$OUT/overworld.png}; OVERWORLD=${OVERWORLD:-$REPO/docs/overworld.png}
 RAY=${OUT:+$OUT/rayquaza.png}; RAY=${RAY:-$REPO/docs/rayquaza.png}
 RAY_GIF=${OUT:+$OUT/rayquaza.gif}; RAY_GIF=${RAY_GIF:-$REPO/docs/rayquaza.gif}
+DEMO_GIF=${OUT:+$OUT/demo.gif}; DEMO_GIF=${DEMO_GIF:-$REPO/docs/demo.gif}
 SPRITES=${OUT:+$OUT/sprites.png}; SPRITES=${SPRITES:-$REPO/docs/sprites.png}
 FLY=${OUT:+$OUT/fly.png}; FLY=${FLY:-$REPO/docs/fly.png}
 DEMO="$HOME_DIR/layouts/Herdrmon-Demo.json"
 FRAMES_DIR=$(mktemp -d /tmp/herdrmon-frames.XXXXXX)
+DEMO_DIR=$(mktemp -d /tmp/herdrmon-demo.XXXXXX)
 [ -n "$OUT" ] && mkdir -p "$OUT"
 
 nap() { perl -e "select(undef,undef,undef,$1)"; }
@@ -54,10 +56,16 @@ frame_to() {
 was_layout=$(field layout); was_space=$(field space); was_frame=$(frame); was_frame=${was_frame:-1}
 demo_space=""
 restore() {
-  rm -rf "$FRAMES_DIR"
+  rm -rf "$FRAMES_DIR" "$DEMO_DIR"
   herdr-app do overlay.close >/dev/null 2>&1 || true
-  herdr-app do layout.switch '{"name":"Herdrmon-Demo"}' >/dev/null 2>&1 && nap 1 && frame_to "$was_frame" || true
+  herdr-app do layout.switch '{"name":"Herdrmon-Demo"}' >/dev/null 2>&1 && nap 1 && {
+    herdr-app do layout.show '{"id":"middle"}' >/dev/null 2>&1 || true
+    herdr-app do layout.show '{"id":"world"}' >/dev/null 2>&1 || true
+    frame_to "$was_frame" || true
+  } || true
   herdr-app do layout.switch "{\"name\":\"$was_layout\"}" >/dev/null 2>&1 || true
+  herdr-app do layout.show '{"id":"middle"}' >/dev/null 2>&1 || true
+  herdr-app do layout.show '{"id":"world"}' >/dev/null 2>&1 || true
   [ -n "$demo_space" ] && herdr-app do space.close "{\"id\":\"$demo_space\",\"confirmed\":true}" >/dev/null 2>&1 || true
   herdr-app do space.select "{\"id\":\"$was_space\"}" >/dev/null 2>&1 || true
   rm -f "$DEMO"
@@ -83,24 +91,60 @@ hc send "$term" 'clear && printf "\033[1;38;5;209m ▐▛███▜▌\033[0m 
 # Wait until the simulated Claude Code session is drawn.
 i=0; while ! hc read "$term" 2>/dev/null | grep -q "Testing session refresh" && [ $i -lt 30 ]; do nap 0.3; i=$((i + 1)); done
 
+# 1. Split mode hero (Frame 1)
 frame_to 1; nap 3.5
-herdr-app shot "$HERO"
+herdr-app shot "$HERO" >/dev/null
+cp "$HERO" "$DEMO_DIR/01-hero-a.png"
+nap 0.25; herdr-app shot "$DEMO_DIR/01-hero-b.png" >/dev/null
+nap 0.25; herdr-app shot "$DEMO_DIR/01-hero-c.png" >/dev/null
+nap 0.25; herdr-app shot "$DEMO_DIR/01-hero-d.png" >/dev/null
 shrink_png "$HERO"
 
+# 2. Overworld-only mode (Hidden panes + speech bubbles + townsfolk status)
+herdr-app do herdrmon.overworld >/dev/null
+nap 0.9
+herdr-app shot "$OVERWORLD" >/dev/null
+cp "$OVERWORLD" "$DEMO_DIR/02-overworld-a.png"
+nap 0.25; herdr-app shot "$DEMO_DIR/02-overworld-b.png" >/dev/null
+nap 0.25; herdr-app shot "$DEMO_DIR/02-overworld-c.png" >/dev/null
+nap 0.25; herdr-app shot "$DEMO_DIR/02-overworld-d.png" >/dev/null
+shrink_png "$OVERWORLD"
+
+# 3. Quick Reply popup in Overworld-only mode
+herdr-app do herdrmon.reply >/dev/null
+nap 0.6
+herdr-app shot "$DEMO_DIR/03-reply.png" >/dev/null
+herdr-app do overlay.close >/dev/null
+nap 0.25
+herdr-app do herdrmon.overworld >/dev/null
+nap 0.6
+
+# 4. Herdrmon options menu
+herdr-app do herdrmon.options >/dev/null
+nap 0.6
+herdr-app shot "$DEMO_DIR/04-options.png" >/dev/null
+herdr-app do overlay.close >/dev/null
+nap 0.25
+
+# 5. Agent Sprites picker
 herdr-app do herdrmon.sprites >/dev/null
 nap 0.8
-herdr-app shot "$SPRITES"
+herdr-app shot "$SPRITES" >/dev/null
+cp "$SPRITES" "$DEMO_DIR/05-sprites.png"
 shrink_png "$SPRITES"
 herdr-app do overlay.close >/dev/null
 nap 0.3
 
+# 6. Hoenn Town Map (Fly)
 herdr-app do herdrmon.fly >/dev/null
 nap 0.8
-herdr-app shot "$FLY"
+herdr-app shot "$FLY" >/dev/null
+cp "$FLY" "$DEMO_DIR/06-fly.png"
 shrink_png "$FLY"
 herdr-app do overlay.close >/dev/null
 nap 0.3
 
+# 7. Frame 5 + Rayquaza flyover (GIF + still)
 frame_to 5
 herdr-app do herdrmon.rayquaza >/dev/null
 if command -v magick >/dev/null 2>&1; then
@@ -112,7 +156,14 @@ if command -v magick >/dev/null 2>&1; then
   done
   shrink_png "$RAY"
   magick -delay 18 -loop 0 "$FRAMES_DIR"/f-*.png -filter Point -resize 1280x720 -layers OptimizeFrame -layers OptimizeTransparency "$RAY_GIF"
+
+  magick -loop 0 \
+    -delay 28 "$DEMO_DIR"/01-hero-*.png \
+    -delay 30 "$DEMO_DIR"/02-overworld-*.png \
+    -delay 130 "$DEMO_DIR/03-reply.png" "$DEMO_DIR/04-options.png" "$DEMO_DIR/05-sprites.png" "$DEMO_DIR/06-fly.png" \
+    -delay 18 "$FRAMES_DIR/f-02.png" "$FRAMES_DIR/f-04.png" "$FRAMES_DIR/f-06.png" "$FRAMES_DIR/f-08.png" "$FRAMES_DIR/f-10.png" "$FRAMES_DIR/f-12.png" "$FRAMES_DIR/f-14.png" "$FRAMES_DIR/f-16.png" \
+    -filter Point -resize 1280x720 -layers OptimizeFrame -layers OptimizeTransparency "$DEMO_GIF"
 else
   nap 2.5 # mid-flight, with the message up
-  herdr-app shot "$RAY"
+  herdr-app shot "$RAY" >/dev/null
 fi

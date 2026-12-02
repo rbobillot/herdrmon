@@ -13,7 +13,7 @@ level each.** No Herdr concept gets two meanings, so new features always know wh
 | program of an agent | partner species (a starter line) | Claude = Charmander line, Codex = Mudkip line, Cursor = Treecko line, OpenCode = Squirtle line, Gemini = Bulbasaur line… |
 | finished task (working → done/idle) | +1 level, from Lv. 5; evolutions at the game's levels | long sessions *visibly grow up* |
 | sub-agent (`terminals()[].parent`) | another Pokémon of that party, sent out | an orchestrator stands with its team on walkable neighbor tiles around it |
-| plain shell | townsperson, dressed for what runs in it | hiker = build, scientist = tests, artist = editor, fisherman = logs, sailor = docker/ssh, nurse = any `doctor` (faces Brendan/May when visited) |
+| plain shell | townsperson, dressed for what runs in it | hiker = build, scientist = tests, artist = editor, fisherman = logs, sailor = docker/ssh, nurse = any `doctor`; flies in/out via Gen 3 Fly, faces Brendan/May when visited, and shows head-level job bubbles (`...` working, green `✓` success, `!` failure, none when idle) |
 | settled tab (`tab.settle`) | Pokémon in Bill's PC box (future) | put away, still alive |
 | all agents together | the region's weather | see legendaries |
 

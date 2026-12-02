@@ -2,7 +2,7 @@
 // Art is baked ×4 (tools/build-art.mjs) and drawn ×2: one game pixel is 2 logical px on screen.
 
 import { div, image } from "gpui-kit";
-import { checking, exec, layout, settings, shared, window } from "herdr";
+import { checking, exec, layout, run, setShared, settings, shared, window } from "herdr";
 import emerald from "./editions/emerald.js";
 import emeraldArt from "./art/emerald/manifest.js";
 import { hash, pick } from "./shiny.js";
@@ -24,7 +24,62 @@ function findShown(node, id, parentHidden = false) {
   return null;
 }
 
-export const blockShown = (id) => findShown(layout(), id) !== false;
+export function findLayoutNode(node, id) {
+  if (!node || typeof node !== "object") return null;
+  if (node.id === id) return node;
+  if (Array.isArray(node.children)) {
+    for (const c of node.children) {
+      const r = findLayoutNode(c, id);
+      if (r !== null) return r;
+    }
+  }
+  return null;
+}
+
+export const blockShown = (id) => (IS_CHECK ? true : findShown(layout(), id) !== false);
+
+export function paneMode() {
+  if (IS_CHECK) return "split";
+  const l = layout();
+  const mid = findShown(l, "middle") !== false, wrd = findShown(l, "world") !== false;
+  if (!mid && wrd) return "hidden";
+  if (mid && !wrd) return "maximized";
+  return "split";
+}
+
+function saveWorldPx() {
+  if (!blockShown("middle") || !blockShown("world")) return;
+  const w = findLayoutNode(layout(), "world");
+  if (w?.size?.px && Number.isFinite(w.size.px) && w.size.px >= 160) {
+    setShared("herdrmon.worldPx", Math.round(w.size.px));
+  }
+}
+
+export function setPaneMode(mode) {
+  if (mode === "hidden") {
+    saveWorldPx();
+    if (!blockShown("world")) run("layout.show", { id: "world" });
+    if (blockShown("middle")) run("layout.hide", { id: "middle" });
+    run("layout.resize", { id: "world", weight: 1 });
+    return;
+  }
+  if (mode === "maximized") {
+    saveWorldPx();
+    if (!blockShown("middle")) run("layout.show", { id: "middle" });
+    if (blockShown("world")) run("layout.hide", { id: "world" });
+    return;
+  }
+  const saved = Number(shared("herdrmon.worldPx"));
+  const px = Number.isFinite(saved) && saved >= 160 ? Math.round(saved) : 340;
+  run("layout.resize", { id: "world", px });
+  if (!blockShown("middle")) run("layout.show", { id: "middle" });
+  if (!blockShown("world")) run("layout.show", { id: "world" });
+}
+
+export function cyclePaneMode() {
+  const cur = paneMode();
+  setPaneMode(cur === "split" ? "hidden" : cur === "hidden" ? "maximized" : "split");
+}
 export const animOn = (block) => animPref() && window()?.visible !== false && (!block || blockShown(block));
 export const shouldHop = (p, anim = true) => (!anim || !p ? false : p.status === "working" ? "fast" : p.status === "blocked" && p.focused);
 

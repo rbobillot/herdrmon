@@ -2,7 +2,7 @@
 
 Herdrmon is a single Herdr mod (`mods/herdrmon/main.js`) paired with one layout (`layouts/Herdrmon-Emerald.json`) and one theme (`themes/Herdrmon-Emerald.json`). Every UI surface is a role class instantiated by `Herdrmon` based on `props.role` (defaulting to `PaneHead` when `props.pane` is set).
 
-When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiates **all 14 roles at once** with `{ demo: true }` so static analysis and rendering checks exercise every view.
+When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiates **all 15 roles at once** with `{ demo: true }` so static analysis and rendering checks exercise every view.
 
 ## Layout Grid (`layouts/Herdrmon-Emerald.json`)
 
@@ -13,7 +13,7 @@ When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiate
 - **Right column (`workspace`)**:
   - `bar` (`40 px`, `window_drag: true`): `Bar`
   - `middle` (`arena`): `frame-top`, `arena-row` (`frame-left`, `main` active tab with `pane.header` `30 px` `PaneHead`, `frame-right`), `frame-bottom` (`16 px` each, `Frame` role with `props.side`).
-  - `world` (`340 px`, `160–640` resizable bounds): `World`
+  - `world` (`340 px`, `min: 160`, expandable to `weight: 1` in overworld-only mode): `World`
 
 ## Mod Roles (`mods/herdrmon/main.js`)
 
@@ -22,17 +22,18 @@ When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiate
 | `bar` | `bar.js` | Block | Map sign (opens Fly), responsive `tabsStrip` + `Tabs (N) ▾` overflow, weather text, pulsing `N needs you!` chip, working count, missing-soundtrack chip, clock, `Herdrmon ▾` menu, `Settings` (leaves OS window management to the system). |
 | `party-head` | `party.js` (`PartyHead`) | Block | Centered `HOENN` header (`Silkscreen` 15 px by default, customizable family & size) with macOS non-fullscreen traffic-light clearance (`platform === "macos" && titlebar === "none" && !fullscreen`); shows `Fly` and `+ New` buttons when `spaces().length === 0`. |
 | `party` | `party.js` (`Party`) | Block | Collapsible `TEAM` (compact agent cards using overworld status animations instead of status tags: `heart` / `exclamation` bubbles, `zZz`, and type-based attack animations from `attacks.js`, plus split-pane `tabGroup`), `TOWNSFOLK` (shells, with fainted `KO` Pokémon indicator after an agent crash), and `SPACES` (worktree tree, PR badges, pins, animated `spaceStatus()` sprites, sort indicator, `Fly` / `+ New`, keyboard nav, drag-reorder in `Manual` sort, right-click menu). |
-| `world` | `world.js` | Block | Town map viewport, standalone agent Pokémon + sub-agents + wild Pokémon on verified walkable tiles (facing opponent when working, else facing trainer), single player trainer (`Brendan`/`May`, `Green`/`Red`/`Blue` outfit, same-town BFS running, cross-town Gen 3 Fly), townsfolk (with KO'd Pokémon beside them after an agent crash), level-up & evolution observer, emotes, weather, Rayquaza flyover, message box. |
+| `world` | `world.js` | Block | Town map viewport, standalone agent Pokémon + sub-agents + wild Pokémon on verified walkable tiles (facing opponent when working, else facing trainer), single player trainer (`Brendan`/`May`, `Green`/`Red`/`Blue` outfit, same-town BFS running, cross-town Gen 3 Fly), townsfolk (with KO'd Pokémon beside them after an agent crash), level-up & evolution observer, emotes, weather, Rayquaza flyover, message box, and overworld-only speech bubbles (`speech.js`, with `Reply…` and `Open panes ▸` buttons inside bubbles). |
 | `pane` | `pane.js` (`PaneHead`) | Pane header | Battle name box: partner icon, `★` if shiny, species + `Lv`, status chip (or townsperson + shell + `KO` badge after crash), tab/folder, split/zoom/close buttons. Supports `demo: true` for screenshots. |
 | `frame` | `main.js` (`Frame`) | Block | Crops one side (`top`/`bottom`/`left`/`right`) of the active text window frame (`1–20`). |
-| `options` | `options.js` | Popup | `Herdrmon ▾` settings menu: Soundtrack status/transport/volume, `Trainer` (`Brendan` / `May`), `Trainer color` (`Green` / `Red` / `Blue`), `Agent sprites…`, `Fonts…`, `Animations`, `Sound effects` (`herdrmon.sfx`, default Off), `PRs & git fetch`, `Sort spaces`, `Window frame`, `Key bindings…`. |
+| `options` | `options.js` | Popup | `Herdrmon ▾` settings menu: Soundtrack status/transport/volume, `Trainer` (`Brendan` / `May`), `Trainer color` (`Green` / `Red` / `Blue`), `Agent sprites…`, `Fonts…`, `Animations`, `Panes` (`Hidden` / `Split` / `Max`), `Sound effects` (`herdrmon.sfx`, default Off), `PRs & git fetch`, `Sort spaces`, `Window frame`, `Key bindings…`. |
 | `fonts` | `fonts.js` | Dialog | Font customizer for Region title (`Silkscreen` 15 px default), Pixel text (`Pixelify Sans` 16 px), UI text (`Geist` 12 px), and layout Terminal font (`JetBrains Mono` 14 px) — both font families and editable sizes, backed by Herdr's `fonts()` picker. |
 | `tracks` | `tracks.js` | Popup | Full soundtrack list, transport/volume controls, town theme button, and setup instructions when no soundtrack is indexed. |
 | `fly` | `fly.js` | Popup | Hoenn Town Map with interactive town badges, search filter (space, town, branch, PR), keyboard selection, animated `spaceStatus()` badges, and `space.select`. |
 | `sprites` | `sprites.js` | Dialog | Gen 1–3 Pokémon picker (#001–#386, memoized filter, paginated `24/page`, capped to `8` during `checking()`) and custom sprite uploader. |
 | `space-menu` | `menu.js` | Popup | Right-click context menu for spaces/ghosts: pin/unpin, collapse/expand worktrees, open PR, new/open/remove worktree, rename, `PRs & git fetch` toggle, two-click close. |
 | `tabs` | `tabs.js` | Popup | `Tabs (N) ▾` overflow list with active/status indicators, running agent/shell details, `+ New`, and close `×`. |
-| `keys` | `keys.js` | Popup | Displays current bindings for `herdrmon.*` actions read live from `keys()`. |
+| `reply` | `reply.js` | Popup | Quick-reply popup opened from a bubble's `Reply…` button in `Hidden` panes mode: shows optional `lastSaid` context, `InputState` message box, `Cancel`, and `Send` (runs `hc send`, adding `--force` when `status === "blocked"`). |
+| `keys` | `keys.js` | Popup | Displays current bindings for all 28 `herdrmon.*` / layout actions read live from `keys()`. |
 
 ## Shared UI Kit (`mods/herdrmon/kit.js`)
 
@@ -42,6 +43,7 @@ When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiate
 - Frame helpers: `frameT()` (zoom-snapped `8 * D` thickness so `256:1` edge strips don't drift), `frame()`, `textWindow()`.
 - Platform helper: `openUrl(url)` (`window()?.platform` → `open` on macOS, `xdg-open` on Linux, `cmd /c start` on Windows).
 - Animation gating: `animPref()`, `blockShown(id)`, `animOn(block)`, `shouldHop(p, anim)`.
+- Pane-mode layout helpers: `findLayoutNode()`, `paneMode()`, `setPaneMode(mode)` (`"hidden" | "split" | "maximized"`), `cyclePaneMode()` (switches `"middle"` / `"world"` visibility and resizes `"world"` between `weight: 1` and its saved `herdrmon.worldPx` height).
 
 ## Related Pages
 

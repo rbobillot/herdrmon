@@ -3,10 +3,11 @@
 // sprites, animations, window frame, keys), and Herdr Settings.
 
 import { div, svg } from "gpui-kit";
-import { checking, focused, nextCommand, openOverlay, panes, run, setShared, spaces, window } from "herdr";
-import { P, txt, uiFont, uiSz, upper, clip, frame, frameT, animPref, animOn, blockShown } from "./kit.js";
+import { checking, focused, nextCommand, openOverlay, panes, run, setShared, shared, spaces, window } from "herdr";
+import { P, txt, uiFont, uiSz, upper, clip, frame, frameT, animPref, animOn, blockShown, paneMode, setPaneMode, cyclePaneMode } from "./kit.js";
 import { cast, demoSpaces, demoTown, tabMeta, towns, weather } from "./model.js";
-import { gitStore } from "./git.js";
+import { gitStore, netEnabled } from "./git.js";
+import { SPACE_SORTS } from "./spaces.js";
 import * as music from "./music.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
@@ -46,6 +47,35 @@ export default class Bar {
     const ix = this.index, X = this.X;
     if (c === "frame") setShared("herdrmon.frame", (X.frameN() % 20) + 1);
     if (c === "animations") return setShared("herdrmon.animations", !animPref());
+    if (c === "sfx") return setShared("herdrmon.sfx", shared("herdrmon.sfx") !== true);
+    if (c === "net") return setShared("herdrmon.net", !netEnabled());
+    if (c === "trainer") return setShared("herdrmon.trainerGender", shared("herdrmon.trainerGender") === "may" ? "brendan" : "may");
+    if (c === "trainer_color") {
+      const colors = ["green", "red", "blue"];
+      const cur = shared("herdrmon.trainerColor");
+      const i = colors.indexOf(cur === "red" || cur === "blue" ? cur : "green");
+      return setShared("herdrmon.trainerColor", colors[(i + 1) % colors.length]);
+    }
+    if (c === "sort") {
+      const cur = shared("herdrmon.sort") ?? "manual";
+      const i = Math.max(0, SPACE_SORTS.findIndex((s) => s.key === cur));
+      return setShared("herdrmon.sort", SPACE_SORTS[(i + 1) % SPACE_SORTS.length].key);
+    }
+    if (c === "overworld") return setPaneMode(paneMode() === "hidden" ? "split" : "hidden");
+    if (c === "panes") return cyclePaneMode();
+    if (c === "blocked") {
+      const waiting = cast(X, { demo: this.demo }).filter((p) => p.kind === "agent" && p.status === "blocked");
+      if (!waiting.length) return;
+      const curIdx = waiting.findIndex((p) => p.focused);
+      const next = waiting[(curIdx + 1) % waiting.length];
+      return run("agent.focus", { terminal: next.address });
+    }
+    if (c === "tabs") {
+      const all = this.demo ? demoSpaces(X).all : spaces();
+      const fs = focused();
+      const s = all.find((x) => x.id === fs?.space) ?? all.find((x) => x.active);
+      return this.openTabs(s?.id);
+    }
     if (c === "keys") return this.keyList();
     if (c === "fly") return this.openFly();
     if (c === "sprites") return this.openSprites();
@@ -83,7 +113,7 @@ export default class Bar {
   openOptions() {
     const b = this.optionsBounds;
     const at = b ? { x: Math.max(8, Math.round(b.x + b.width - 304)), y: Math.round(b.y + b.height + 4) } : undefined;
-    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 320, height: 448, ...(at ? { at } : {}) });
+    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 320, height: 484, ...(at ? { at } : {}) });
   }
 
   openTabs(spaceId) {
@@ -92,7 +122,7 @@ export default class Bar {
     openOverlay({ mod: "herdrmon", props: { role: "tabs", edition: this.X.key, spaceId, demo: this.demo }, kind: "popup", width: 340, height: 380, ...(at ? { at } : {}) });
   }
 
-  keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 360, height: 420 }); }
+  keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 380, height: 500 }); }
 
   openSprites() { openOverlay({ mod: "herdrmon", props: { role: "sprites", edition: this.X.key }, kind: "dialog", width: 860, height: 560 }); }
 
