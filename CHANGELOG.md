@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/rbobillot/herdrmon/compare/v0.15.0...v0.15.1) (2026-12-02)
+
+
+### Fixes
+
+* harden gallery release checks ([#60](https://github.com/rbobillot/herdrmon/issues/60)) ([801a62d](https://github.com/rbobillot/herdrmon/commit/801a62da90c2b2454354ec4ee8a86500e3cbab95))
+
 ## [0.15.0](https://github.com/rbobillot/herdrmon/compare/v0.14.0...v0.15.0) (2026-12-02)
 
 
