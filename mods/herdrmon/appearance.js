@@ -31,6 +31,9 @@ export function colorway(value) {
   return COLORWAYS[COLORWAY_KEYS.includes(value) ? value : "green"];
 }
 
+export const COMPACT_COLOR_PICKER_MIN_UI_SIZE = 15;
+export const needsCompactColorPicker = (size) => Number(size) >= COMPACT_COLOR_PICKER_MIN_UI_SIZE;
+
 export const FONT_DEFAULTS = Object.freeze({
   region: Object.freeze({ family: "Silkscreen", size: 15 }),
   pixel: Object.freeze({ family: "Silkscreen", size: 13 }),
