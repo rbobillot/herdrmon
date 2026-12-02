@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/rbobillot/herdrmon/compare/v0.12.0...v0.13.0) (2026-12-02)
+
+
+### Features
+
+* overworld-only panes, speech bubbles, townsfolk Fly/status emotes, shortcuts, and demo ([#52](https://github.com/rbobillot/herdrmon/issues/52)) ([5a3dad4](https://github.com/rbobillot/herdrmon/commit/5a3dad42f3615d05a6a60a99949a92b3062d0e46))
+
 ## [0.12.0](https://github.com/rbobillot/herdrmon/compare/v0.11.0...v0.12.0) (2026-12-01)
 
 
