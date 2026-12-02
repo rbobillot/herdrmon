@@ -89,8 +89,9 @@ export default class Bar {
     if (c === "fonts") return this.openFonts();
     if (c === "options") return this.openOptions();
     if (c === "emulator") return emu.openEmulatorLauncher(X);
-    if (c.startsWith("play_rom:")) return emu.launchRom(X, c.slice(9));
-    if (c.startsWith("play_rom_muted:")) return emu.launchRom(X, c.slice(15), { mute: true });
+    if (c.startsWith("play_rom:")) return emu.launchRom(X, c.slice(9), { cx });
+    if (c.startsWith("play_rom_muted:")) return emu.launchRom(X, c.slice(15), { mute: true, cx });
+    if (c.startsWith("play_rom_tab_muted:")) return emu.launchRom(X, c.slice(19), { mode: "tab", mute: true, cx });
     if (c === "emu_mute") return emu.sendCtrl("toggle_mute");
     if (c === "emu_save") return emu.sendCtrl("save:1");
     if (c === "emu_load") return emu.sendCtrl("load:1");

@@ -249,7 +249,17 @@ function openFramedWindow(X, addr, system) {
   });
 }
 
-export async function launchRom(X, romPath, { mode = "window", mute } = {}) {
+async function waitForTerminal(addr, cx, timeoutMs = 2500) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (terminals().some((t) => t.address === addr && t.state === "live")) return true;
+    if (cx?.sleep) await cx.sleep(60);
+    else await hc(["get", addr, "--json"]);
+  }
+  return false;
+}
+
+export async function launchRom(X, romPath, { mode = "window", mute, cx } = {}) {
   const bin = await findEmulatorBin();
   if (!bin) return { ok: false, reason: "not_installed" };
   await stopEmulator(X);
@@ -285,6 +295,7 @@ export async function launchRom(X, romPath, { mode = "window", mute } = {}) {
 
   if (mode === "tab") {
     if (paneMode() === "hidden") setPaneMode("split");
+    await waitForTerminal(addr, cx);
     run("terminal.keep", { terminal: addr, place: "tab" });
     setShared(EMU_KEY, { terminal: addr, rom: romPath, name: title, system: sys, overlayId: null, mode: "tab", muted, speed: 1, paused: false });
     return { ok: true, terminal: addr };
@@ -413,7 +424,7 @@ export default class Emulator {
     this.error = null;
     try { ac.notify(); } catch { /* closed */ }
     try {
-      const res = await launchRom(this.X, rom, { mode });
+      const res = await launchRom(this.X, rom, { mode, cx: ac });
       if (!res.ok) {
         this.error = "Emulator binary not found. Run `sh tools/install.sh --emulator` first.";
       } else {
