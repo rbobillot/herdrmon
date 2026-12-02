@@ -6,7 +6,7 @@
 
 | Herdr Entity | Pokémon Concept | Details |
 |---|---|---|
-| Focused terminal (you) | Player Trainer (`Brendan` / `May`) | Single human trainer in `World`; `Options` uses Brendan/May sprite buttons and a Game color labeled Emerald/Ruby/Sapphire, persisted as sprite-compatible `herdrmon.trainerColor` values `green`/`red`/`blue` and applied to both outfit and chrome. Runs inside a town and uses Gen 3 Fly across towns to any focused Pokémon or townsperson. |
+| Focused terminal (you) | Player Trainer (`Brendan` / `May`) | Single human trainer in `World`; `Options` uses Brendan/May sprite buttons and a Game color labeled Emerald/Ruby/Sapphire, persisted as sprite-compatible `herdrmon.trainerColor` values `green`/`red`/`blue` and applied to both outfit and chrome. Runs on one map, uses Gen 3 Fly between outdoor maps, and enters/exits interior scenes without Fly. |
 | Space | Town / Route | `towns()` delegates to `assignTowns()` (`spaces.js`); first-seen order across 12 towns, linked worktrees inherit main repo's town with `Route 101–134`. |
 | Agent | Partner Pokémon (alone) | Appears alone on verified walkable tiles in `World` (no per-agent random trainer); species line comes from `partnerOf()` (`shared("herdrmon.partners")` override or `X.partners[key]`), with types baked into `editions/pokedex.js` (`TYPES` / `monTypes()`). |
 | Sub-agent (`t.parent`) | Party Pokémon | Up to 8 shown on verified walkable neighbor tiles around the agent Pokémon in `World`; species picked from `X.party` via `hash(t.address)`. |

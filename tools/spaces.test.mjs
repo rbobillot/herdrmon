@@ -105,6 +105,23 @@ test("scene resolver keeps ordinary work in town and handles explicit scenes and
     { address: "s3", name: "judge", status: "working", labels: {} },
   ];
   assert.equal(S.resolveScene([fallback], { focusedAddress: "parent" }).id, "legends");
+
+  assert.equal(S.sceneTransitionMode(
+    { spaceId: "a", mapKey: "petalburg", interior: false },
+    { spaceId: "a", mapKey: "route117", interior: false },
+  ), "fly");
+  assert.equal(S.sceneTransitionMode(
+    { spaceId: "a", mapKey: "petalburg", interior: false },
+    { spaceId: "a", mapKey: "gym", interior: true },
+  ), "door");
+  assert.equal(S.sceneTransitionMode(
+    { spaceId: "a", mapKey: "gym", interior: true },
+    { spaceId: "a", mapKey: "petalburg", interior: false },
+  ), "door");
+  assert.equal(S.sceneTransitionMode(
+    { spaceId: "a", mapKey: "gym", interior: true },
+    { spaceId: "a", mapKey: "gym", interior: true },
+  ), "same");
 });
 
 test("shared placement keeps entities unique and uses additional real-map pasture pages when dense", async () => {
@@ -236,6 +253,7 @@ test("Emerald declares seven scene maps and derives exact sparse paths from upst
   const tooling = await import(pathToFileURL(path.join(root, "tools", "editions", "emerald.mjs")));
   const locations = runtime.default.locations;
   assert.deepEqual(locations.map((location) => location.key), ["route117", "gym", "center", "lab", "mart", "arena", "legends"]);
+  assert.deepEqual(locations.filter((location) => location.interior).map((location) => location.key), ["gym", "center", "lab", "mart", "arena"]);
   const layouts = [...runtime.default.towns, ...locations].map((entry, i) => ({
     id: entry.layout,
     blockdata_filepath: `data/layouts/Exact_${i}/map.bin`,

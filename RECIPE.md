@@ -115,9 +115,10 @@ Top to bottom:
   Ordinary working/done/blocked/idle agents remain in their assigned town; specific signals select
   seven baked maps (Route 117, Gym, Center, Lab, Mart, Arena, Sootopolis). Use
   `hc label <terminal> herdrmon.scene=gym`; interaction labels are
-  `challenge:<group>` / `arbitrate:<group>`. The generic foundation does not yet implement Gym
-  Leader facing, Center machine balls, idle-house roaming, sub-agent attack effects, or co-rendered
-  Arena/Legends participant and legendary standoffs.
+  `challenge:<group>` / `arbitrate:<group>`. `sceneTransitionMode()` reserves Fly for outdoor map
+  changes; Gym, Center, Lab, Mart, and Arena enter/exit without flying indoors. The generic
+  foundation does not yet implement Gym Leader facing, Center machine balls, idle-house roaming,
+  sub-agent attack effects, or co-rendered Arena/Legends participant and legendary standoffs.
 - **Shells are townsfolk**, dressed for what runs: a hiker builds (cargo, npm, make…), a scientist
   tests (vitest, pytest…), an artist edits (nvim, emacs…), a fisherman watches logs (tail, htop…), a
   sailor runs docker/kubectl/ssh, a cameraman git/lazygit, Nurse Joy any `doctor`.
