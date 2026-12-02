@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/rbobillot/herdrmon/compare/v0.13.0...v0.14.0) (2026-12-02)
+
+
+### Features
+
+* Pokémon Sanctuary meadow view & pinned Pokemons space ([#49](https://github.com/rbobillot/herdrmon/issues/49)) ([#54](https://github.com/rbobillot/herdrmon/issues/54)) ([211244a](https://github.com/rbobillot/herdrmon/commit/211244a15e5b0e5ce944d15c39d9a70fc3b8d9b2))
+
 ## [0.13.0](https://github.com/rbobillot/herdrmon/compare/v0.12.0...v0.13.0) (2026-12-02)
 
 
