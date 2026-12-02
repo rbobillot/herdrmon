@@ -508,7 +508,7 @@ export class EmuBar {
     const hasFocus = this.demo || !!this.focus?.is_focused() || (!!cur.terminal && focused()?.terminal === cur.terminal);
     const t = frameT();
 
-    return div().id("hm-emu-bar").size_full().relative().overflow_hidden().bg(P.emeraldLo)
+    return div().id("hm-emu-bar").size_full().relative().overflow_hidden().bg(P.versionLo)
       .track_focus(this.focus)
       .on_key_down((e, c) => this.onKeyDown(e, c))
       .on_key_up((e, c) => this.onKeyUp(e, c))
@@ -602,7 +602,7 @@ export default class Emulator {
     const ui = uiFont();
     if (checking()) {
       return div().id("hm-emulator").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
-        .child(div().px(12).py(8).bg(P.emeraldLo).border_b(2).border_color(P.line)
+        .child(div().px(12).py(8).bg(P.versionLo).border_b(2).border_color(P.line)
           .child(txt("POKéMON EMULATOR", { size: 16, color: P.paper, shadow: P.line })))
         .child(div().id("hm-check-emulator").m(12).p(10).rounded(6).bg(P.seaLo).border(2).border_color(P.line)
           .child(div().font_family(ui).text_size(uiSz(12)).text_color(P.paper)
@@ -631,7 +631,7 @@ export default class Emulator {
     return div().id("hm-emulator").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
       .track_focus(this.focus)
       .on_key_down((e) => { if (e.key === "escape" && overlay) closeOverlay(overlay); })
-      .child(div().flex_none().flex().items_center().justify_between().px(12).py(8).bg(P.emeraldLo).border_b(2).border_color(P.line)
+      .child(div().flex_none().flex().items_center().justify_between().px(12).py(8).bg(P.versionLo).border_b(2).border_color(P.line)
         .child(div().flex().items_center().gap(8)
           .child(txt("POKéMON EMULATOR", { size: 16, color: P.paper, shadow: P.line }))
           .child(div().px(5).py(1).rounded(3).bg(P.seaLo).border(1).border_color(P.line)

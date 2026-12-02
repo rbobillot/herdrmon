@@ -82,14 +82,16 @@ herdr-app do layout.switch '{"name":"main"}' &&
 - **Agents are Pokémon + Brendan/May:** Claude Code (Charmander), Codex (Mudkip), Cursor (Treecko),
   OpenCode (Squirtle), Gemini (Bulbasaur), Copilot (Totodile), Amp (Cyndaquil), Pi (Torchic),
   Grok (Chikorita), plus other Gen 1–3 Pokémon stand on verified walkable town tiles. One player
-  trainer (**Brendan** or **May**, selectable in **Herdrmon ▾**) wears Red, Green, or Blue to match
-  the focused Pokémon's type (or a deterministic color with type-colored Running Shoes), runs along
-  walkable tiles inside the same town, and uses the Gen 3 Fly animation when jumping between towns.
+  trainer (**Brendan** or **May**, selectable in **Herdrmon ▾**) uses the selected **Emerald**,
+  **Ruby**, or **Sapphire** palette for both the outfit and Herdrmon chrome, runs along walkable
+  tiles inside the same town, and uses the Gen 3 Fly animation when jumping between towns.
   Finishing tasks levels partners up and evolves them at game levels (e.g. Charmeleon at 16,
   Charizard at 36), with a 1-in-128 chance of shiny variants (for partners, sub-agents, and wild
   encounters) complete with `★` badges and sparkles.
 - **Custom sprites (`ctrl-shift-s`):** pick any Gen 1–3 Emerald Pokémon (#001–#386) or upload your
   own sprite image.
+- **Pixel typography (`ctrl-shift-t`):** Region title, pixel text, and UI text default to
+  **Silkscreen** at 15 px, 13 px, and 10 px respectively; each target remains customizable.
 - **Sub-agents & shells:** sub-agents follow their trainer; plain shells become townsfolk dressed
   for the running binary (`build`, `test`, `nvim`, `git`, `docker`, `doctor`…), arrive and leave
   via Gen 3 Fly, and show head-level status bubbles (`...` while running, green `✓` on success,
@@ -147,7 +149,7 @@ herdr-app do layout.switch '{"name":"main"}' &&
 | Left column header | `Fly` / `+ New` (when empty) | opens Fly or creates a new space |
 | Left column sections | `TEAM` / `TOWNSFOLK` / `SPACES` | collapses or expands section |
 | Top bar | map-name sign / tabs / `Tabs (N) ▾` / **N need(s) you!** / **N working** | opens Fly, switches/creates tabs, focuses first blocked agent, opens Pokémon Sanctuary |
-| Top bar | **Herdrmon ▾** | Soundtrack controls & `Tracks ›`, `Trainer` (`Brendan` / `May`), `Trainer color` (`Green` / `Red` / `Blue`), `Agent sprites…`, `Fonts…`, `Animations`, `Panes` (`Hidden` / `Split` / `Max`), `Sound effects`, `PRs & git fetch`, `Sort spaces`, `Window frame` (1–20), `Play ROM…`, `Key bindings…` |
+| Top bar | **Herdrmon ▾** | Soundtrack controls & `Tracks ›`, `Trainer` (Brendan / May sprite buttons), `Game color` (`Emerald` / `Ruby` / `Sapphire`, applied to trainer + chrome), `Agent sprites…`, `Fonts…`, `Animations`, `Panes` (`Hidden` / `Split` / `Max`), `Sound effects`, `PRs & git fetch`, `Sort spaces`, `Window frame` (1–20), `Play ROM…`, `Key bindings…` |
 | Top bar | **Settings** | opens Herdr settings (`app.settings`) |
 | Pane header | `▸` `▾` `□` `✕` | split right, split down, zoom, close |
 
@@ -174,7 +176,7 @@ Run via `herdr-app do herdrmon.<command>`, or merge [`KEYS.json`](KEYS.json) int
 | `ctrl-shift-g` | `herdrmon.options` | open Herdrmon settings menu |
 | `ctrl-shift-s` | `herdrmon.sprites` | open agent Pokémon & custom sprite picker |
 | `ctrl-shift-t` | `herdrmon.fonts` | open Fonts & sizes customizer |
-| `ctrl-shift-u` / `ctrl-shift-c` | `herdrmon.trainer` / `herdrmon.trainer_color` | toggle Brendan/May · cycle Green/Red/Blue outfit |
+| `ctrl-shift-u` / `ctrl-shift-c` | `herdrmon.trainer` / `herdrmon.trainer_color` | toggle Brendan/May · cycle Emerald/Ruby/Sapphire trainer + chrome palette |
 | `ctrl-shift-d` | `herdrmon.sort` | cycle space sort (`Manual` / `Recent` / `Name` / `Status`) |
 | `ctrl-shift-a` | `herdrmon.animations` | toggle animations |
 | `ctrl-shift-x` | `herdrmon.sfx` | toggle sound effects (`done` / `blocked`) |

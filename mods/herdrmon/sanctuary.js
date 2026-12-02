@@ -168,7 +168,7 @@ export default class Sanctuary {
     const isCheck = checking();
     if (isCheck) {
       return div().id("hm-sanctuary").size_full().flex().flex_col().bg("#4f9f58").border(2).border_color(P.line)
-        .child(div().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
+        .child(div().px(10).py(6).bg(P.versionLo).border_b(2).border_color(P.line)
           .child(txt("POKéMON SANCTUARY", { size: 15, color: P.paper, shadow: P.line })))
         .child(div().id("hm-check-sanctuary-agent").m(12).w(118).h(72).relative().bg("#75bd68").border(2).border_color(P.gold)
           .child(div().absolute().left(10).top(10)
@@ -308,12 +308,12 @@ export default class Sanctuary {
       const badge = f.kind === "report"
         ? div().size(16).rounded(8).bg(P.working).border(1).border_color(P.line)
             .flex().items_center().justify_center()
-            .child(div().font_family(uiFont()).text_size(10).text_color(P.line).child("✓"))
+            .child(div().font_family(uiFont()).text_size(uiSz(10)).text_color(P.line).child("✓"))
         : wingull
           ? div().w(14 * D).h(14 * D).overflow_hidden()
               .child(image(`${X.dir}/${wingull.file}`).w(wingull.fw * D).h(wingull.fh * D))
           : div().px(4).py(1).bg(P.paper).border(1).border_color(P.line).rounded(3)
-              .child(div().font_family(uiFont()).text_size(10).text_color(P.ink).child("✉"));
+              .child(div().font_family(uiFont()).text_size(uiSz(10)).text_color(P.ink).child("✉"));
       return at(div().id(`hm-sanc-fly-${id}`), pt.x, pt.y)
         .transition("left", { duration: FLIGHT_MS, easing: "ease-in-out" })
         .transition("top", { duration: FLIGHT_MS, easing: "ease-in-out" })
@@ -422,7 +422,7 @@ export default class Sanctuary {
               .on_mouse_down("left", stop)
               .on_click((_e, c) => focusAgent(k.address, c))
               .child(icon(X, k.species, anim && k.status === "working" ? "fast" : false, `hm-sanc-ki-${k.address}-${idx}`, 0.75, !!k.shiny, "left"))))
-            .when(crew.length > 3, (e) => e.child(div().font_family(ui).text_size(9.5).text_color(P.gold).child(`+${crew.length - 3}`))),
+            .when(crew.length > 3, (e) => e.child(div().font_family(ui).text_size(uiSz(9.5)).text_color(P.gold).child(`+${crew.length - 3}`))),
           STAGE.w - 28,
           6,
         ));
@@ -501,14 +501,14 @@ export default class Sanctuary {
       .when(!!tip, (e) => e.tooltip(tip))
       .child(div().font_family(ui).text_size(sz12).text_color(P.paper).child(label));
 
-    return div().id("hm-sanctuary").size_full().flex().flex_col().bg(P.emeraldLo).border(2).border_color(P.line)
+    return div().id("hm-sanctuary").size_full().flex().flex_col().bg(P.versionLo).border(2).border_color(P.line)
       .on_size_change((s, c) => {
         if (Math.abs(s.width - this.size.width) >= 1 || Math.abs(s.height - this.size.height) >= 1) {
           this.size = s;
           c.notify();
         }
       })
-      .child(div().flex_none().h(HEADER).px(12).flex().items_center().justify_between().gap(10).bg(P.emeraldLo).border_b(2).border_color(P.line)
+      .child(div().flex_none().h(HEADER).px(12).flex().items_center().justify_between().gap(10).bg(P.versionLo).border_b(2).border_color(P.line)
         .child(div().flex().items_center().gap(10).min_w(0)
           .child(txt("POKéMON SANCTUARY", { size: 16, color: P.paper, shadow: P.line }))
           .child(div().flex().items_center().gap(5)

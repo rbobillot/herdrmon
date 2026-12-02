@@ -6,7 +6,7 @@ import * as fs from "fs/promises";
 import { div, image } from "gpui-kit";
 import { Input, InputState, ScrollHandle } from "gpui-base";
 import { agents, appHome, checking, closeOverlay, exec, knownAgents, pickFiles, props, setShared } from "herdr";
-import { P, clip, customSprite, front, icon, partnerIcon, txt, uiFont, upper } from "./kit.js";
+import { P, clip, customSprite, front, icon, partnerIcon, txt, uiFont, uiSz, upper } from "./kit.js";
 import { monGen, monLabel } from "./editions/pokedex.js";
 import { customPartners, partnerOf } from "./model.js";
 
@@ -278,7 +278,7 @@ export default class Sprites {
       .on_mouse_down("left", stop)
       .when(!!tip, (e) => e.tooltip(tip))
       .on_click(onClick)
-      .child(div().font_family(ui).text_size(11.5).text_color(P.paper).child(label));
+      .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).child(label));
 
     const agentRow = (a) => {
       const p = partnerOf(X, { key: a.key, name: a.name }, null, 5, overrides);
@@ -292,9 +292,9 @@ export default class Sprites {
         .child(partnerIcon(X, p, selected, `hm-sp-ai-${a.key}`, 1))
         .child(div().flex_1().min_w(0).flex().flex_col().gap(1)
           .child(div().flex().items_center().gap(4).min_w(0)
-            .child(div().font_family(ui).text_size(12).text_color(P.paper).truncate().child(a.name))
-            .when(isCustom, (e) => e.child(div().px(3).rounded(2).bg(P.gold).font_family(ui).text_size(9).text_color(P.line).child("★"))))
-          .child(div().font_family(ui).text_size(10.5).text_color("#d4e8fc").truncate().child(upper(p.displaySpecies))));
+            .child(div().font_family(ui).text_size(uiSz(12)).text_color(P.paper).truncate().child(a.name))
+            .when(isCustom, (e) => e.child(div().px(3).rounded(2).bg(P.gold).font_family(ui).text_size(uiSz(9)).text_color(P.line).child("★"))))
+          .child(div().font_family(ui).text_size(uiSz(10.5)).text_color("#d4e8fc").truncate().child(upper(p.displaySpecies))));
     };
 
     const allMain = allAgents.filter((a) => a.group === "main");
@@ -318,7 +318,7 @@ export default class Sprites {
         .bg(active ? P.pick : P.seaLo).border(2).border_color(active ? P.gold : P.line)
         .hover((s) => s.bg(active ? P.pick : P.seaHi).border_color(P.gold))
         .on_click((_e, cx) => { this.tab = id; this.page = 0; cx.notify(); })
-        .child(div().font_family(ui).text_size(11.5).text_color(P.paper).child(label));
+        .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).child(label));
     };
 
     const monCard = ({ sp, num, gen, label }) => {
@@ -329,11 +329,11 @@ export default class Sprites {
         .hover((s) => s.bg(bound ? P.pick : P.seaHi).border_color(P.gold))
         .on_click((_e, cx) => { this.bindMon(selObj.key, sp); cx.notify(); })
         .child(div().w_full().flex().items_center().justify_between()
-          .child(div().font_family(ui).text_size(9).text_color("#d4e8fc").child(`#${String(num).padStart(3, "0")}`))
-          .child(div().font_family(ui).text_size(8.5).text_color(bound ? P.gold : "#a8c0d8").child(`G${gen}`)))
+          .child(div().font_family(ui).text_size(uiSz(9)).text_color("#d4e8fc").child(`#${String(num).padStart(3, "0")}`))
+          .child(div().font_family(ui).text_size(uiSz(8.5)).text_color(bound ? P.gold : "#a8c0d8").child(`G${gen}`)))
         .child(icon(X, sp, bound, `hm-sp-mi-${sp}`, 1))
         .child(div().w_full().flex().justify_center().truncate()
-          .child(div().font_family(ui).text_size(10.5).text_color(P.paper).truncate().child(clip(label, 11))));
+          .child(div().font_family(ui).text_size(uiSz(10.5)).text_color(P.paper).truncate().child(clip(label, 11))));
     };
 
     const customCard = (item) => {
@@ -348,10 +348,10 @@ export default class Sprites {
           .on_mouse_down("left", stop)
           .on_click((_e, cx) => { cx.stop_propagation(); this.deleteCustomFile(item, cx); })
           .tooltip("Delete uploaded sprite")
-          .child(div().font_family(ui).text_size(10).text_color(P.paper).child("×")))
+          .child(div().font_family(ui).text_size(uiSz(10)).text_color(P.paper).child("×")))
         .child(div().mt(6).child(image(item.file).w(44).h(44).flex_none()))
         .child(div().w_full().flex().justify_center().truncate()
-          .child(div().font_family(ui).text_size(10.5).text_color(P.paper).truncate().child(clip(item.name, 12))));
+          .child(div().font_family(ui).text_size(uiSz(10.5)).text_color(P.paper).truncate().child(clip(item.name, 12))));
     };
 
     const mons = this.tab === "custom" ? [] : this.filteredMons();
@@ -368,10 +368,10 @@ export default class Sprites {
       .on_key_down((e, cx) => {
         if (e.key === "escape") { cx.stop_propagation(); closeOverlay(props()?.overlay); }
       })
-      .child(div().flex_none().flex().items_center().justify_between().px(12).py(7).bg(P.emeraldLo).border_b(2).border_color(P.line)
+      .child(div().flex_none().flex().items_center().justify_between().px(12).py(7).bg(P.versionLo).border_b(2).border_color(P.line)
         .child(div().flex().items_center().gap(10)
           .child(txt(`${X.title} AGENT SPRITES`, { size: 16, color: P.paper, shadow: P.line }))
-          .child(div().font_family(ui).text_size(11.5).text_color("#d4e8fc").child("Gen 1–3 Emerald sprites & custom uploads")))
+          .child(div().font_family(ui).text_size(uiSz(11.5)).text_color("#d4e8fc").child("Gen 1–3 Emerald sprites & custom uploads")))
         .child(div().flex().items_center().gap(6)
           .when(overrideCount > 0, (e) => e.child(btn("hm-sp-reset-all", `Reset all (${overrideCount})`, (_e, cx) => { this.resetAll(); cx.notify(); })))
           .child(btn("hm-sp-close", "Close", () => closeOverlay(props()?.overlay)))))
@@ -379,9 +379,9 @@ export default class Sprites {
         // Left column: agent list
         .child(div().w(232).flex_none().h_full().flex().flex_col().gap(4).p(8).bg(P.seaLo).border_r(2).border_color(P.line)
           .child(div().id("hm-sp-agents").flex_1().min_h(0).flex().flex_col().gap(4).overflow_y_scroll().track_scroll(this.agentScroll)
-            .child(div().font_family(ui).text_size(10.5).text_color(P.gold).px(2).child("MAIN AGENTS (STARTERS)"))
+            .child(div().font_family(ui).text_size(uiSz(10.5)).text_color(P.gold).px(2).child("MAIN AGENTS (STARTERS)"))
             .children(mainRows.map(agentRow))
-            .child(div().font_family(ui).text_size(10.5).text_color("#a8c0d8").px(2).pt(6).child("OTHER AGENTS"))
+            .child(div().font_family(ui).text_size(uiSz(10.5)).text_color("#a8c0d8").px(2).pt(6).child("OTHER AGENTS"))
             .children(otherRows.map(agentRow))))
         // Right column: sprite picker
         .child(div().flex_1().min_w(0).h_full().flex().flex_col().bg(P.sea)
@@ -391,9 +391,9 @@ export default class Sprites {
             .child(div().flex_1().min_w(0).flex().flex_col().gap(3)
               .child(div().flex().items_center().gap(8)
                 .child(txt(selObj.name, { size: 17, color: P.paper, shadow: P.line }))
-                .when(!!selOverride, (e) => e.child(div().px(5).py(1).rounded(3).bg(P.gold).font_family(ui).text_size(10).text_color(P.line).child("Custom"))))
-              .child(div().font_family(ui).text_size(11.5).text_color("#d4e8fc").truncate().child(lineText))
-              .when(!!this.error, (e) => e.child(div().font_family(ui).text_size(11).text_color(P.blocked).child(this.error))))
+                .when(!!selOverride, (e) => e.child(div().px(5).py(1).rounded(3).bg(P.gold).font_family(ui).text_size(uiSz(10)).text_color(P.line).child("Custom"))))
+              .child(div().font_family(ui).text_size(uiSz(11.5)).text_color("#d4e8fc").truncate().child(lineText))
+              .when(!!this.error, (e) => e.child(div().font_family(ui).text_size(uiSz(11)).text_color(P.blocked).child(this.error))))
             .child(div().flex_none().flex().items_center().gap(6)
               .when(canEvolve, (e) => e.child(btn("hm-sp-evolve", selOverride.evolve ? "Evolve: On" : "Evolve: Off", (_e, cx) => { this.toggleEvolve(selObj.key); cx.notify(); }, { active: selOverride.evolve, tip: "Toggle level-based evolutions for this Pokémon" })))
               .when(!!selOverride, (e) => e.child(btn("hm-sp-reset", "Reset", (_e, cx) => { this.resetAgent(selObj.key); cx.notify(); }, { tip: "Restore default starter/Pokémon" })))
@@ -401,7 +401,7 @@ export default class Sprites {
           // Filter bar & tabs
           .child(div().flex_none().flex().items_center().gap(6).px(12).py(8).border_b(2).border_color(P.seaLo)
             .child(div().flex_1().min_w(0).px(8).py(2).bg(P.paper).border(2).border_color(P.line).rounded(4)
-              .child(Input.new(this.input).h(22).text_size(12).text_color(P.ink)))
+              .child(Input.new(this.input).h(22).text_size(uiSz(12)).text_color(P.ink)))
             .child(tabBtn("all", `All (${(X.pokedex ?? []).length})`))
             .child(tabBtn("1", "Gen 1"))
             .child(tabBtn("2", "Gen 2"))
@@ -413,19 +413,19 @@ export default class Sprites {
               ? div().flex().flex_col().gap(8)
                   .child(div().flex().flex_wrap().gap(6).children(pageMons.map(monCard)))
                   .when(totalPages > 1, (el) => el.child(div().flex().items_center().justify_between().pt(4)
-                    .child(div().font_family(ui).text_size(11).text_color("#d4e8fc")
+                    .child(div().font_family(ui).text_size(uiSz(11)).text_color("#d4e8fc")
                       .child(`Showing ${this.page * PAGE_SIZE + 1}–${Math.min(mons.length, (this.page + 1) * PAGE_SIZE)} of ${mons.length}`))
                     .child(div().flex().items_center().gap(6)
                       .child(btn("hm-sp-prev", "◂ Prev", (_e, cx) => { this.page = Math.max(0, this.page - 1); cx.notify(); }))
-                      .child(div().font_family(ui).text_size(11.5).text_color(P.paper).child(`Box ${this.page + 1} / ${totalPages}`))
+                      .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).child(`Box ${this.page + 1} / ${totalPages}`))
                       .child(btn("hm-sp-next", "Next ▸", (_e, cx) => { this.page = Math.min(totalPages - 1, this.page + 1); cx.notify(); })))))
-              : div().p(16).font_family(ui).text_size(12).text_color("#d4e8fc").child("No Pokémon match that filter.")))
+              : div().p(16).font_family(ui).text_size(uiSz(12)).text_color("#d4e8fc").child("No Pokémon match that filter.")))
             .when(this.tab === "custom", (e) => e.child(div().flex().flex_col().gap(8)
-              .child(div().font_family(ui).text_size(11.5).text_color("#d4e8fc")
+              .child(div().font_family(ui).text_size(uiSz(11.5)).text_color("#d4e8fc")
                 .child(`Custom sprites are copied to ~/.config/herdr-app/${SPRITES_REL_DIR}/ so updates keep them.`))
               .child(customList.length
                 ? div().flex().flex_wrap().gap(8).children(customList.map(customCard))
                 : div().p(16).bg(P.seaLo).rounded(6).border(2).border_color(P.line)
-                    .child(div().font_family(ui).text_size(12).text_color(P.paper).child("No custom sprites uploaded yet. Click “+ Upload sprite…” above to add one."))))))));
+                    .child(div().font_family(ui).text_size(uiSz(12)).text_color(P.paper).child("No custom sprites uploaded yet. Click “+ Upload sprite…” above to add one."))))))));
   }
 }

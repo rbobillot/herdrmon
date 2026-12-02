@@ -8,12 +8,12 @@
   ],
   "theme": "Herdrmon-Emerald",
   "font": "JetBrains Mono",
-  "ui_font": "Pixelify Sans",
+  "ui_font": "Silkscreen",
   "terminal_padding": [
     8,
     8
   ],
-  "background": "#186840",
+  "background": "#303030",
   "preview": "layouts/Herdrmon-Emerald.svg",
   "children": [
     {
@@ -24,7 +24,7 @@
       },
       "min": 240,
       "max": 460,
-      "background": "#186840",
+      "background": "#303030",
       "resizable": false,
       "children": [
         {

@@ -4,7 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { ScrollHandle } from "gpui-base";
 import { checking, closeOverlay, focused, panes, props, run, spaces } from "herdr";
-import { P, clip, txt, uiFont } from "./kit.js";
+import { P, clip, txt, uiFont, uiSz } from "./kit.js";
 import { cast, demoSpaces, tabMeta } from "./model.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
@@ -25,10 +25,10 @@ export default class TabsMenu {
     const X = this.X, p = props() ?? {};
     if (checking()) {
       return div().id("hm-tabs-menu").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
-        .child(div().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
+        .child(div().px(10).py(6).bg(P.versionLo).border_b(2).border_color(P.line)
           .child(txt("CHECK SPACE · TABS", { size: 14, color: P.paper, shadow: P.line })))
         .child(div().id("hm-check-tab").m(6).px(7).py(5).rounded(5).bg("#2f6dad").border(2).border_color(P.gold)
-          .child(div().font_family(uiFont()).text_size(12.5).text_color(P.paper).child("Agent · working")));
+          .child(div().font_family(uiFont()).text_size(uiSz(12.5)).text_color(P.paper).child("Agent · working")));
     }
     const fs = focused();
     const all = this.demo ? demoSpaces(X).all : spaces();
@@ -54,14 +54,14 @@ export default class TabsMenu {
         else if (e.key === "up") { this.sel = (this.sel - 1 + tabs.length) % tabs.length; this.scroll.scroll_to_item(this.sel); cx.notify(); }
         else if (e.key === "enter") pick(tabs[this.sel]);
       })
-      .child(div().flex_none().flex().items_center().justify_between().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
+      .child(div().flex_none().flex().items_center().justify_between().px(10).py(6).bg(P.versionLo).border_b(2).border_color(P.line)
         .child(txt(`${shown?.name ? `${clip(shown.name.toUpperCase(), 14)} · ` : ""}TABS`, { size: 14, color: P.paper, shadow: P.line }))
         .child(div().flex().items_center().gap(6)
-          .child(div().font_family(ui).text_size(11).text_color("#d4e8fc").child(`${tabs.length}`))
+          .child(div().font_family(ui).text_size(uiSz(11)).text_color("#d4e8fc").child(`${tabs.length}`))
           .when(!!shown, (e) => e.child(div().id("hm-tm-new").px(6).py(1).rounded(3).bg(P.seaLo).border(1).border_color(P.line).cursor_pointer()
             .hover((s) => s.bg(P.seaHi))
             .on_click(() => { closeOverlay(p.overlay); if (!this.demo) run("tab.new", { space: shown.id }); })
-            .child(div().font_family(ui).text_size(11).text_color(P.paper).child("+ New"))))))
+            .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child("+ New"))))))
       .child(div().id("hm-tm-list").flex_1().min_h(0).flex().flex_col().gap(3).p(6).overflow_y_scroll().track_scroll(this.scroll)
         .children(tabs.length ? tabs.map((t, i) => {
           const meta = tabMeta(t, i, list, ps);
@@ -77,15 +77,15 @@ export default class TabsMenu {
             .child(svg(meta.icon).size(13).flex_none().text_color(active ? P.gold : "#9ec4ea"))
             .when(!!dot, (e) => e.child(div().w(7).h(7).rounded(4).flex_none().bg(dot)))
             .child(div().flex_1().min_w(0).flex().flex_col().gap(1)
-              .child(div().font_family(ui).text_size(12.5).text_color(P.paper).truncate().child(meta.title))
-              .when(!!meta.running, (e) => e.child(div().font_family(ui).text_size(10.5).text_color("#d4e8fc").truncate().child(meta.running))))
-            .child(div().px(4).py(1).rounded(3).bg(P.seaLo).font_family(ui).text_size(10).text_color("#a8c0d8").child(meta.shortId))
+              .child(div().font_family(ui).text_size(uiSz(12.5)).text_color(P.paper).truncate().child(meta.title))
+              .when(!!meta.running, (e) => e.child(div().font_family(ui).text_size(uiSz(10.5)).text_color("#d4e8fc").truncate().child(meta.running))))
+            .child(div().px(4).py(1).rounded(3).bg(P.seaLo).font_family(ui).text_size(uiSz(10)).text_color("#a8c0d8").child(meta.shortId))
             .when(tabs.length > 1, (e) => e.child(div().id(`hm-tm-x-${t.id}`).px(4).py(1).rounded(3)
-              .font_family(ui).text_size(11).text_color("#a8c0d8")
+              .font_family(ui).text_size(uiSz(11)).text_color("#a8c0d8")
               .hover((s) => s.bg(P.blocked).text_color(P.paper))
               .on_mouse_down("left", stop)
               .on_click((_e, cx) => { cx.stop_propagation(); if (!this.demo) run("tab.close", { id: t.id }); })
               .child("×")));
-        }) : [div().p(12).font_family(ui).text_size(12).text_color("#d4e8fc").child("No tabs in this space.")]));
+        }) : [div().p(12).font_family(ui).text_size(uiSz(12)).text_color("#d4e8fc").child("No tabs in this space.")]));
   }
 }

@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { checking, focused, nextCommand, openOverlay, panes, run, setShared, shared, spaces, window } from "herdr";
 import { P, txt, uiFont, uiSz, upper, clip, frame, frameT, animPref, animOn, blockShown, paneMode, setPaneMode, cyclePaneMode } from "./kit.js";
 import { cast, demoSpaces, demoTown, tabMeta, towns, weather } from "./model.js";
+import { COLORWAY_KEYS, colorway } from "./appearance.js";
 import { gitStore, netEnabled } from "./git.js";
 import { SPACE_SORTS } from "./spaces.js";
 import { toggleSanctuarySpace } from "./sanctuary.js";
@@ -59,10 +60,9 @@ export default class Bar {
     if (c === "net") return setShared("herdrmon.net", !netEnabled());
     if (c === "trainer") return setShared("herdrmon.trainerGender", shared("herdrmon.trainerGender") === "may" ? "brendan" : "may");
     if (c === "trainer_color") {
-      const colors = ["green", "red", "blue"];
-      const cur = shared("herdrmon.trainerColor");
-      const i = colors.indexOf(cur === "red" || cur === "blue" ? cur : "green");
-      return setShared("herdrmon.trainerColor", colors[(i + 1) % colors.length]);
+      const cur = colorway(shared("herdrmon.trainerColor")).key;
+      const i = COLORWAY_KEYS.indexOf(cur);
+      return setShared("herdrmon.trainerColor", COLORWAY_KEYS[(i + 1) % COLORWAY_KEYS.length]);
     }
     if (c === "sort") {
       const cur = shared("herdrmon.sort") ?? "manual";
@@ -130,8 +130,8 @@ export default class Bar {
 
   openOptions() {
     const b = this.optionsBounds;
-    const at = b ? { x: Math.max(8, Math.round(b.x + b.width - 304)), y: Math.round(b.y + b.height + 4) } : undefined;
-    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 320, height: 516, ...(at ? { at } : {}) });
+    const at = b ? { x: Math.max(8, Math.round(b.x + b.width - 380)), y: Math.round(b.y + b.height + 4) } : undefined;
+    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 380, height: 516, ...(at ? { at } : {}) });
   }
 
   openTabs(spaceId) {
@@ -172,7 +172,7 @@ export default class Bar {
     const ui = uiFont();
     const macTraffic = wInfo?.platform === "macos" && wInfo?.titlebar === "none" && !wInfo?.fullscreen;
     const leftPad = !blockShown("party") && macTraffic ? 84 : 6;
-    return div().id("hm-bar").size_full().flex().items_center().gap(8).pl(leftPad).pr(10).bg(P.emeraldLo)
+    return div().id("hm-bar").size_full().flex().items_center().gap(8).pl(leftPad).pr(10).bg(P.versionLo)
       .child(div().id("hm-sign").flex_none().relative().h_full().py(0).cursor_pointer()
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.signBounds = e.bounds ?? null; })
         .on_click(() => { if (!this.demo) this.openFly(); })

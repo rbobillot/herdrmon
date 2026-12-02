@@ -10,21 +10,23 @@ soundtrack player, and the legendaries are the weather of your whole herd.
 
 ## What you see
 
-One fixed look: no system title bar (traffic lights at 16,19), root background `#186840`, theme
-`Herdrmon-Emerald` (terminal `#10241e` on `#e8f0e0`, accent `#f87050`), terminal font JetBrains Mono,
-UI font Pixelify Sans (shipped in `mods/herdrmon/fonts/`), small text and symbols in Geist (ships with
-Herdr). Nothing resizes but the left column and the overworld. Art is baked ×4 and drawn ×2: one game
-pixel is 2 logical px. Top to bottom:
+One layout with three runtime palettes: no system title bar (traffic lights at 16,19), neutral root
+background `#303030`, and theme `Herdrmon-Emerald` (terminal `#10241e` on `#e8f0e0`, accent
+`#f87050`). The selected Game color applies Emerald (`#186840`), Ruby (`#883028`), or Sapphire
+(`#184878`) chrome as well as the trainer outfit. Terminal text defaults to JetBrains Mono; Region
+title, pixel text, and UI text default to Silkscreen at 15 px, 13 px, and 10 px. Nothing resizes but
+the left column and the overworld. Art is baked ×4 and drawn ×2: one game pixel is 2 logical px.
+Top to bottom:
 
-1. **Left column** (`party`, 340 px, 240–460), spanning full window height from top to bottom on `#186840`:
+1. **Left column** (`party`, 340 px, 240–460), spanning full window height on the selected Game color:
    - **Header** (`party-head`, 40 px, `window_drag`, `pl: 84` for the traffic lights): `HOENN`,
      `Fly` button (Town Map), and `+` button (`space.new` overlay).
-   - **Party screen** (`party`, `#286098`, 6 px outer emerald margin, 6 px padding):
+   - **Party screen** (`party`, `#286098`, 6 px outer Game-color margin, 6 px padding):
      - a `TEAM` title card (`#183c68`, 2 px `#303030` border, radius 4) with the town name in gold
        `#f8d038` and "agents in this space";
      - one **card per agent** of the shown space (`#2a5890`, the focused one `#f87050` with a
        `#a83820` border, gold border on hover): the partner's party icon (64 px), then the tab name
-       (16 px, cut at 20), `COMBUSKEN  Lv 17  ·  Claude Code` (Geist 12), a status chip (8 px dot and
+       (16 px, cut at 20), `COMBUSKEN  Lv 17  ·  Claude Code` (Silkscreen, 10 px UI base), a status chip (8 px dot and
        word: Working `#58d080`, Needs you! `#f85838`, Done `#f8d038`, Idle `#9098b0`) and
        `+3 sub-agents` in gold. No agent: "No agent in this space yet. Start one and its Pokémon
        joins the team.";
@@ -36,7 +38,7 @@ pixel is 2 logical px. Top to bottom:
        `✕#N` / `#N`), machine grouping when remotes exist, drag-to-reorder, keyboard navigation
        (`↑`/`↓`/`←`/`→`/`Enter`), and right-click context menu. Scrolls.
 2. **Right column** (`workspace`):
-   - **Top bar** (40 px, `#186840`, drags the window; `pl: 10` when `party` is shown, `84` when hidden):
+   - **Top bar** (40 px, selected Game color, drags the window; `pl: 10` when `party` is shown, `84` when hidden):
      - The **map-name sign** (clickable → Town Map / Fly): the shown space's town (`PETALBURG CITY`
        or `PETALBURG CITY › ROUTE 101` for a worktree, 16 px, `#484848` with a `#d0d0c8` drop shadow)
        and `· TAB NAME` (14 px, `#707070`, cut at 24), inside the current text window frame.
@@ -45,7 +47,7 @@ pixel is 2 logical px. Top to bottom:
        controls (`🔊`/`🔈`/`🔇`, `−`, percentage, `+`). Shows a README hint when no soundtrack is indexed.
      - On the right: the weather line (14 px, `The sunlight is extremely harsh!` in `#ffd070`,
        `It started to rain heavily!` in `#a8d0ff`), a red `N needs you!` chip (`#f85838`, opacity
-       pulsing 0.55–1 every 900 ms) when agents wait, `N working` (Geist 13), the clock `HH:MM`
+       pulsing 0.55–1 every 900 ms) when agents wait, `N working` (Silkscreen UI), the clock `HH:MM`
        (16 px), an `Anim on/off` switch, a `Frame N` knob, `Keys`, and `Settings`.
    - **Middle row**, 6 px padding:
      - **Terminal**, inside the text window frame: four 16 px blocks draw the frame's sides around
@@ -111,8 +113,9 @@ pixel is 2 logical px. Top to bottom:
   (`pane.focus`); party cards the same; `TEAM`, `TOWNSFOLK` and `SPACES` headers collapse/expand
   their sections (`localStorage`); a space in SPACES `space.select`; `N needs you!` focuses the
   first waiting agent; the pane buttons `pane.split` right / down, `pane.zoom`, `pane.close`;
-  `Herdrmon ▾` opens the settings menu (`options.js`: Agent sprites, Animations `herdrmon.animations`,
-  Window frame `herdrmon.frame`, Key bindings); the music dropdown pill shows play state, track,
+  `Herdrmon ▾` opens the settings menu (`options.js`: Trainer sprite buttons, Game color
+  `herdrmon.trainerColor`, Agent sprites, Fonts, Animations `herdrmon.animations`, Window frame
+  `herdrmon.frame`, Key bindings); the music dropdown pill shows play state, track,
   and volume/mute, and opens the soundtrack popup (`tracks.js`, 380×550) with transport & volume
   controls at the top (`⏮`/`⏯`/`⏭`, `🔊`/`−`/`+` with curved gain for `afplay -v`), the town's
   theme, and the track list (↑ ↓ Enter Esc); `Settings` runs `app.settings`.
