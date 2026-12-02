@@ -5,13 +5,14 @@
 
 import { div } from "gpui-kit";
 import { appHome, checking, closeOverlay, exec, hc, keys, openOverlay, pickFiles, props, readTextFile, run, setShared, shared, spaces, terminals, window, writeTextFile } from "herdr";
-import { P, clip, frame, frameT, paneMode, setPaneMode, txt, uiFont, uiSz, upper } from "./kit.js";
+import { P, animPref, clip, frame, frameT, paneMode, setPaneMode, txt, uiFont, uiSz, upper } from "./kit.js";
 import * as music from "./music.js";
 
 export const EMU_KEY = "herdrmon.emu";
 export const EMU_RECENT_KEY = "herdrmon.emuRecent";
 export const EMU_PREFS_KEY = "herdrmon.emuPrefs";
 export const EMU_PAUSED_MUSIC_KEY = "herdrmon.emuPausedMusic";
+export const EMU_RESTORE_KEY = "herdrmon.emuRestore";
 export const EMU_WINDOW_KEY = "herdrmon-emu";
 export const EMU_TERM_NAME = "herdrmon-emu";
 
@@ -182,7 +183,31 @@ export async function restoreSoundtrackIfPaused(X) {
   if (idx) await music.play(idx, ms.n ?? 0, ms.at ?? 0);
 }
 
-export async function stopEmulator(X) {
+function enterWindowQuietMode() {
+  if (checking()) return;
+  if (!shared(EMU_RESTORE_KEY)) {
+    setShared(EMU_RESTORE_KEY, { paneMode: paneMode(), anim: animPref() });
+  }
+  if (paneMode() !== "hidden") setPaneMode("hidden");
+  if (animPref()) setShared("herdrmon.animations", false);
+}
+
+export function restoreWindowQuietMode({ forTab = false } = {}) {
+  if (checking()) return;
+  const prev = shared(EMU_RESTORE_KEY);
+  if (!prev || typeof prev !== "object") {
+    if (forTab && paneMode() === "hidden") setPaneMode("split");
+    return;
+  }
+  setShared(EMU_RESTORE_KEY, null);
+  const targetPane = forTab && prev.paneMode === "hidden" ? "split" : prev.paneMode;
+  if (targetPane && paneMode() !== targetPane) setPaneMode(targetPane);
+  if (typeof prev.anim === "boolean" && animPref() !== prev.anim) {
+    setShared("herdrmon.animations", prev.anim);
+  }
+}
+
+export async function stopEmulator(X, { restore = true } = {}) {
   const cur = shared(EMU_KEY);
   if (cur?.terminal) {
     await sendCtrl("quit");
@@ -194,6 +219,7 @@ export async function stopEmulator(X) {
     try { closeOverlay(cur.overlayId); } catch { /* already closed */ }
   }
   setShared(EMU_KEY, null);
+  if (restore) restoreWindowQuietMode();
   await restoreSoundtrackIfPaused(X);
 }
 
@@ -210,6 +236,7 @@ export async function syncEmulator(X) {
         try { closeOverlay(cur.overlayId); } catch {}
       }
       setShared(EMU_KEY, null);
+      restoreWindowQuietMode();
       await restoreSoundtrackIfPaused(X);
       return;
     }
@@ -262,7 +289,7 @@ async function waitForTerminal(addr, cx, timeoutMs = 2500) {
 export async function launchRom(X, romPath, { mode = "window", mute, cx } = {}) {
   const bin = await findEmulatorBin();
   if (!bin) return { ok: false, reason: "not_installed" };
-  await stopEmulator(X);
+  await stopEmulator(X, { restore: mode !== "window" });
   await clearCtrl();
 
   const prefs = emuPrefs();
@@ -301,6 +328,7 @@ export async function launchRom(X, romPath, { mode = "window", mute, cx } = {}) 
     return { ok: true, terminal: addr };
   }
 
+  enterWindowQuietMode();
   const overlayId = openFramedWindow(X, addr, sys);
   setShared(EMU_KEY, { terminal: addr, rom: romPath, name: title, system: sys, overlayId, mode: "window", muted, speed: 1, paused: false });
   return { ok: true, terminal: addr, overlayId };
@@ -311,7 +339,7 @@ export async function dockToTab(X) {
   if (!cur?.terminal) return;
   const overlayId = cur.overlayId;
   if (overlayId) closeOverlay(overlayId);
-  if (paneMode() === "hidden") setPaneMode("split");
+  restoreWindowQuietMode({ forTab: true });
   run("terminal.keep", { terminal: cur.terminal, place: "tab" });
   setShared(EMU_KEY, { ...cur, overlayId: null, mode: "tab" });
 }

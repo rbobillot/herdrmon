@@ -35,6 +35,7 @@
 | `herdrmon.emuRecent` | `Array<{ path, name, system, at }>` | Up to 10 recently launched ROM paths shown in the Emulator dialog. |
 | `herdrmon.emuPrefs` | `{ palette, colorCorrect, swapAB, muted, keys }` | User preferences for `herdrmon-emu` (GB palette, GBA color correction, A/B swap, start muted, custom key map). |
 | `herdrmon.emuPausedMusic` | `boolean` \| `null` | Tracks whether Herdrmon auto-paused the soundtrack for unmuted emulator gameplay so stopping restores it. |
+| `herdrmon.emuRestore` | `{ paneMode, anim }` \| `null` | Snapshot of `paneMode()` and `herdrmon.animations` before window-mode emulation hides panes and pauses overworld animations; restored on stop or `dockToTab()`. |
 
 ### Other Local Storage
 

@@ -224,6 +224,8 @@ are shipped.
 2. **Launch a ROM:** open **Herdrmon ▾ → Play ROM…** (or press `ctrl-shift-i` / run
    `herdr-app do herdrmon.emulator`), pick a `.gb`, `.gbc`, or `.gba` file, and choose **Window**
    (floating `Frame N` window with `Save`, `Load`, speed, mute, `Keys`, and `⧉ Tab`) or **Tab**.
+   In **Window** mode, Herdrmon automatically hides terminal panes and pauses overworld animations
+   while playing, then restores them when you stop or switch to a tab.
    Battery saves (`.sav`), save states (`.ss0`–`.ss9`), screenshots, and clips are stored solely
    under `<herdr-home>/herdrmon/saves/`.
 3. **Controls:** D-Pad `Arrows`, A `X`, B `Z`, Start `Enter`, Select `Tab`, L/R `A`/`S` (customizable

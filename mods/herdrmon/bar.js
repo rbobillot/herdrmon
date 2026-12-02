@@ -24,6 +24,9 @@ export default class Bar {
     this.visible = window()?.visible !== false;
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
     if (!checking()) {
+      if (!shared(emu.EMU_KEY)?.terminal && shared(emu.EMU_RESTORE_KEY)) {
+        emu.restoreWindowQuietMode();
+      }
       cx.timer.every(30000, (cx) => { if (window()?.visible !== false) cx.notify(); }); // the clock
       cx.spawn(async (cx) => {
         this.index = await music.loadIndex(X.key);
