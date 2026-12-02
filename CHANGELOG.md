@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.1](https://github.com/rbobillot/herdrmon/compare/v0.16.0...v0.16.1) (2026-12-02)
+
+
+### Fixes
+
+* keep game color picker responsive ([#73](https://github.com/rbobillot/herdrmon/issues/73)) ([6eaf36e](https://github.com/rbobillot/herdrmon/commit/6eaf36eb8b41a1a1c987e438e9eb902aad03287e))
+
 ## [0.16.0](https://github.com/rbobillot/herdrmon/compare/v0.15.1...v0.16.0) (2026-12-02)
 
 
