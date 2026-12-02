@@ -682,6 +682,117 @@ fn poll_ctrl(path: Option<&Path>) -> Vec<String> {
         .collect()
 }
 
+fn parse_ctrl_key(spec: &str, kind: KeyEventKind) -> Option<KeyEvent> {
+    let mut s = spec.trim();
+    let mut mods = KeyModifiers::NONE;
+    if let Some(rest) = s.strip_prefix("shift+") {
+        mods |= KeyModifiers::SHIFT;
+        s = rest;
+    }
+    let code = match s.to_ascii_lowercase().as_str() {
+        "enter" | "return" => KeyCode::Enter,
+        "tab" => KeyCode::Tab,
+        "backtab" => KeyCode::BackTab,
+        "space" => KeyCode::Char(' '),
+        "backspace" => KeyCode::Backspace,
+        "escape" | "esc" => KeyCode::Esc,
+        "up" => KeyCode::Up,
+        "down" => KeyCode::Down,
+        "left" => KeyCode::Left,
+        "right" => KeyCode::Right,
+        _ => {
+            let mut chars = s.chars();
+            let ch = chars.next()?;
+            if chars.next().is_some() {
+                return None;
+            }
+            KeyCode::Char(ch)
+        }
+    };
+    Some(KeyEvent::new_with_kind(code, mods, kind))
+}
+
+enum PauseOutcome {
+    Stay,
+    Resumed,
+    Quit,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_pause_menu_key<C: Core>(
+    k: &KeyEvent,
+    menu: &mut pause::Menu,
+    core: &mut C,
+    playback: &mut playback::Playback,
+    audio_sample_rate: u32,
+    sav: &Path,
+    last_fb: Option<&termboy_core::FrameBuffer>,
+    overlay: &mut Option<String>,
+    overlay_until: &mut Instant,
+) -> PauseOutcome {
+    let action = match k.code {
+        KeyCode::Up | KeyCode::Char('k') => {
+            menu.up();
+            Action::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            menu.down();
+            Action::None
+        }
+        KeyCode::Left => menu.left(),
+        KeyCode::Right => menu.right(),
+        KeyCode::Enter => menu.select(),
+        KeyCode::Esc => menu.back(),
+        _ => Action::None,
+    };
+    match action {
+        Action::None => PauseOutcome::Stay,
+        Action::SpeedFaster => {
+            playback.faster();
+            core.set_audio_rate(playback.audio_rate(audio_sample_rate));
+            menu.set_speed_label(playback.multiplier_label());
+            PauseOutcome::Stay
+        }
+        Action::SpeedSlower => {
+            playback.slower();
+            core.set_audio_rate(playback.audio_rate(audio_sample_rate));
+            menu.set_speed_label(playback.multiplier_label());
+            PauseOutcome::Stay
+        }
+        Action::ToggleMute => {
+            playback.toggle_mute();
+            menu.set_muted(playback.is_muted());
+            PauseOutcome::Stay
+        }
+        Action::Resume => PauseOutcome::Resumed,
+        Action::Save(slot) => {
+            *overlay = Some(match write_save(&ss_path(sav, slot as u8), &core.save_state()) {
+                Ok(()) => {
+                    if let Some(fb) = last_fb {
+                        write_thumb(sav, slot as u8, fb);
+                    }
+                    format!("saved {slot}")
+                }
+                Err(_) => format!("failed {slot}"),
+            });
+            *overlay_until = Instant::now() + Duration::from_millis(1500);
+            PauseOutcome::Resumed
+        }
+        Action::Load(slot) => {
+            *overlay = Some(match std::fs::read(ss_path(sav, slot as u8)) {
+                Ok(d) => match core.load_state(&d) {
+                    Ok(()) => format!("loaded {slot}"),
+                    Err(_) => format!("failed {slot}"),
+                },
+                Err(_) => format!("empty {slot}"),
+            });
+            *overlay_until = Instant::now() + Duration::from_millis(1500);
+            PauseOutcome::Resumed
+        }
+        Action::Library | Action::Quit => PauseOutcome::Quit,
+    }
+}
+
 fn run_game<C: Core>(
     mut core: C,
     width: usize,
@@ -700,7 +811,7 @@ fn run_game<C: Core>(
     };
     let mut input = input::Input::new(guard.enhanced, opts.keymap.clone());
     let screen = Display::new(opts.graphics.use_kitty(), width, height);
-    let audio = audio::Audio::new();
+    let audio = audio::Audio::with_lowpass(if system == "GBA" { 6_500.0 } else { 14_000.0 });
     core.set_color_correction(opts.color_correct);
     let mut playback = playback::Playback::with(opts.speed, opts.muted);
     core.set_audio_rate(playback.audio_rate(audio.sample_rate));
@@ -841,6 +952,78 @@ fn run_game<C: Core>(
                         }
                     }
                 }
+                "release_all" => {
+                    input.release_all();
+                    rewind_key.release();
+                }
+                c if c.starts_with("key_down:") || c.starts_with("key_up:") => {
+                    let (kind, spec) = if let Some(rest) = c.strip_prefix("key_down:") {
+                        (KeyEventKind::Press, rest)
+                    } else {
+                        (KeyEventKind::Release, &c[7..])
+                    };
+                    if let Some(k) = parse_ctrl_key(spec, kind) {
+                        if let Some(menu) = paused.as_mut() {
+                            if k.kind == KeyEventKind::Press {
+                                menu_dirty = true;
+                                match apply_pause_menu_key(
+                                    &k,
+                                    menu,
+                                    &mut core,
+                                    &mut playback,
+                                    audio.sample_rate,
+                                    sav,
+                                    last_fb.as_ref(),
+                                    &mut overlay,
+                                    &mut overlay_until,
+                                ) {
+                                    PauseOutcome::Stay => {}
+                                    PauseOutcome::Resumed => {
+                                        paused = None;
+                                        input.release_all();
+                                        rewind_key.release();
+                                        renderer.invalidate();
+                                        last_size = (0, 0);
+                                        next_emu = Instant::now();
+                                    }
+                                    PauseOutcome::Quit => break 'game,
+                                }
+                            }
+                        } else if k.code == KeyCode::Backspace {
+                            rewind_key.handle_ctrl(k.kind);
+                        } else if k.kind == KeyEventKind::Press {
+                            if k.code == KeyCode::Esc {
+                                if last_fb.is_some() {
+                                    let mut menu = pause::Menu::new(
+                                        false,
+                                        playback.multiplier_label(),
+                                        playback.is_muted(),
+                                        load_slots(sav),
+                                    );
+                                    menu.set_controls(control_rows(&input));
+                                    paused = Some(menu);
+                                    menu_dirty = true;
+                                }
+                            } else if let Some(msg) = handle_capture_key(&k, &mut screenshot_pending, &mut recorder, sav) {
+                                if !msg.is_empty() {
+                                    overlay = Some(msg);
+                                    overlay_until = Instant::now() + Duration::from_millis(1500);
+                                }
+                            } else if let Some(msg) = handle_slot_key(&k, &mut core, sav, last_fb.as_ref()) {
+                                overlay = Some(msg);
+                                overlay_until = Instant::now() + Duration::from_millis(1500);
+                            } else if let Some(msg) = handle_playback_key(&k, &mut playback) {
+                                core.set_audio_rate(playback.audio_rate(audio.sample_rate));
+                                overlay = Some(msg);
+                                overlay_until = Instant::now() + Duration::from_millis(1500);
+                            } else {
+                                input.handle_ctrl(&k);
+                            }
+                        } else {
+                            input.handle_ctrl(&k);
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -876,81 +1059,28 @@ fn run_game<C: Core>(
             if event::poll(Duration::from_millis(60)).unwrap_or(false) {
                 if let Ok(Event::Key(k)) = event::read() {
                     if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
-                        let action = {
-                            let menu = paused.as_mut().unwrap();
-                            match k.code {
-                                KeyCode::Up | KeyCode::Char('k') => {
-                                    menu.up();
-                                    Action::None
-                                }
-                                KeyCode::Down | KeyCode::Char('j') => {
-                                    menu.down();
-                                    Action::None
-                                }
-                                KeyCode::Left => menu.left(),
-                                KeyCode::Right => menu.right(),
-                                KeyCode::Enter => menu.select(),
-                                KeyCode::Esc => menu.back(),
-                                _ => Action::None,
-                            }
-                        };
                         menu_dirty = true;
-                        match action {
-                            Action::None => {}
-                            Action::SpeedFaster => {
-                                playback.faster();
-                                core.set_audio_rate(playback.audio_rate(audio.sample_rate));
-                                paused.as_mut().unwrap().set_speed_label(playback.multiplier_label());
-                            }
-                            Action::SpeedSlower => {
-                                playback.slower();
-                                core.set_audio_rate(playback.audio_rate(audio.sample_rate));
-                                paused.as_mut().unwrap().set_speed_label(playback.multiplier_label());
-                            }
-                            Action::ToggleMute => {
-                                playback.toggle_mute();
-                                paused.as_mut().unwrap().set_muted(playback.is_muted());
-                            }
-                            Action::Resume => {
+                        match apply_pause_menu_key(
+                            &k,
+                            paused.as_mut().unwrap(),
+                            &mut core,
+                            &mut playback,
+                            audio.sample_rate,
+                            sav,
+                            last_fb.as_ref(),
+                            &mut overlay,
+                            &mut overlay_until,
+                        ) {
+                            PauseOutcome::Stay => {}
+                            PauseOutcome::Resumed => {
                                 paused = None;
                                 input.release_all();
+                                rewind_key.release();
                                 renderer.invalidate();
                                 last_size = (0, 0);
                                 next_emu = Instant::now();
                             }
-                            Action::Save(slot) => {
-                                overlay = Some(match write_save(&ss_path(sav, slot as u8), &core.save_state()) {
-                                    Ok(()) => {
-                                        if let Some(fb) = &last_fb {
-                                            write_thumb(sav, slot as u8, fb);
-                                        }
-                                        format!("saved {slot}")
-                                    }
-                                    Err(_) => format!("failed {slot}"),
-                                });
-                                overlay_until = Instant::now() + Duration::from_millis(1500);
-                                paused = None;
-                                input.release_all();
-                                renderer.invalidate();
-                                last_size = (0, 0);
-                                next_emu = Instant::now();
-                            }
-                            Action::Load(slot) => {
-                                overlay = Some(match std::fs::read(ss_path(sav, slot as u8)) {
-                                    Ok(d) => match core.load_state(&d) {
-                                        Ok(()) => format!("loaded {slot}"),
-                                        Err(_) => format!("failed {slot}"),
-                                    },
-                                    Err(_) => format!("empty {slot}"),
-                                });
-                                overlay_until = Instant::now() + Duration::from_millis(1500);
-                                paused = None;
-                                input.release_all();
-                                renderer.invalidate();
-                                last_size = (0, 0);
-                                next_emu = Instant::now();
-                            }
-                            Action::Library | Action::Quit => break 'game,
+                            PauseOutcome::Quit => break 'game,
                         }
                     }
                 }

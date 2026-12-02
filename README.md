@@ -94,9 +94,13 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
   `Frame N` floating window or a tab, with crisp Kitty graphics, save states, rewind, speed
   control, and automatic soundtrack pause/resume.
 
-![Full demo: Split mode, Overworld-only speech bubbles & Reply…, Options, Sprites, Town Map, and Rayquaza](docs/demo.gif)
+![Full demo: Split mode, Overworld-only speech bubbles & Reply…, Options, Sprites, Town Map, Sanctuary, Emulator, and Rayquaza](docs/demo.gif)
 
 ![Overworld-only mode (Hidden panes) with live agent & townsfolk speech bubbles](docs/overworld.png)
+
+![Pokémon Sanctuary meadow across all live agents and spaces](docs/sanctuary.png)
+
+![Optional GB / GBC / GBA emulator launcher with recent ROMs and preferences](docs/emulator.png)
 
 ![Rayquaza crosses the sky over Petalburg, in text window frame 5](docs/rayquaza.gif)
 
@@ -223,9 +227,10 @@ are shipped.
    This builds `herdrmon-emu` in release mode and installs it to `<herdr-home>/herdrmon/bin/herdrmon-emu`.
 2. **Launch a ROM:** open **Herdrmon ▾ → Play ROM…** (or press `ctrl-shift-i` / run
    `herdr-app do herdrmon.emulator`), pick a `.gb`, `.gbc`, or `.gba` file, and choose **Window**
-   (floating `Frame N` window with `Save`, `Load`, speed, mute, `Keys`, and `⧉ Tab`) or **Tab**.
-   In **Window** mode, Herdrmon automatically hides terminal panes and pauses overworld animations
-   while playing, then restores them when you stop or switch to a tab.
+   (floating `Frame N` window with `Save`, `Load`, speed, mute, `Keys`, and `⧉ Tab`) or **Tab**
+   (pane header with `⧉ Win` and zoom). **Window** mode starts focused so keyboard controls work
+   immediately, hides terminal panes and pauses overworld animations while playing, and yields focus
+   whenever you click away to work on an agent while the game keeps running in the background.
    Battery saves (`.sav`), save states (`.ss0`–`.ss9`), screenshots, and clips are stored solely
    under `<herdr-home>/herdrmon/saves/`.
 3. **Controls:** D-Pad `Arrows`, A `X`, B `Z`, Start `Enter`, Select `Tab`, L/R `A`/`S` (customizable

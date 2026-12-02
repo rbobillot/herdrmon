@@ -1,7 +1,8 @@
-//! Keyboard -> Buttons. Two modes:
-//! - enhanced: terminal reports real press/release (kitty keyboard protocol)
-//! - fallback: terminals only report presses/repeats, so a key counts as held
-//!   for HOLD after its last event (design spec §4)
+//! Keyboard -> Buttons. Two models for PTY events plus exact ctrl injection:
+//! - enhanced (verified): terminal reports real press/release (kitty keyboard protocol)
+//! - fallback / unverified enhanced: terminals only report presses/repeats (e.g. Herdr's
+//!   Vt::encode_key hardcodes PRESS), so a key counts as held for HOLD after its last event
+//!   until an actual Release event proves the terminal emits releases.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -11,14 +12,17 @@ use termboy_core::Buttons;
 
 /// Fallback hold window. Long enough to bridge the OS key-repeat delay on
 /// most setups, short enough that taps don't feel sticky.
-const HOLD: Duration = Duration::from_millis(200);
+const HOLD: Duration = Duration::from_millis(160);
 
 pub struct Input {
     enhanced: bool,
+    seen_release: bool,
     keymap: HashMap<KeyCode, Buttons>,
-    held: Buttons,                // enhanced mode state
-    latched: Buttons,             // enhanced mode: presses seen since last rendered frame
-    timers: [Option<Instant>; 16], // fallback: last event per button bit
+    held: Buttons,                 // verified enhanced PTY state
+    latched: Buttons,              // PTY presses seen since last rendered frame
+    timers: [Option<Instant>; 16], // fallback / unverified: last PTY event per button bit
+    ctrl_held: Buttons,            // exact press/release injected via --ctrl (EmuBar)
+    ctrl_latched: Buttons,         // 1-frame latch for --ctrl presses
 }
 
 pub fn default_keymap() -> HashMap<KeyCode, Buttons> {
@@ -101,10 +105,13 @@ impl Input {
     pub fn new(enhanced: bool, keymap: HashMap<KeyCode, Buttons>) -> Self {
         Self {
             enhanced,
+            seen_release: false,
             keymap,
             held: Buttons::default(),
             latched: Buttons::default(),
             timers: [None; 16],
+            ctrl_held: Buttons::default(),
+            ctrl_latched: Buttons::default(),
         }
     }
 
@@ -126,7 +133,7 @@ impl Input {
 
     pub fn handle(&mut self, key: &KeyEvent, now: Instant) {
         let Some(b) = self.map(key.code) else { return };
-        if self.enhanced {
+        if self.enhanced && self.seen_release {
             match key.kind {
                 KeyEventKind::Press => {
                     self.held = self.held.with(b);
@@ -135,23 +142,70 @@ impl Input {
                 KeyEventKind::Repeat => self.held = self.held.with(b),
                 KeyEventKind::Release => self.held = Buttons(self.held.0 & !b.0),
             }
-        } else if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
-            self.timers[b.0.trailing_zeros() as usize] = Some(now);
+        } else {
+            match key.kind {
+                KeyEventKind::Press => {
+                    self.timers[b.0.trailing_zeros() as usize] = Some(now);
+                    if self.enhanced {
+                        self.latched = self.latched.with(b);
+                    }
+                }
+                KeyEventKind::Repeat => {
+                    self.timers[b.0.trailing_zeros() as usize] = Some(now);
+                }
+                KeyEventKind::Release if self.enhanced => {
+                    // First real PTY release proves the terminal actually emits Release events.
+                    // Promote any other currently-active timed keys into `held`, then clear `b`.
+                    self.seen_release = true;
+                    let mut promoted = Buttons::default();
+                    for (bit, timer) in self.timers.iter_mut().enumerate() {
+                        if let Some(t) = timer.take() {
+                            if now.duration_since(t) < HOLD {
+                                promoted = promoted.with(Buttons(1 << bit));
+                            }
+                        }
+                    }
+                    self.held = Buttons(promoted.0 & !b.0);
+                }
+                KeyEventKind::Release => {}
+            }
+        }
+    }
+
+    /// Inject exact press/release button events from `--ctrl` (EmuBar focus path).
+    /// Kept separate from PTY `seen_release` so EmuBar never tricks the PTY path
+    /// into expecting Release events from a terminal that doesn't emit them.
+    pub fn handle_ctrl(&mut self, key: &KeyEvent) {
+        let Some(b) = self.map(key.code) else { return };
+        match key.kind {
+            KeyEventKind::Press => {
+                self.ctrl_held = self.ctrl_held.with(b);
+                self.ctrl_latched = self.ctrl_latched.with(b);
+            }
+            KeyEventKind::Repeat => {
+                self.ctrl_held = self.ctrl_held.with(b);
+            }
+            KeyEventKind::Release => {
+                self.ctrl_held = Buttons(self.ctrl_held.0 & !b.0);
+            }
         }
     }
 
     pub fn buttons(&self, now: Instant) -> Buttons {
-        if self.enhanced {
-            return self.held.with(self.latched);
-        }
-        let mut out = Buttons::default();
-        for (bit, timer) in self.timers.iter().enumerate() {
-            if let Some(t) = timer {
-                if now.duration_since(*t) < HOLD {
-                    out = out.with(Buttons(1 << bit));
+        let mut out = if self.enhanced && self.seen_release {
+            self.held.with(self.latched)
+        } else {
+            let mut timed = self.latched;
+            for (bit, timer) in self.timers.iter().enumerate() {
+                if let Some(t) = timer {
+                    if now.duration_since(*t) < HOLD {
+                        timed = timed.with(Buttons(1 << bit));
+                    }
                 }
             }
-        }
+            timed
+        };
+        out = out.with(self.ctrl_held).with(self.ctrl_latched);
         out
     }
 
@@ -159,6 +213,7 @@ impl Input {
     /// sampled `buttons()`.
     pub fn consume_latched(&mut self) {
         self.latched = Buttons::default();
+        self.ctrl_latched = Buttons::default();
     }
 
     /// `(action, key)` rows for the face/shoulder buttons, read from the live
@@ -190,35 +245,52 @@ impl Input {
         self.held = Buttons::default();
         self.latched = Buttons::default();
         self.timers = [None; 16];
+        self.ctrl_held = Buttons::default();
+        self.ctrl_latched = Buttons::default();
     }
 }
 
 /// Hold-detection for a single non-button key (used for rewind). Mirrors the
-/// two input models the same way [`Input`] does: real press/release in kitty
-/// terminals, and timed key-repeat decay everywhere else — so "hold to act"
-/// works in both.
+/// same PTY (`seen_release`-guarded) + exact `--ctrl` models as [`Input`].
 pub struct HoldKey {
     enhanced: bool,
-    held: bool,            // enhanced: live state
-    last: Option<Instant>, // fallback: last press/repeat event
+    seen_release: bool,
+    held: bool,            // verified enhanced: live PTY state
+    last: Option<Instant>, // fallback / unverified: last PTY press/repeat event
+    ctrl_held: bool,       // exact press/release injected via --ctrl
 }
 
 impl HoldKey {
     pub fn new(enhanced: bool) -> Self {
-        Self { enhanced, held: false, last: None }
+        Self { enhanced, seen_release: false, held: false, last: None, ctrl_held: false }
     }
 
     /// Feed a key event for the tracked key (caller filters by key code first).
     pub fn handle(&mut self, kind: KeyEventKind, now: Instant) {
-        if self.enhanced {
+        if self.enhanced && self.seen_release {
             self.held = matches!(kind, KeyEventKind::Press | KeyEventKind::Repeat);
-        } else if matches!(kind, KeyEventKind::Press | KeyEventKind::Repeat) {
-            self.last = Some(now);
+        } else {
+            match kind {
+                KeyEventKind::Press | KeyEventKind::Repeat => self.last = Some(now),
+                KeyEventKind::Release if self.enhanced => {
+                    self.seen_release = true;
+                    self.held = false;
+                    self.last = None;
+                }
+                KeyEventKind::Release => {}
+            }
         }
     }
 
+    pub fn handle_ctrl(&mut self, kind: KeyEventKind) {
+        self.ctrl_held = matches!(kind, KeyEventKind::Press | KeyEventKind::Repeat);
+    }
+
     pub fn is_held(&self, now: Instant) -> bool {
-        if self.enhanced {
+        if self.ctrl_held {
+            return true;
+        }
+        if self.enhanced && self.seen_release {
             self.held
         } else {
             self.last.is_some_and(|t| now.duration_since(t) < HOLD)
@@ -228,6 +300,7 @@ impl HoldKey {
     pub fn release(&mut self) {
         self.held = false;
         self.last = None;
+        self.ctrl_held = false;
     }
 }
 
@@ -272,9 +345,25 @@ mod tests {
     }
 
     #[test]
+    fn enhanced_without_release_releases_after_hold() {
+        let mut input = Input::new(true, default_keymap());
+        let t0 = Instant::now();
+        input.handle(&press(KeyCode::Char('x')), t0);
+        input.consume_latched();
+        assert!(input.buttons(t0 + Duration::from_millis(100)).contains(Buttons::A));
+        // Terminals like Herdr report kitty support but never emit Release: don't stay stuck!
+        assert!(!input.buttons(t0 + Duration::from_millis(250)).contains(Buttons::A));
+    }
+
+    #[test]
     fn enhanced_tracks_press_and_release_exactly() {
         let mut input = Input::new(true, default_keymap());
         let t0 = Instant::now();
+        // Once a terminal proves it emits Release, enhanced mode holds indefinitely until Release.
+        input.handle(&press(KeyCode::Char('x')), t0);
+        input.handle(&release(KeyCode::Char('x')), t0);
+        input.consume_latched();
+
         input.handle(&press(KeyCode::Left), t0);
         input.handle(&press(KeyCode::Char('z')), t0);
         let b = input.buttons(t0 + Duration::from_secs(60)); // no time decay
@@ -283,6 +372,23 @@ mod tests {
         input.handle(&release(KeyCode::Left), t0);
         let b = input.buttons(t0);
         assert!(!b.contains(Buttons::LEFT) && b.contains(Buttons::B));
+    }
+
+    #[test]
+    fn ctrl_injection_is_exact_and_keeps_pty_safe() {
+        let mut input = Input::new(true, default_keymap());
+        let t0 = Instant::now();
+        input.handle_ctrl(&press(KeyCode::Char('x')));
+        input.handle_ctrl(&release(KeyCode::Char('x')));
+        // Still latched for 1 frame even if pressed & released in the same poll batch
+        assert!(input.buttons(t0).contains(Buttons::A));
+        input.consume_latched();
+        assert!(!input.buttons(t0).contains(Buttons::A));
+
+        // ctrl release must NOT switch PTY into permanent-held mode
+        input.handle(&press(KeyCode::Char('z')), t0);
+        input.consume_latched();
+        assert!(!input.buttons(t0 + Duration::from_millis(250)).contains(Buttons::B));
     }
 
     #[test]
@@ -315,11 +421,22 @@ mod tests {
     }
 
     #[test]
+    fn holdkey_enhanced_without_release_decays() {
+        let mut h = HoldKey::new(true);
+        let t0 = Instant::now();
+        h.handle(KeyEventKind::Press, t0);
+        assert!(h.is_held(t0 + Duration::from_millis(100)));
+        assert!(!h.is_held(t0 + Duration::from_millis(250)));
+    }
+
+    #[test]
     fn holdkey_enhanced_tracks_press_and_release() {
         let mut h = HoldKey::new(true);
         let t0 = Instant::now();
         h.handle(KeyEventKind::Press, t0);
-        assert!(h.is_held(t0 + Duration::from_secs(60))); // no time decay
+        h.handle(KeyEventKind::Release, t0);
+        h.handle(KeyEventKind::Press, t0);
+        assert!(h.is_held(t0 + Duration::from_secs(60))); // no time decay once verified
         h.handle(KeyEventKind::Release, t0);
         assert!(!h.is_held(t0));
     }

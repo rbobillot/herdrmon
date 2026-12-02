@@ -4,7 +4,7 @@
 // All battery saves, save states, and screenshots stay under `<appHome()>/herdrmon/saves/`.
 
 import { div } from "gpui-kit";
-import { appHome, checking, closeOverlay, exec, focused, hc, keys, openOverlay, pickFiles, props, readTextFile, run, setShared, shared, spaces, terminals, window, writeTextFile } from "herdr";
+import { appHome, checking, closeOverlay, exec, focused, hc, keys, openOverlay, panes, pickFiles, props, readTextFile, run, setShared, shared, spaces, terminals, window, writeTextFile } from "herdr";
 import { P, animPref, clip, frame, frameT, paneMode, setPaneMode, txt, uiFont, uiSz, upper } from "./kit.js";
 import * as music from "./music.js";
 
@@ -143,18 +143,43 @@ async function clearCtrl() {
   } catch { /* ignore */ }
 }
 
-export async function sendCtrl(cmd) {
-  if (checking()) return;
-  const p = ctrlPath();
-  for (let i = 0; i < 3; i++) {
-    let cur = null;
-    try { cur = await readTextFile(p); } catch { cur = null; }
-    try {
-      const next = cur ? `${cur.trimEnd()}\n${cmd}\n` : `${cmd}\n`;
-      await writeTextFile(p, next, cur);
-      return;
-    } catch { /* retry if herdrmon-emu just consumed the file */ }
+let _ctrlQueue = Promise.resolve();
+
+export function sendCtrl(cmd) {
+  if (checking()) return Promise.resolve();
+  const job = async () => {
+    const p = ctrlPath();
+    for (let i = 0; i < 5; i++) {
+      let cur = null;
+      try { cur = await readTextFile(p); } catch { cur = null; }
+      try {
+        const next = cur ? `${cur.trimEnd()}\n${cmd}\n` : `${cmd}\n`;
+        await writeTextFile(p, next, cur);
+        return;
+      } catch { /* retry if herdrmon-emu just consumed the file */ }
+    }
+  };
+  const next = _ctrlQueue.then(job, job);
+  _ctrlQueue = next.catch(() => {});
+  return next;
+}
+
+const NAMED_CTRL_KEYS = new Set(["up", "down", "left", "right", "enter", "return", "tab", "backtab", "space", "backspace", "escape"]);
+
+function ctrlKeyToken(e) {
+  const mods = e?.modifiers;
+  if (mods?.platform || mods?.control || mods?.alt) return null;
+  const k = String(e?.key ?? "").toLowerCase();
+  if (NAMED_CTRL_KEYS.has(k)) {
+    if (k === "return") return "enter";
+    if (k === "backtab") return "tab";
+    return k;
   }
+  const ch = typeof e?.key_char === "string" && e.key_char.length === 1 && e.key_char !== " " ? e.key_char : null;
+  if (mods?.shift && /^[0-9]$/.test(ch ?? k)) return `shift+${ch ?? k}`;
+  if (ch) return ch;
+  if (k.length === 1) return k;
+  return null;
 }
 
 export async function readStatus() {
@@ -339,6 +364,7 @@ export async function launchRom(X, romPath, { mode = "window", mute, cx } = {}) 
 export async function dockToTab(X) {
   const cur = shared(EMU_KEY);
   if (!cur?.terminal) return;
+  await sendCtrl("release_all");
   const overlayId = cur.overlayId;
   if (overlayId) closeOverlay(overlayId);
   restoreWindowQuietMode({ forTab: true });
@@ -349,23 +375,31 @@ export async function dockToTab(X) {
 export async function undockToWindow(X) {
   const cur = shared(EMU_KEY);
   if (!cur?.terminal) return;
+  await sendCtrl("release_all");
   run("terminal.park", { terminal: cur.terminal });
   enterWindowQuietMode();
   const overlayId = openFramedWindow(X, cur.terminal, cur.system);
   setShared(EMU_KEY, { ...cur, overlayId, mode: "window" });
 }
 
-export function openEmulatorLauncher(X) {
-  openOverlay({ mod: "herdrmon", props: { role: "emulator", edition: X.key }, kind: "dialog", modal: true, width: 640, height: 560 });
+export function openEmulatorLauncher(X, { demo = false } = {}) {
+  openOverlay({ mod: "herdrmon", props: { role: "emulator", edition: X.key, demo }, kind: "dialog", modal: true, width: 640, height: 560 });
 }
 
 export function openEmuKeys(X) {
   openOverlay({ mod: "herdrmon", props: { role: "keys", edition: X.key, scope: "emu" }, kind: "popup", width: 380, height: 470 });
 }
 
-export function renderEmuControls(X, cur, { demo = false, inTab = false, pane = null, zoomed = false } = {}) {
+export function renderEmuControls(X, cur, { demo = false, inTab = false, pane = null, zoomed = false, onFocus = null } = {}) {
   const ui = uiFont();
   const idPfx = inTab ? `hm-emu-tab-${pane ?? "p"}` : "hm-emu";
+  const keepFocus = () => {
+    if (demo) return;
+    if (onFocus) return onFocus();
+    if (inTab && cur?.terminal && focused()?.terminal !== cur.terminal && panes().some((p) => p.terminal === cur.terminal)) {
+      run("pane.focus", { terminal: cur.terminal });
+    }
+  };
   const btn = (id, label, onClick, { tip = null, active = false } = {}) => div().id(id).flex_none().px(6).py(1).rounded(3)
     .bg(active ? P.pick : P.seaLo).border(1).border_color(active ? P.gold : P.line).cursor_pointer()
     .hover((s) => s.bg(active ? P.pick : P.sea).border_color(P.gold))
@@ -375,14 +409,19 @@ export function renderEmuControls(X, cur, { demo = false, inTab = false, pane = 
     .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(label));
   const sendAndSync = (cmd) => (_e, c) => {
     if (demo) return;
-    sendCtrl(cmd);
-    c.timer.after(120, (tc) => { syncEmulator(X).then(() => { try { tc.notify(); } catch {} }); });
+    keepFocus();
+    c.spawn(async (ac) => {
+      await sendCtrl(cmd);
+      await ac.sleep(120);
+      await syncEmulator(X);
+      try { ac.notify(); } catch {}
+    });
   };
 
   return div().flex().items_center().gap(4).flex_none()
     .child(btn(`${idPfx}-rom`, "ROM", () => { if (!demo) openEmulatorLauncher(X); }, { tip: "Switch ROM or emulator settings" }))
-    .child(btn(`${idPfx}-save`, "Save", () => { if (!demo) sendCtrl("save:1"); }, { tip: "Quick save state (slot 1)" }))
-    .child(btn(`${idPfx}-load`, "Load", () => { if (!demo) sendCtrl("load:1"); }, { tip: "Quick load state (slot 1)" }))
+    .child(btn(`${idPfx}-save`, "Save", () => { if (!demo) { keepFocus(); sendCtrl("save:1"); } }, { tip: "Quick save state (slot 1)" }))
+    .child(btn(`${idPfx}-load`, "Load", () => { if (!demo) { keepFocus(); sendCtrl("load:1"); } }, { tip: "Quick load state (slot 1)" }))
     .child(btn(`${idPfx}-spd`, `${cur.speed || 1}×`, sendAndSync("speed_up"), { tip: "Cycle speed (+ / - in game)" }))
     .child(btn(`${idPfx}-mute`, cur.muted ? "🔇" : "🔊", sendAndSync("toggle_mute"), { active: !!cur.muted, tip: cur.muted ? "Unmute" : "Mute" }))
     .child(btn(`${idPfx}-keys`, "Keys", () => { if (!demo) openEmuKeys(X); }, { tip: "View emulator controls" }))
@@ -398,11 +437,65 @@ export class EmuBar {
   init(pr, X, cx) {
     this.X = X;
     this.demo = !!pr.demo;
-    if (!checking() && !this.demo) {
-      cx.timer.every(1000, async (c) => {
-        await syncEmulator(this.X);
-        try { c.notify(); } catch { /* overlay closed */ }
+    this.focus = cx.focus_handle();
+    this._downKeys = new Map();
+    this._hadFocus = false;
+    this._tick = 0;
+    if (!this.demo && !checking()) {
+      this.focus.focus();
+      this._hadFocus = true;
+      cx.spawn(async (ac) => {
+        await ac.sleep(60);
+        const cur = shared(EMU_KEY);
+        if (cur?.terminal && focused()?.terminal !== cur.terminal && !this.focus.is_focused()) {
+          this.focus.focus();
+          this._hadFocus = true;
+          try { ac.notify(); } catch {}
+        }
       });
+      cx.timer.every(250, async (c) => {
+        const barFocused = this.focus.is_focused();
+        if (!barFocused && this._downKeys.size > 0) {
+          this._downKeys.clear();
+          sendCtrl("release_all");
+        }
+        const cur = shared(EMU_KEY);
+        const nowFocus = barFocused || (!!cur?.terminal && focused()?.terminal === cur.terminal);
+        const focusChanged = nowFocus !== this._hadFocus;
+        this._hadFocus = nowFocus;
+        if (++this._tick % 4 === 0) await syncEmulator(this.X);
+        if (focusChanged || this._tick % 4 === 0) {
+          try { c.notify(); } catch { /* overlay closed */ }
+        }
+      });
+    }
+  }
+
+  onKeyDown(e, cx) {
+    if (this.demo) return;
+    const token = ctrlKeyToken(e);
+    if (!token) return;
+    cx.stop_propagation();
+    const rawKey = String(e?.key ?? "").toLowerCase();
+    if (e.is_held && this._downKeys.has(rawKey)) return;
+    this._downKeys.set(rawKey, token);
+    sendCtrl(`key_down:${token}`);
+  }
+
+  onKeyUp(e, cx) {
+    if (this.demo) return;
+    const rawKey = String(e?.key ?? "").toLowerCase();
+    const token = this._downKeys.get(rawKey);
+    if (!token) return;
+    cx.stop_propagation();
+    this._downKeys.delete(rawKey);
+    sendCtrl(`key_up:${token}`);
+  }
+
+  async close() {
+    if (this._downKeys.size > 0) {
+      this._downKeys.clear();
+      await sendCtrl("release_all");
     }
   }
 
@@ -412,21 +505,25 @@ export class EmuBar {
     const cur = this.demo
       ? { name: "Pokemon - Version Emeraude", system: "GBA", muted: false, speed: 1 }
       : (shared(EMU_KEY) ?? { name: "Emulator", system: "GBA", muted: false, speed: 1 });
-    const hasFocus = this.demo || focused()?.terminal === cur.terminal;
+    const hasFocus = this.demo || !!this.focus?.is_focused() || (!!cur.terminal && focused()?.terminal === cur.terminal);
     const t = frameT();
 
     return div().id("hm-emu-bar").size_full().relative().overflow_hidden().bg(P.emeraldLo)
+      .track_focus(this.focus)
+      .on_key_down((e, c) => this.onKeyDown(e, c))
+      .on_key_up((e, c) => this.onKeyUp(e, c))
+      .on_mouse_down("left", () => { if (!this.demo) this.focus.focus(); })
       // Top frame strip matching the user's Frame N across the whole width
       .child(div().absolute().left(0).right(0).top(0).h(4 * t).children(frame(X, X.frameN(), { fill: false })))
-      .child(div().size_full().pt(4).px(10).flex().items_center().justify_between().gap(8)
+      .child(div().relative().size_full().pt(4).px(10).flex().items_center().justify_between().gap(8)
         .child(div().flex().items_center().gap(6).min_w(0).flex_1()
           .child(div().flex_none().px(5).py(1).rounded(3).bg(P.seaLo).border(1).border_color(P.gold)
             .child(div().font_family(ui).text_size(uiSz(10)).text_color(P.gold).child(cur.system || "GBA")))
           .child(div().min_w(0).truncate().child(txt(clip(upper(cur.name || "GAME"), 26), { size: 13, color: P.paper, shadow: P.line })))
-          .when(!hasFocus, (e) => e.child(div().flex_none().px(5).py(1).rounded(3).bg("#6b4c00").border(1).border_color(P.gold)
-            .tooltip("Click inside the game screen so keyboard controls reach the emulator")
-            .child(div().font_family(ui).text_size(uiSz(10)).text_color(P.gold).child("Click game to focus")))))
-        .child(renderEmuControls(X, cur, { demo: this.demo, inTab: false })));
+          .when(!hasFocus, (e) => e.child(div().id("hm-emu-focus-tip").flex_none().px(5).py(1).rounded(3).bg("#6b4c00").border(1).border_color(P.gold)
+            .tooltip("Click the emulator window or bar to send keyboard controls to the game")
+            .child(div().font_family(ui).text_size(uiSz(10)).text_color(P.gold).child("Click to focus")))))
+        .child(renderEmuControls(X, cur, { demo: this.demo, inTab: false, onFocus: () => { if (!this.demo) this.focus.focus(); } })));
   }
 }
 
@@ -556,7 +653,7 @@ export default class Emulator {
                 .child(div().flex().flex_col().gap(2).min_w(0).flex_1()
                   .child(txt("LOAD YOUR OWN ROM", { size: 14, color: P.paper, shadow: P.line }))
                   .child(div().font_family(ui).text_size(uiSz(11)).text_color("#c8dcf0").whitespace_normal()
-                    .child(`Saves & states stored in ${saveDir()}`)))
+                    .child(`Saves & states stored in ${this.demo ? "~/.config/herdr-app/herdrmon/saves" : saveDir()}`)))
                 .child(div().flex().items_center().gap(6).flex_none()
                   .child(pill("hm-emu-pick-win", this.busy ? "Launching…" : "Open ROM…", () => this.pickAndPlay("window"), { active: true, tip: "Play inside a draggable Frame N window" }))
                   .child(pill("hm-emu-pick-tab", "Open in Tab…", () => this.pickAndPlay("tab"), { tip: "Play in a tab next to your agents" }))))

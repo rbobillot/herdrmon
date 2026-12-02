@@ -50,7 +50,7 @@
 
 - **QuickJS step budget in `herdr-app check`:** `herdr-app check mods/herdrmon` renders every role synchronously in a tight QuickJS step budget. Never add unbounded loops or unmemoized sorting over all 386 Pokémon during `checking()` — e.g., `Sprites.filteredMons()` is memoized and `checking()` caps rendered sprite cards to `8`.
 - **`checking()` guards:** Never spawn background `cx.timer`, `cx.spawn`, `gitStore.subscribe`, `music.loadIndex`, or `nextCommand()` loops when `checking()` is true.
-- **`demo: true` parity:** Roles with `demo: true` (`bar`, `party-head`, `party`, `pane`, `world`, `fly`) must never leak real user spaces, git paths, or terminals, and must not mutate `herdrmon.levels` or `herdrmon.recent`.
+- **`demo: true` parity:** Roles with `demo: true` (`bar`, `party-head`, `party`, `pane`, `world`, `fly`, `sanctuary`, `emulator`, `emu-bar`) must never leak real user spaces, git paths, or terminals, and must not mutate `herdrmon.levels` or `herdrmon.recent`.
 - **Read-modify-write on `shared.json`:** `setShared` overwrites the key; avoid firing rapid bursts of `herdrmon.frame` or `herdrmon.levels` updates faster than one frame.
 - **Herdr gallery compatibility:** Keep `layouts/Herdrmon-Emerald.json`, `themes/Herdrmon-Emerald.json`, `mods/herdrmon/`, `RECIPE.md`, and `preview.png` paths intact.
 

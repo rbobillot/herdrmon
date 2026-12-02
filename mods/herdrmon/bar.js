@@ -91,7 +91,7 @@ export default class Bar {
     if (c === "sprites") return this.openSprites();
     if (c === "fonts") return this.openFonts();
     if (c === "options") return this.openOptions();
-    if (c === "emulator") return emu.openEmulatorLauncher(X);
+    if (c === "emulator") return emu.openEmulatorLauncher(X, { demo: this.demo });
     if (c.startsWith("play_rom:")) return emu.launchRom(X, c.slice(9), { cx });
     if (c.startsWith("play_rom_muted:")) return emu.launchRom(X, c.slice(15), { mute: true, cx });
     if (c.startsWith("play_rom_tab_muted:")) return emu.launchRom(X, c.slice(19), { mode: "tab", mute: true, cx });
