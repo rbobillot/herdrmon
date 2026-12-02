@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/rbobillot/herdrmon/compare/v0.17.1...v0.18.0) (2026-12-02)
+
+
+### Features
+
+* add panels, scenes, and Route 117 sanctuary ([#79](https://github.com/rbobillot/herdrmon/pull/79)) ([f24eddc](https://github.com/rbobillot/herdrmon/commit/f24eddcfb1afb72482bcf326bbf9d3a9902511dc))
+
 ## [0.17.1](https://github.com/rbobillot/herdrmon/compare/v0.17.0...v0.17.1) (2026-12-02)
 
 
