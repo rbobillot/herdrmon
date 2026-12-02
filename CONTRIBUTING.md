@@ -19,7 +19,15 @@ Useful flags:
 - `node tools/install.mjs --permissions` — print the access/subprocess disclosure without side effects
 - `node tools/install.mjs --emulator` — build the optional emulator with locked Cargo dependencies
 
-After editing files in the repo, run `node tools/install.mjs` (or `tools/install.sh`) again and toggle layouts (`ctrl-shift-l` twice, or `herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'`) so Herdr reloads the updated mod. Never edit the installed copy in `~/.config/herdr-app/` directly.
+After editing files in the repo, run `node tools/install.mjs` (or `tools/install.sh`) again, switch
+to `main`, then switch back so Herdr reloads the updated mod:
+
+```sh
+herdr-app do layout.switch '{"name":"main"}' &&
+  herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'
+```
+
+Never edit the installed copy in `~/.config/herdr-app/` directly.
 
 ## Verification Checklist
 

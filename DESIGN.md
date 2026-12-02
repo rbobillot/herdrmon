@@ -81,9 +81,10 @@ the mod stays the same.
 
 - The engine (roles, model, art pipeline) is 90% of the code; separate repos would fork it.
 - Herdr's gallery accepts several layouts per repo ("one folder each if there are several").
-- Users install one mod and switch editions with `ctrl-shift-l`; levels and town assignments are
-  shared state, so your Torchic keeps its level when you switch to Crystal… where it shows as
-  Cyndaquil at the same level. The cast is consistent across editions by design.
+- Users install one mod and switch editions with Herdr's layout picker or `layout.switch`; levels
+  and town assignments are shared state, so your Torchic keeps its level when you switch to
+  Crystal… where it shows as Cyndaquil at the same level. The cast is consistent across editions
+  by design.
 
 ## Runtime assets and promotional imagery
 

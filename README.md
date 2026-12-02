@@ -30,7 +30,8 @@ herdr-app check mods/herdrmon
 herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'
 ```
 
-`ctrl-shift-l` switches back to your previous layout. Art isn't shipped in the repo:
+On macOS, `cmd-shift-l` cycles layouts. You can also use Herdr's layout picker or
+`herdr-app do layout.switch` on every platform. Art isn't shipped in the repo:
 `tools/install.mjs` sparse-fetches a pinned `pret/pokeemerald` revision once, bakes the PNGs locally,
 and installs them (macOS, Linux, and Windows). `tools/install.mjs` is also the intentional same-name
 updater; a gallery installing agent must check first-install name conflicts before invoking it. Run
@@ -49,8 +50,13 @@ for updates; levels, towns, pins, custom sprites, and music live in `shared.json
 Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the same layout, theme and mod: run node tools/install.mjs again to overwrite them instead of adding renamed copies. Then switch to another layout and back, so the new mod loads.
 ```
 
-**Or by hand:** `git pull && node tools/install.mjs` (add `--rebuild` to re-bake art), then toggle
-layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
+**Or by hand:** `git pull && node tools/install.mjs` (add `--rebuild` to re-bake art), then switch
+to `main` and back so Herdr reloads the updated mod:
+
+```sh
+herdr-app do layout.switch '{"name":"main"}' &&
+  herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'
+```
 
 <details>
 <summary>Uninstall &amp; permissions summary</summary>
@@ -179,6 +185,10 @@ Run via `herdr-app do herdrmon.<command>`, or merge [`KEYS.json`](KEYS.json) int
 | `ctrl-shift-i` | `herdrmon.emulator` | open GB / GBC / GBA emulator launcher (`play_rom:<path>`, `emu_mute`, `emu_save`, `emu_load`, `emu_stop`) |
 | `ctrl-shift-k` | `herdrmon.keys` | open key bindings popup |
 
+Herdr's default layout-cycle shortcut is `cmd-shift-l` on macOS. On Linux and Windows it is
+`ctrl-shift-l`, but merging this optional keymap overrides that chord while Herdrmon is active:
+it opens the tabs list as shown above. `herdr-app do layout.switch` remains portable.
+
 </details>
 
 <details>
@@ -188,8 +198,8 @@ The repo doesn't ship copyrighted audio. With none indexed, the bar and **Herdrm
 **No soundtrack: see README** (clicking it opens the setup card). Keep your audio and index inside
 Herdr's Herdrmon data folder (`~/.config/herdr-app/herdrmon/music/` on macOS/Linux,
 `%APPDATA%\herdr-app\herdrmon\music\` on Windows — right beside `herdrmon/sprites/`, so layout
-updates preserve everything). Add your own in any of three ways, then toggle layouts
-(`ctrl-shift-l` twice):
+updates preserve everything). Add your own in any of three ways, then switch away from Herdrmon
+and back so the mod reloads:
 
 1. **Full-soundtrack file (built-in Emerald tracklist):**
    - Matches the tracklist of [this Emerald soundtrack video](https://www.youtube.com/watch?v=iLd1OoCQNLs)

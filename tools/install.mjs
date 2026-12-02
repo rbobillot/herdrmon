@@ -128,4 +128,5 @@ if (EMULATOR) {
 }
 
 console.log(`Herdrmon installed in ${DEST}`);
-console.log(`Switch to it: herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'  (ctrl-shift-l cycles back)`);
+console.log(`Switch to it: herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'`);
+console.log("Cycle layouts later with Herdr's configured shortcut (cmd-shift-l by default on macOS).");
