@@ -23,7 +23,7 @@ export default class PaneHead {
     if (!demo && curEmu?.terminal && info?.terminal === curEmu.terminal) {
       const ui = uiFont();
       return div().id("hm-pane").size_full().flex().items_center().justify_between().gap(8).px(8)
-        .bg(isFocused ? P.emeraldLo : "#1b5839").border_b(2).border_color(P.line)
+        .bg(isFocused ? P.versionLo : P.versionDim).border_b(2).border_color(P.line)
         .child(div().flex().items_center().gap(6).min_w(0).flex_1()
           .child(div().flex_none().px(5).py(1).rounded(3).bg(P.seaLo).border(1).border_color(P.gold)
             .child(div().font_family(ui).text_size(uiSz(10)).text_color(P.gold).child(curEmu.system || "ROM")))
@@ -37,7 +37,7 @@ export default class PaneHead {
       : who.kind === "agent"
         ? div().flex().items_center().gap(6)
           .child(div().h(28).w(32).overflow_hidden().child(div().mt(who.customFile ? -2 : -6).child(partnerIcon(X, who, shouldHop(who, anim), `hm-ph-${pane}`, 1))))
-          .when(!!who.shiny, (e) => e.child(div().font_family(uiFont()).text_size(12).text_color(P.gold).child("★")))
+          .when(!!who.shiny, (e) => e.child(div().font_family(uiFont()).text_size(uiSz(12)).text_color(P.gold).child("★")))
           .child(txt(upper(who.displaySpecies ?? who.species), { size: 15 })).child(txt(`Lv${who.level}`, { size: 13 }))
           .child(div().px(6).py(1).bg(P.line).rounded(3).child(stateWord(who.status)))
         : div().flex().items_center().gap(6)

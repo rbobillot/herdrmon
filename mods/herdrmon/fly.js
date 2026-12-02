@@ -4,7 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { Input, InputState, ScrollHandle } from "gpui-base";
 import { checking, closeOverlay, focused, panes, props, run, shared, spaces } from "herdr";
-import { P, animOn, clip, spaceStatus, txt, uiFont, upper } from "./kit.js";
+import { P, animOn, clip, spaceStatus, txt, uiFont, uiSz, upper } from "./kit.js";
 import { demoSpaces, towns } from "./model.js";
 import { gitStore } from "./git.js";
 import { HOENN_MAP, filterBlocks, gymBadge, nestSpaces, pinKeyOf, placeText, repoColor, sortBlocks, toBlocks, whereOf } from "./spaces.js";
@@ -79,7 +79,7 @@ export default class Fly {
     if (checking()) {
       const town = this.X.towns[0];
       return div().id("hm-fly").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
-        .child(div().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
+        .child(div().px(10).py(6).bg(P.versionLo).border_b(2).border_color(P.line)
           .child(txt(`${this.X.region} TOWN MAP · FLY`, { size: 16, color: P.paper, shadow: P.line })))
         .child(div().flex().items_center().gap(10).p(10)
           .child(div().id("hm-check-fly-map").w(120).h(80).bg("#2468b8").border(2).border_color(P.line)
@@ -128,7 +128,7 @@ export default class Fly {
           }))
           .tooltip(here.length ? `${t.name}: ${here.map((s) => s.name).join(", ")}` : `${t.name} (empty)`)
           .when(here.length > 1, (e) => e.child(div().size_full().flex().items_center().justify_center()
-            .font_family(uiFont()).text_size(9).text_color(P.line).child(String(here.length))))
+            .font_family(uiFont()).text_size(uiSz(9)).text_color(P.line).child(String(here.length))))
           .when(hasBlocked, (e) => e.child(div().absolute().right(-4).top(-5).w(8).h(8).rounded(4).bg(P.blocked).border(1).border_color(P.paper)));
       }).filter(Boolean));
 
@@ -148,14 +148,14 @@ export default class Fly {
         .border_l(3).border_color(selected ? P.gold : color)
         .hover((s) => s.bg(P.seaHi))
         .on_click(() => this.flyTo(w.id))
-        .child(div().w(14).font_family(ui).text_size(11).text_color("#a8c0d8").child(tree ?? "●"))
+        .child(div().w(14).font_family(ui).text_size(uiSz(11)).text_color("#a8c0d8").child(tree ?? "●"))
         .child(div().flex_1().min_w(0).flex().flex_col().gap(1)
           .child(div().flex().items_center().gap(6).min_w(0)
             .when(pinnedSet.has(pinKeyOf(r)), (e) => e.child(svg("mods/herdrmon/icons/pin.svg").size(11).flex_none().text_color(P.gold)))
             .child(txt(clip(w.name, 22), { size: 14, color: P.paper, shadow: P.line }))
-            .when(!!tail, (e) => e.child(div().min_w(0).truncate().font_family(ui).text_size(11).text_color("#d4e8fc").child(tail)))
-            .when(!!gb, (e) => e.child(div().px(4).rounded(3).bg(P.line).font_family(ui).text_size(10).text_color(prToneColor[gb.tone] ?? P.paper).child(gb.text))))
-          .child(div().font_family(ui).text_size(11).text_color("#a8c0d8").truncate()
+            .when(!!tail, (e) => e.child(div().min_w(0).truncate().font_family(ui).text_size(uiSz(11)).text_color("#d4e8fc").child(tail)))
+            .when(!!gb, (e) => e.child(div().px(4).rounded(3).bg(P.line).font_family(ui).text_size(uiSz(10)).text_color(prToneColor[gb.tone] ?? P.paper).child(gb.text))))
+          .child(div().font_family(ui).text_size(uiSz(11)).text_color("#a8c0d8").truncate()
             .child(`${t?.name ?? "HOENN"}${route ? ` · ${route}` : ""}`)))
         .when(!!w.status, (e) => e.child(spaceStatus(X, w.status, `hm-flst-${w.id}`, anim)));
     };
@@ -169,22 +169,22 @@ export default class Fly {
         else if (e.key === "up") { this.sel = (this.sel + flat.length - 1) % flat.length; this.scroll.scroll_to_item(this.sel); cx.stop_propagation(); cx.notify(); }
         else if (e.key === "enter") { cx.stop_propagation(); this.flySelected(); }
       })
-      .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
+      .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.versionLo).border_b(2).border_color(P.line)
         .child(txt(`${X.region} TOWN MAP · FLY`, { size: 16, color: P.paper, shadow: P.line }))
-        .child(div().font_family(ui).text_size(12).text_color("#d4e8fc").child(`${all.length} spaces`)))
+        .child(div().font_family(ui).text_size(uiSz(12)).text_color("#d4e8fc").child(`${all.length} spaces`)))
       .child(div().flex().items_center().gap(10).p(8).bg(P.seaLo).border_b(2).border_color(P.line)
         .child(mapBox)
         .child(div().flex_1().min_w(0).flex().flex_col().gap(6)
           .child(txt("PICK A TOWN", { size: 14, color: P.gold, shadow: P.line }))
-          .child(div().font_family(ui).text_size(11.5).text_color(P.paper).whitespace_normal()
+          .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).whitespace_normal()
             .child("Click a glowing town to fly there, or filter spaces below (↑ ↓ Enter Esc)."))
           .when(!!townObj, (e) => e.child(div().id("hm-fly-clear").px(6).py(2).bg(P.pick).rounded(3).cursor_pointer()
             .on_click((_e, cx) => { this.townFilter = null; cx.notify(); })
-            .child(div().font_family(ui).text_size(11).text_color(P.paper).child(`Showing ${townObj.name} ✕`))))
-          .child(Input.new(this.input).h(28).px(8).rounded(4).border(2).border_color(P.line).bg(P.paper).text_size(12).text_color(P.ink))))
+            .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(`Showing ${townObj.name} ✕`))))
+          .child(Input.new(this.input).h(28).px(8).rounded(4).border(2).border_color(P.line).bg(P.paper).text_size(uiSz(12)).text_color(P.ink))))
       .child(div().id("hm-fly-list").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll)
         .children(flat.length
           ? flat.map(rowEl)
-          : [div().p(16).font_family(ui).text_size(12).text_color("#d4e8fc").child("No matching spaces.")]));
+          : [div().p(16).font_family(ui).text_size(uiSz(12)).text_color("#d4e8fc").child("No matching spaces.")]));
   }
 }

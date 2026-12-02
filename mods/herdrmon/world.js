@@ -2,7 +2,7 @@
 //
 //   agents     appear as Pokémon alone on walkable tiles (with sub-agents and wild encounters)
 //   shells     appear as townsfolk dressed for what runs in them
-//   player     one trainer (Brendan or May, and Green / Red / Blue outfit, chosen in settings).
+//   player     one trainer (Brendan or May, with Emerald / Ruby / Sapphire colors chosen in settings).
 //              Switching agents in the same town runs along walkable tiles; switching to another
 //              town plays the Gen 3 Fly animation.
 
@@ -10,6 +10,7 @@ import { div, image } from "gpui-kit";
 import { checking, focused, hc, nextCommand, openOverlay, panes, playSound, run, setAgentOrder, setShared, settings, shared, spaces, window } from "herdr";
 import { D, P, STATE, txt, uiFont, uiSz, upper, clip, hash, walker, walkerSize, icon, partnerIcon, effect, flick, koStars, renderAttack, shinySparkle, textWindow, pick, front, animOn, shouldHop, blockShown, setPaneMode } from "./kit.js";
 import { pickAttack } from "./attacks.js";
+import { colorway } from "./appearance.js";
 import { extractLastAgentMessage, extractShellCommandResult } from "./speech.js";
 import { cast, demoTown, towns, weather, levels, speciesAt, shinyOdds, START_LEVEL } from "./model.js";
 import { isShiny } from "./shiny.js";
@@ -32,8 +33,7 @@ const faceToward = (ax, ay, bx, by) => {
 
 function playerLook() {
   const gender = shared("herdrmon.trainerGender") === "may" ? "may" : "brendan";
-  const c = shared("herdrmon.trainerColor");
-  const color = c === "red" || c === "blue" ? c : "green";
+  const color = colorway(shared("herdrmon.trainerColor")).key;
   return {
     gender,
     color,
@@ -1023,8 +1023,8 @@ export default class World {
               .map((line) => div().font_family(ui).text_size(uiSz(12.5)).text_color(shellFinished && sr?.exitCode != null && sr.exitCode !== 0 ? "#8a2018" : P.line).whitespace_normal().child(line))))
             .when(!isAgentSpeech && !hasShellContent, (e) => e.child(div().font_family(ui).text_size(uiSz(12)).text_color(P.ink).child(subtitle))))
           .child(div().px(8).py(4).bg(P.cream).border_t(1).border_color(P.shade).flex().items_center().justify_between().gap(6)
-            .child(div().id(`hm-${p.address}-reply`).px(7).py(2).rounded(3).bg(P.emeraldLo).border(1).border_color(P.line)
-              .cursor_pointer().hover((stH) => stH.bg(P.emerald).border_color(P.gold))
+            .child(div().id(`hm-${p.address}-reply`).px(7).py(2).rounded(3).bg(P.versionLo).border(1).border_color(P.line)
+              .cursor_pointer().hover((stH) => stH.bg(P.version).border_color(P.gold))
               .on_mouse_down("left", (e, c) => { c.stop_propagation(); this.replyAnchor = e.bounds ?? null; })
               .on_click((_e, c) => this.openReply(p, c))
               .tooltip(`Send a message to ${p.tabName || p.name}`)
@@ -1054,7 +1054,7 @@ export default class World {
     const top = Math.round((ps.y + 1) * T - sh);
     const focus = (_e, cx) => this.focusEntity(target, cx);
     return div().id("hm-player").absolute().left(left).top(top).cursor_pointer().on_click(focus)
-      .child(walker(X, key, ps.face, anim && running, "hm-player-w", D, { period: 240, shoeKey }));
+      .child(walker(X, key, ps.face, anim && running, `hm-player-w-${key}`, D, { period: 240, shoeKey }));
   }
 
   renderFly(target, ps, look) {
@@ -1094,7 +1094,7 @@ export default class World {
     const birdEl = bird ? div().id("hm-fly-bird").absolute().left(birdLeft).top(birdTop).opacity(birdOpacity)
       .child(image(`${X.dir}/${bird.file}`).w(bw).h(bh)) : null;
     const playerEl = div().id("hm-player").absolute().left(trLeft).top(trTop).cursor_pointer().on_click(focus)
-      .child(walker(X, look.walkKey, trFace, false, "hm-player-w", D, { shoeKey: look.walkShoeKey }));
+      .child(walker(X, look.walkKey, trFace, false, `hm-player-w-${look.walkKey}`, D, { shoeKey: look.walkShoeKey }));
 
     return elapsed < FLY_SWOOP_MS
       ? [birdEl, playerEl].filter(Boolean)

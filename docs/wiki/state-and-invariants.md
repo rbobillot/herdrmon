@@ -18,17 +18,17 @@
 | `herdrmon.animations` | `boolean` (default `true`) | Global animations preference. |
 | `herdrmon.sfx` | `boolean` (default `false`) | Optional mod-driven `playSound("done" \| "blocked")` on agent transitions in `World.observe()`. |
 | `herdrmon.trainerGender` | `"brendan" \| "may"` (default `"brendan"`) | Overworld player trainer choice in `Options`. |
-| `herdrmon.trainerColor` | `"green" \| "red" \| "blue"` (default `"green"`) | Overworld trainer outfit color choice in `Options`. |
+| `herdrmon.trainerColor` | `"green" \| "red" \| "blue"` (default `"green"`) | Game color in `Options`: persisted sprite-compatible keys map to user-facing Emerald/Ruby/Sapphire and recolor both the trainer outfit and Herdrmon chrome. |
 | `herdrmon.worldPx` | `number` (default `340`) | Saved `"world"` block height restored when exiting overworld-only mode (`kit.js`). |
 | `herdrmon.shellRuns` | `{ [address]: { cmd, sentAt, baseline, tagged } }` | Active/recent townsperson shell commands launched from `Reply…` (`reply.js`). `baseline` contains up to 40 terminal lines; completed records currently remain until a later shell send ages out entries older than 10 minutes so `World.pollShells()` keeps cross-space result semantics. |
 | `herdrmon.sanctuaryBack` | `string` (space ID) | Last active space remembered before switching to the pinned `"Pokemons"` Sanctuary space (`sanctuary.js`). |
 | `herdrmon.sanctuaryBusy` | `number` (epoch ms) | Short debounce/creation lock preventing duplicate `"Pokemons"` spaces across roles (`sanctuary.js`). |
 | `herdrmon.fontRegion` | `string` (default `"Silkscreen"`) | Font family for `PartyHead` region header (`HOENN`). |
 | `herdrmon.fontRegionSize` | `number` (default `15`, range `8..28`) | Font size for `PartyHead` region header (`HOENN`). |
-| `herdrmon.fontPixel` | `string` (default `"Pixelify Sans"`) | Pixel display font for `txt()` and `HP` badges. |
-| `herdrmon.fontPixelSize` | `number` (default `16`, range `10..24`) | Base pixel display font size scaled across `txt()`. |
-| `herdrmon.fontUi` | `string` (default `"Geist"`) | UI font for spaces, tabs, menus, track lists, and settings. |
-| `herdrmon.fontUiSize` | `number` (default `12`, range `9..20`) | Base UI font size scaled across sidebar, bar, and menus. |
+| `herdrmon.fontPixel` | `string` (default `"Silkscreen"`) | Pixel display font for `txt()` and `HP` badges. |
+| `herdrmon.fontPixelSize` | `number` (default `13`, range `10..24`) | Base pixel display font size scaled from the stable 16 px authored design size across `txt()`. |
+| `herdrmon.fontUi` | `string` (default `"Silkscreen"`) | UI font for spaces, tabs, menus, track lists, and settings. |
+| `herdrmon.fontUiSize` | `number` (default `10`, range `9..20`) | Base UI font size scaled from the stable 12 px authored design size across sidebar, bar, and menus. |
 | `herdrmon.shinyOdds` | `number` (default `128`) | Optional override for `isShiny()` odds (`<= 0` disables shinies, `1` makes all shiny). |
 | `herdrmon.music` | `{ playing, n, at, since, vol, muted }` | Clock-based playback state shared across all roles. |
 | `herdrmon.emu` | `{ terminal, rom, name, system, overlayId, mode, muted, speed, paused }` \| `null` | Active `herdrmon-emu` session (`emu.js`), synced with `.status.json` and `hc get herdrmon-emu --json`. |
@@ -51,6 +51,7 @@
 - **QuickJS step budget in `herdr-app check`:** `herdr-app check mods/herdrmon` renders every one of the 18 role roots synchronously in a tight QuickJS step budget. Stable `hm-check-role-<name>` wrappers prove the inventory, while heavy roles use compact `checking()` fixtures; never remove a role to recover budget. `Sprites.filteredMons()` remains memoized and renders at most `4` check cards.
 - **`checking()` guards:** Never spawn background `cx.timer`, `cx.spawn`, `gitStore.subscribe`, `music.loadIndex`, or `nextCommand()` loops when `checking()` is true.
 - **`demo: true` parity:** Roles with `demo: true` (`bar`, `party-head`, `party`, `pane`, `world`, `fly`, `sanctuary`, `emulator`, `emu-bar`) must never leak real user spaces, git paths, or terminals, and must not mutate `herdrmon.levels` or `herdrmon.recent`.
+- **Appearance compatibility:** Keep persisted `herdrmon.trainerColor` values as `"green" | "red" | "blue"` because baked trainer sprite keys use those names; `appearance.js` owns their Emerald/Ruby/Sapphire labels and chrome colors. Explicit saved font family/size preferences remain authoritative, while missing/null values receive the current Silkscreen 15/13/10 defaults.
 - **Cross-space observer state:** `World.render()` casts only the focused space. Do not prune `prev`, `prevKind`, `speech`, shell maps, or dismissed bubbles against that focused list: doing so loses level-up, KO, reply, and shell-result continuity in other open spaces. The release audit found no safe focused-list bound and intentionally left these maps unchanged.
 - **Hidden-pane terminal reads:** While `"middle"` is hidden, `World.pollSpeech()` reads up to 160 lines per non-idle agent and `World.pollShells()` reads up to 80 lines per tracked shell command. `Reply.send()` captures the up-to-40-line shell baseline described above.
 - **Updater contract:** `tools/install.mjs` is a re-runnable same-name v0.15.0-compatible updater, not the gallery agent's first-install conflict policy. It replaces only `mods/herdrmon/`, `layouts/Herdrmon-Emerald.json`, `layouts/Herdrmon-Emerald.svg`, and `themes/Herdrmon-Emerald.json`, removes stale mod package files, preserves unrelated targets and `<herdr-home>/herdrmon/{music,sprites,saves,bin}`, and prints rather than executes `layout.switch` for headless use. A complete preflight rejects destination-root/target-tree symlinks before any package mutation; recursive writes remain within their resolved package roots. Implicit soundtrack discovery is confined to Herdrmon's own music directory.

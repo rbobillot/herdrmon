@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import * as S from "../mods/herdrmon/spaces.js";
 import { isShiny, SHINY_ODDS } from "../mods/herdrmon/shiny.js";
@@ -13,6 +14,40 @@ import { matchTrackFiles, parseAfinfoDuration, parseTimestamp, parseTracksFile, 
 import { lintWiki } from "../tools/wiki-lint.mjs";
 import { transformWikiPage } from "../tools/wiki-sync.mjs";
 import { GIT_CACHE_LIMIT, gitFetchArgs, networkEnabled, retainedCacheKeys } from "../mods/herdrmon/network-policy.js";
+
+const appearanceModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "appearance.js");
+
+test("game colorways keep legacy sprite keys while exposing version names and distinct chrome", async () => {
+  assert.equal(fs.existsSync(appearanceModule), true, "appearance.js must define testable visual preferences");
+  const A = await import(pathToFileURL(appearanceModule));
+  assert.deepEqual(A.COLORWAY_KEYS, ["green", "red", "blue"]);
+  assert.deepEqual(A.COLORWAY_KEYS.map((key) => A.colorway(key).label), ["Emerald", "Ruby", "Sapphire"]);
+  assert.equal(A.colorway("unknown").key, "green");
+  assert.equal(new Set(A.COLORWAY_KEYS.map((key) => A.colorway(key).chrome)).size, 3);
+  assert.equal(new Set(A.COLORWAY_KEYS.map((key) => A.colorway(key).bright)).size, 3);
+  const modDir = path.join(import.meta.dirname, "..", "mods", "herdrmon");
+  const modSources = fs.readdirSync(modDir)
+    .filter((name) => name.endsWith(".js"))
+    .map((name) => fs.readFileSync(path.join(modDir, name), "utf8"));
+  assert.equal(modSources.some((source) => /\bP\.emerald(?:Lo)?\b/.test(source)), false);
+  assert.match(fs.readFileSync(path.join(modDir, "bar.js"), "utf8"), /\.bg\(P\.versionLo\)/);
+  assert.match(fs.readFileSync(path.join(modDir, "options.js"), "utf8"), /"Game color"/);
+  assert.match(fs.readFileSync(path.join(modDir, "options.js"), "utf8"), /X\.art\.walkers\[`\$\{key\}_\$\{trainerColor\}`\]/);
+});
+
+test("typography defaults use Silkscreen and scale pixel/UI text from stable design sizes", async () => {
+  assert.equal(fs.existsSync(appearanceModule), true, "appearance.js must define testable visual preferences");
+  const A = await import(pathToFileURL(appearanceModule));
+  assert.deepEqual(A.FONT_DEFAULTS.region, { family: "Silkscreen", size: 15 });
+  assert.deepEqual(A.FONT_DEFAULTS.pixel, { family: "Silkscreen", size: 13 });
+  assert.deepEqual(A.FONT_DEFAULTS.ui, { family: "Silkscreen", size: 10 });
+  assert.equal(A.scaleFontSize(16, A.FONT_DEFAULTS.pixel.size, A.FONT_DESIGN_SIZES.pixel), 13);
+  assert.equal(A.scaleFontSize(12, A.FONT_DEFAULTS.ui.size, A.FONT_DESIGN_SIZES.ui), 10);
+  const layout = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "layouts", "Herdrmon-Emerald.json"), "utf8"));
+  assert.equal(layout.ui_font, "Silkscreen");
+  assert.equal(layout.background, "#303030");
+  assert.equal(layout.children.find((child) => child.id === "party")?.background, "#303030");
+});
 
 test("parseRevParse detects main checkout vs linked worktree", () => {
   const main = S.parseRevParse("/Users/a/repo\n/Users/a/repo/.git\nmain\n");

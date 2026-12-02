@@ -132,7 +132,7 @@ export default class Reply {
           closeOverlay(p.overlay);
         }
       })
-      .child(div().flex_none().flex().items_center().justify_between().gap(8).px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
+      .child(div().flex_none().flex().items_center().justify_between().gap(8).px(10).py(6).bg(P.versionLo).border_b(2).border_color(P.line)
         .child(div().flex().items_center().gap(6).min_w(0).flex_1()
           .child(div().w(8).h(8).rounded(4).flex_none().bg(st.color))
           .child(div().min_w(0).truncate().child(txt(clip(upper(title), 24), { size: 13, color: P.paper, shadow: P.line }))))
@@ -151,10 +151,10 @@ export default class Reply {
           .on_click(() => closeOverlay(p.overlay))
           .child(div().font_family(ui).text_size(uiSz(12)).text_color(P.paper).child("Cancel")))
         .child(div().id("hm-reply-send").px(12).py(4).rounded(3)
-          .bg(canSend ? P.emeraldLo : "#284c70")
+          .bg(canSend ? P.versionLo : "#284c70")
           .border(1).border_color(canSend ? P.gold : P.line)
           .cursor_pointer()
-          .when(canSend, (e) => e.hover((s) => s.bg(P.emerald)))
+          .when(canSend, (e) => e.hover((s) => s.bg(P.version)))
           .on_mouse_down("left", stop)
           .on_click(() => this.send(cx))
           .child(div().font_family(ui).text_size(uiSz(12)).text_color(canSend ? P.paper : "#98b4d0")

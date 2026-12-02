@@ -8,11 +8,11 @@ import { appHome, checking, closeOverlay, fonts, props, readTextFile, setShared,
 import {
   DEFAULT_PIXEL_FONT, DEFAULT_PIXEL_SIZE, DEFAULT_REGION_FONT, DEFAULT_REGION_SIZE,
   DEFAULT_TERM_FONT, DEFAULT_TERM_SIZE, DEFAULT_UI_FONT, DEFAULT_UI_SIZE,
-  P, clip, invalidateFontPrefs, pixelFont, pixelSize, regionFont, regionSize, txt, uiFont, uiSize,
+  P, clip, invalidateFontPrefs, pixelFont, pixelSize, regionFont, regionSize, txt, uiFont, uiSize, uiSz,
 } from "./kit.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
-const BUNDLED = [DEFAULT_REGION_FONT, DEFAULT_PIXEL_FONT, DEFAULT_UI_FONT, "Geist Mono", DEFAULT_TERM_FONT];
+const BUNDLED = [...new Set([DEFAULT_REGION_FONT, DEFAULT_PIXEL_FONT, DEFAULT_UI_FONT, "Pixelify Sans", "Geist Mono", DEFAULT_TERM_FONT])];
 const MAX_VISIBLE = 80;
 
 const TARGETS = [
@@ -196,7 +196,7 @@ export default class FontsDialog {
       .on_mouse_down("left", stop)
       .when(!!tip, (e) => e.tooltip(tip))
       .on_click(onClick)
-      .child(div().font_family(ui).text_size(11.5).text_color(P.paper).child(label));
+      .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).child(label));
 
     const targetRow = (t) => {
       const active = t.key === curTarget.key;
@@ -209,8 +209,8 @@ export default class FontsDialog {
         .hover((s) => s.bg(active ? P.pick : P.seaHi).border_color(P.gold))
         .on_click((_e, cx) => { this.selected = t.key; this.error = null; cx.notify(); })
         .child(div().flex().items_center().justify_between().gap(4)
-          .child(div().font_family(ui).text_size(12).text_color(P.paper).child(t.label))
-          .when(changed, (e) => e.child(div().px(4).rounded(2).bg(P.gold).font_family(ui).text_size(9).text_color(P.line).child("Custom"))))
+          .child(div().font_family(ui).text_size(uiSz(12)).text_color(P.paper).child(t.label))
+          .when(changed, (e) => e.child(div().px(4).rounded(2).bg(P.gold).font_family(ui).text_size(uiSz(9)).text_color(P.line).child("Custom"))))
         .child(div().font_family(val).text_size(11.5).text_color("#e6f2ff").truncate().child(`${val} · ${sz} px`));
     };
 
@@ -231,8 +231,8 @@ export default class FontsDialog {
         .on_click((_e, cx) => this.chooseFont(curTarget, name, cx))
         .child(div().flex().items_center().gap(6).min_w(0).flex_1()
           .child(div().font_family(name).text_size(12.5).text_color(P.paper).truncate().child(name))
-          .when(isDef, (e) => e.child(div().px(4).py(0).rounded(3).bg(P.emeraldLo).border(1).border_color(P.line).font_family(ui).text_size(9.5).text_color(P.gold).child("Default")))
-          .when(!isDef && isBundled, (e) => e.child(div().px(4).py(0).rounded(3).bg(P.seaLo).font_family(ui).text_size(9.5).text_color("#a8c0d8").child("Bundled"))))
+          .when(isDef, (e) => e.child(div().px(4).py(0).rounded(3).bg(P.versionLo).border(1).border_color(P.line).font_family(ui).text_size(uiSz(9.5)).text_color(P.gold).child("Default")))
+          .when(!isDef && isBundled, (e) => e.child(div().px(4).py(0).rounded(3).bg(P.seaLo).font_family(ui).text_size(uiSz(9.5)).text_color("#a8c0d8").child("Bundled"))))
         .child(div().font_family(name).text_size(12).text_color("#d4e8fc").truncate().child(clip(curTarget.sample, 24)));
     };
 
@@ -241,19 +241,19 @@ export default class FontsDialog {
       .on_key_down((e, cx) => {
         if (e.key === "escape") { cx.stop_propagation(); closeOverlay(props()?.overlay); }
       })
-      .child(div().flex_none().flex().items_center().justify_between().px(12).py(7).bg(P.emeraldLo).border_b(2).border_color(P.line)
+      .child(div().flex_none().flex().items_center().justify_between().px(12).py(7).bg(P.versionLo).border_b(2).border_color(P.line)
         .child(div().flex().items_center().gap(10)
           .child(txt(`${X.title} FONTS`, { size: 16, color: P.paper, shadow: P.line }))
-          .child(div().font_family(ui).text_size(11.5).text_color("#d4e8fc").child("Customize region, pixel, UI & terminal fonts and sizes")))
+          .child(div().font_family(ui).text_size(uiSz(11.5)).text_color("#d4e8fc").child("Customize region, pixel, UI & terminal fonts and sizes")))
         .child(div().flex().items_center().gap(6)
           .when(customCount > 0, (e) => e.child(btn("hm-ft-reset-all", `Reset all (${customCount})`, (_e, cx) => this.resetAll(cx))))
           .child(btn("hm-ft-close", "Close", () => closeOverlay(props()?.overlay)))))
       .child(div().flex_1().min_h(0).flex()
         .child(div().w(232).flex_none().h_full().flex().flex_col().gap(5).p(8).bg(P.seaLo).border_r(2).border_color(P.line)
-          .child(div().font_family(ui).text_size(10.5).text_color(P.gold).px(2).child("FONT TARGETS"))
+          .child(div().font_family(ui).text_size(uiSz(10.5)).text_color(P.gold).px(2).child("FONT TARGETS"))
           .child(div().id("hm-ft-targets").flex_1().min_h(0).flex().flex_col().gap(5).overflow_y_scroll().track_scroll(this.leftScroll)
             .children(TARGETS.map(targetRow)))
-          .child(div().font_family(ui).text_size(10.5).text_color("#a8c0d8").whitespace_normal().px(2)
+          .child(div().font_family(ui).text_size(uiSz(10.5)).text_color("#a8c0d8").whitespace_normal().px(2)
             .child("Bundled: Silkscreen & Pixelify Sans (SIL OFL), plus Geist & JetBrains Mono, or any installed font.")))
         .child(div().flex_1().min_w(0).h_full().flex().flex_col().bg(P.sea)
           .child(div().flex_none().flex().items_center().justify_between().gap(10).px(12).py(8).bg(P.seaLo).border_b(2).border_color(P.line)
@@ -261,20 +261,20 @@ export default class FontsDialog {
               .child(div().flex().items_center().gap(8)
                 .child(txt(curTarget.label, { size: 16, color: P.paper, shadow: P.line }))
                 .child(div().px(5).py(1).rounded(3).bg(P.sea).border(1).border_color("#4a88c8").font_family(curFont).text_size(11.5).text_color(P.gold).child(curFont)))
-              .child(div().font_family(ui).text_size(11.5).text_color("#d4e8fc").child(curTarget.desc))
+              .child(div().font_family(ui).text_size(uiSz(11.5)).text_color("#d4e8fc").child(curTarget.desc))
               .child(div().flex().items_center().gap(8)
-                .child(div().font_family(ui).text_size(11.5).text_color("#d4e8fc").child("Size:"))
+                .child(div().font_family(ui).text_size(uiSz(11.5)).text_color("#d4e8fc").child("Size:"))
                 .child(btn("hm-ft-sz-down", "−", (_e, cx) => this.chooseSize(curTarget, curSize - 1, cx), { tip: "Smaller font size" }))
-                .child(div().w(44).flex().justify_center().font_family(ui).text_size(12).text_color(P.paper).child(`${curSize} px`))
+                .child(div().w(44).flex().justify_center().font_family(ui).text_size(uiSz(12)).text_color(P.paper).child(`${curSize} px`))
                 .child(btn("hm-ft-sz-up", "+", (_e, cx) => this.chooseSize(curTarget, curSize + 1, cx), { tip: "Larger font size" })))
               .child(div().mt(2).px(8).py(4).rounded(4).bg("#1e4878").border(1).border_color("#4a88c8")
                 .font_family(curFont).text_size(curSize).text_color(P.paper).truncate().child(curTarget.sample))
-              .when(!!this.error, (e) => e.child(div().font_family(ui).text_size(11).text_color(P.blocked).child(this.error))))
+              .when(!!this.error, (e) => e.child(div().font_family(ui).text_size(uiSz(11)).text_color(P.blocked).child(this.error))))
             .when(!this.isDefault(curTarget), (e) => e.child(btn("hm-ft-reset", "Reset", (_e, cx) => this.resetTarget(curTarget, cx), { tip: `Restore default (${curTarget.def}, ${curTarget.defSize} px)` }))))
           .child(div().flex_none().flex().items_center().gap(6).px(12).py(8).border_b(2).border_color(P.seaLo)
             .child(div().flex_1().min_w(0).px(8).py(2).bg(P.paper).border(2).border_color(P.line).rounded(4)
-              .child(Input.new(this.input).h(22).text_size(12).text_color(P.ink)))
-            .child(div().font_family(ui).text_size(11).text_color("#d4e8fc").child(`${matched.length} font${matched.length === 1 ? "" : "s"}`)))
+              .child(Input.new(this.input).h(22).text_size(uiSz(12)).text_color(P.ink)))
+            .child(div().font_family(ui).text_size(uiSz(11)).text_color("#d4e8fc").child(`${matched.length} font${matched.length === 1 ? "" : "s"}`)))
           .child(div().flex_none().flex().flex_wrap().gap(5).px(12).py(6).border_b(1).border_color(P.seaLo)
             .children(BUNDLED.map((name, idx) => btn(`hm-ft-quick-${idx}`, name, (_e, cx) => this.chooseFont(curTarget, name, cx), { active: name === curFont }))))
           .child(div().id("hm-ft-list").flex_1().min_h(0).flex().flex_col().gap(4).p(10).overflow_y_scroll().track_scroll(this.listScroll)
@@ -282,10 +282,10 @@ export default class FontsDialog {
               ? [
                   ...visible.map(fontRow),
                   ...(matched.length > visible.length
-                    ? [div().pt(4).font_family(ui).text_size(11).text_color("#a8c0d8")
+                    ? [div().pt(4).font_family(ui).text_size(uiSz(11)).text_color("#a8c0d8")
                         .child(`Showing ${visible.length} of ${matched.length} — type above to filter`)]
                     : []),
                 ]
-              : [div().p(16).font_family(ui).text_size(12).text_color("#d4e8fc").child("No installed fonts match that filter.")]))));
+              : [div().p(16).font_family(ui).text_size(uiSz(12)).text_color("#d4e8fc").child("No installed fonts match that filter.")]))));
   }
 }

@@ -5,6 +5,7 @@ import { div, image } from "gpui-kit";
 import { checking, exec, layout, run, setShared, settings, shared, window } from "herdr";
 import emerald from "./editions/emerald.js";
 import emeraldArt from "./art/emerald/manifest.js";
+import { FONT_DEFAULTS, FONT_DESIGN_SIZES, colorway, scaleFontSize } from "./appearance.js";
 import { hash, pick } from "./shiny.js";
 
 export { hash, pick };
@@ -85,16 +86,16 @@ export const shouldHop = (p, anim = true) => (!anim || !p ? false : p.status ===
 
 export const EDITIONS = { emerald: { ed: emerald, art: emeraldArt } };
 export const D = 2; // logical px per game pixel
-export const DEFAULT_REGION_FONT = "Silkscreen";
-export const DEFAULT_REGION_SIZE = 15;
-export const DEFAULT_PIXEL_FONT = "Pixelify Sans";
-export const DEFAULT_PIXEL_SIZE = 16;
-export const DEFAULT_UI_FONT = "Geist";
-export const DEFAULT_UI_SIZE = 12;
+export const DEFAULT_REGION_FONT = FONT_DEFAULTS.region.family;
+export const DEFAULT_REGION_SIZE = FONT_DEFAULTS.region.size;
+export const DEFAULT_PIXEL_FONT = FONT_DEFAULTS.pixel.family;
+export const DEFAULT_PIXEL_SIZE = FONT_DEFAULTS.pixel.size;
+export const DEFAULT_UI_FONT = FONT_DEFAULTS.ui.family;
+export const DEFAULT_UI_SIZE = FONT_DEFAULTS.ui.size;
 export const DEFAULT_TERM_FONT = "JetBrains Mono";
 export const DEFAULT_TERM_SIZE = 14;
 export const FONT = DEFAULT_PIXEL_FONT;
-export const UI = DEFAULT_UI_FONT; // small text and symbols: ships with Herdr, readable at 12 px
+export const UI = DEFAULT_UI_FONT;
 
 const IS_CHECK = checking();
 const _prefCache = { at: 0, vals: {} };
@@ -121,22 +122,27 @@ export const pixelFont = () => (IS_CHECK ? DEFAULT_PIXEL_FONT : fontPref("herdrm
 export const pixelSize = () => (IS_CHECK ? DEFAULT_PIXEL_SIZE : sizePref("herdrmon.fontPixelSize", DEFAULT_PIXEL_SIZE, 10, 24));
 export const uiFont = () => (IS_CHECK ? DEFAULT_UI_FONT : fontPref("herdrmon.fontUi", DEFAULT_UI_FONT));
 export const uiSize = () => (IS_CHECK ? DEFAULT_UI_SIZE : sizePref("herdrmon.fontUiSize", DEFAULT_UI_SIZE, 9, 20));
-export const pxSz = (n) => (IS_CHECK ? n : Math.max(8, Math.round((n * pixelSize()) / DEFAULT_PIXEL_SIZE)));
-export const uiSz = (n) => (IS_CHECK ? n : Math.max(8, Math.round((n * uiSize()) / DEFAULT_UI_SIZE)));
+export const pxSz = (n) => (IS_CHECK ? n : scaleFontSize(n, pixelSize(), FONT_DESIGN_SIZES.pixel));
+export const uiSz = (n) => (IS_CHECK ? n : scaleFontSize(n, uiSize(), FONT_DESIGN_SIZES.ui));
 
 export function edition(key) {
   const e = EDITIONS[key] ?? EDITIONS.emerald;
   return { ...e.ed, art: e.art, dir: `mods/herdrmon/art/${e.ed.key}` };
 }
 
+const activeColorway = () => colorway(IS_CHECK ? "green" : shared("herdrmon.trainerColor"));
+
 // The game's interface colours: white text windows with dark grey text and a light shadow,
-// the blue party screen, the HP bar's three colours and the status condition tags.
+// the blue party screen, the selected game colorway, HP colours and status condition tags.
 export const P = {
   paper: "#f8f8f8", ink: "#484848", shade: "#d0d0c8", line: "#303030",
   sea: "#286098", seaHi: "#3878b8", seaLo: "#183c68", slot: "#2a5890", slotLo: "#163460",
   pick: "#f87050", pickLo: "#a83820", cream: "#f8f8d8", creamLo: "#b8b088",
   hp: "#58d080", hpHi: "#70f8a8", hpMid: "#f8d038", hpLow: "#f85838", hpBack: "#506858",
-  emerald: "#38b870", emeraldLo: "#186840", night: "#0e1e1a", gold: "#f8d038",
+  get version() { return activeColorway().bright; },
+  get versionLo() { return activeColorway().chrome; },
+  get versionDim() { return activeColorway().dim; },
+  night: "#0e1e1a", gold: "#f8d038",
   working: "#58d080", blocked: "#f85838", done: "#f8d038", idle: "#9098b0",
 };
 
@@ -368,7 +374,7 @@ export const textWindow = (X, n, content) => div().relative().p(frameT() + 4).ch
 export function hpBar(ratio, w = 96) {
   const c = ratio > 0.5 ? P.hp : ratio > 0.2 ? P.hpMid : P.hpLow;
   return div().flex().items_center().gap(2).flex_none()
-    .child(div().font_family(pixelFont()).text_size(11).text_color(P.gold).child("HP"))
+    .child(div().font_family(pixelFont()).text_size(pxSz(11)).text_color(P.gold).child("HP"))
     .child(div().relative().w(w).h(8).bg(P.line).p(1)
       .child(div().h_full().bg(P.hpBack).child(div().h_full().w(Math.round((w - 2) * ratio)).bg(c))));
 }

@@ -33,7 +33,7 @@ export class PartyHead {
     // On macOS with titlebar: "none" outside native fullscreen, system traffic lights sit on the left.
     const macTraffic = w?.platform === "macos" && w?.titlebar === "none" && !w?.fullscreen;
     const gutter = macTraffic ? 74 : 10;
-    return div().id("hm-party-head").size_full().flex().items_center().justify_between().bg(P.emeraldLo)
+    return div().id("hm-party-head").size_full().flex().items_center().justify_between().bg(P.versionLo)
       .child(div().w(gutter).flex_none())
       .child(div().flex_1().min_w(0).flex().justify_center()
         .child(txt(X.region, { size: regionSize(), color: P.gold, shadow: P.line, font: regionFont(), scale: false })))
@@ -133,7 +133,7 @@ export default class Party {
 
   render() {
     if (checking()) {
-      return div().id("hm-party").size_full().p(6).bg(P.emeraldLo)
+      return div().id("hm-party").size_full().p(6).bg(P.versionLo)
         .child(div().size_full().flex().flex_col().gap(5).p(6).bg(P.sea)
           .child(this.title("team", "TEAM", "LITTLEROOT", "check fixture", false, "icons/agent.svg"))
           .child(div().id("hm-check-party-agent").px(8).py(5).bg(P.seaHi).border(2).border_color(P.gold).rounded(6)
@@ -209,7 +209,7 @@ export default class Party {
     const shutSpaces = !!this.shutSections.spaces;
 
     const wrapGuide = (el) => div().flex_none().ml(9).pl(7).py(1).border_l(2).border_color("#5aa0e6").flex().flex_col().child(el);
-    return div().size_full().pl(6).pt(6).pb(6).bg(P.emeraldLo)
+    return div().size_full().pl(6).pt(6).pb(6).bg(P.versionLo)
       .child(div().id("hm-party").size_full().flex().flex_col().gap(7).p(6).bg(P.sea).overflow_hidden()
         .track_focus(this.focus)
         .on_key_down((e, cx) => {
@@ -303,7 +303,7 @@ export default class Party {
           .child(svg(hasAgent ? "icons/agent.svg" : "icons/shell.svg").size(11).flex_none().text_color(anyFocused ? P.gold : "#a8c0d8"))
           .child(small(clip(tabTitle, 22), anyFocused ? P.gold : P.paper, 11.5)))
         .child(div().flex_none().px(4).py(1).bg(P.seaLo).border(1).border_color("#4a88c8").rounded(3)
-          .child(div().font_family(uiFont()).text_size(9.5).text_color("#c8dcf0").child(`${group.length} panes`))))
+          .child(div().font_family(uiFont()).text_size(uiSz(9.5)).text_color("#c8dcf0").child(`${group.length} panes`))))
       .children(group.map((p, i) => (p.kind === "agent"
         ? this.slot(p, anim, { title: paneTitleOf(p, i) })
         : this.townsperson(p, anim, { title: paneTitleOf(p, i) }))));
@@ -355,7 +355,7 @@ export default class Party {
           .when(p.subs.length > 0, (e) => e.child(div().flex_none().px(4).bg(P.seaLo).border(1).border_color(P.line).rounded(3)
             .child(small(`+${p.subs.length}`, P.gold, 10)))))
         .child(div().flex().items_center().gap(3).min_w(0)
-          .when(!!p.shiny, (e) => e.child(div().font_family(uiFont()).text_size(11).text_color(P.gold).flex_none().child("★")))
+          .when(!!p.shiny, (e) => e.child(div().font_family(uiFont()).text_size(uiSz(11)).text_color(P.gold).flex_none().child("★")))
           .child(small(`${upper(p.displaySpecies ?? p.species)} Lv ${p.level} · ${p.program?.name ?? "agent"}`, P.paper, 11.5))));
   }
 
@@ -391,7 +391,7 @@ export default class Party {
         .child(anim ? koMon.loop("opacity", { from: 0.45, to: 0.78, period: 1100 }) : koMon.opacity(0.65))
         .child(div().absolute().left(15).top(1).children(koStars(`hm-fko-st-${p.address}`, anim, 0.8)))
         .child(div().absolute().right(0).bottom(0).px(2).bg(P.blocked).border(1).border_color(P.line).rounded(2)
-          .child(div().font_family(uiFont()).text_size(8.5).text_color(P.paper).child("KO")))))
+          .child(div().font_family(uiFont()).text_size(uiSz(8.5)).text_color(P.paper).child("KO")))))
       .child(div().flex().flex_col().min_w(0).flex_1()
         .child(small(title, P.paper, 13))
         .child(small(statusLine, ko ? "#ffc0b4" : "#d4e8fc", 11.5)));

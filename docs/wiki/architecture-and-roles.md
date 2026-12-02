@@ -6,7 +6,7 @@ When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiate
 
 ## Layout Grid (`layouts/Herdrmon-Emerald.json`)
 
-- **Root**: horizontal row (`#186840`, `titlebar: "none"`, traffic lights at `[16, 19]`).
+- **Root**: horizontal row (neutral `#303030` gutter, `titlebar: "none"`, traffic lights at `[16, 19]`); mod-rendered chrome uses the selected Emerald/Ruby/Sapphire palette.
 - **Left column (`party`)**: `340 px` (`240–460` resizable bounds):
   - `party-head` (`40 px`, `window_drag: true`): `PartyHead`
   - `party-body`: `Party`
@@ -22,11 +22,11 @@ When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiate
 | `bar` | `bar.js` | Block | Map sign (opens Fly), responsive `tabsStrip` + `Tabs (N) ▾` overflow, weather text, pulsing `N needs you!` chip, active emulator pill (`▶`/`🔇 GB\|GBC\|GBA`), clickable `N working` pill (opens `Sanctuary`), missing-soundtrack chip, clock, `Herdrmon ▾` menu, `Settings` (leaves OS window management to the system). |
 | `party-head` | `party.js` (`PartyHead`) | Block | Centered `HOENN` header (`Silkscreen` 15 px by default, customizable family & size) with macOS non-fullscreen traffic-light clearance (`platform === "macos" && titlebar === "none" && !fullscreen`); shows `Fly` and `+ New` buttons when `spaces().length === 0`. |
 | `party` | `party.js` (`Party`) | Block | Collapsible `TEAM` (compact agent cards using overworld status animations instead of status tags: `heart` / `exclamation` bubbles, `zZz`, and type-based attack animations from `attacks.js`, plus split-pane `tabGroup`), `TOWNSFOLK` (shells, with fainted `KO` Pokémon indicator after an agent crash), and `SPACES` (worktree tree, PR badges, pins, animated `spaceStatus()` sprites, sort indicator, `Fly` / `+ New`, keyboard nav, drag-reorder in `Manual` sort, right-click menu). |
-| `world` | `world.js` | Block | Town map viewport, standalone agent Pokémon + sub-agents + wild Pokémon on verified walkable tiles (facing opponent when working, else facing trainer), single player trainer (`Brendan`/`May`, `Green`/`Red`/`Blue` outfit, same-town BFS running, cross-town Gen 3 Fly), townsfolk (with KO'd Pokémon beside them after an agent crash), level-up & evolution observer, emotes, weather, Rayquaza flyover, message box, and overworld-only speech bubbles (`speech.js`, with `Reply…` and `Open panes ▸` buttons inside bubbles). |
+| `world` | `world.js` | Block | Town map viewport, standalone agent Pokémon + sub-agents + wild Pokémon on verified walkable tiles (facing opponent when working, else facing trainer), single player trainer (`Brendan`/`May`, selected Emerald/Ruby/Sapphire palette, same-town BFS running, cross-town Gen 3 Fly), townsfolk (with KO'd Pokémon beside them after an agent crash), level-up & evolution observer, emotes, weather, Rayquaza flyover, message box, and overworld-only speech bubbles (`speech.js`, with `Reply…` and `Open panes ▸` buttons inside bubbles). |
 | `pane` | `pane.js` (`PaneHead`) | Pane header | Battle name box: partner icon, `★` if shiny, species + `Lv`, status chip (or townsperson + shell + `KO` badge after crash), tab/folder, split/zoom/close buttons; when hosting the active `herdrmon-emu` terminal in Tab mode, renders the emulator controls (`ROM`, `Save`, `Load`, speed, mute, `Keys`, `⧉ Win`, zoom, `✕`) via `emu.renderEmuControls()`. Supports `demo: true` for screenshots. |
 | `frame` | `main.js` (`Frame`) | Block | Crops one side (`top`/`bottom`/`left`/`right`) of the active text window frame (`1–20`). |
-| `options` | `options.js` | Popup | `Herdrmon ▾` settings menu: Soundtrack status/transport/volume, `Trainer` (`Brendan` / `May`), `Trainer color` (`Green` / `Red` / `Blue`), `Agent sprites…`, `Fonts…`, `Animations`, `Panes` (`Hidden` / `Split` / `Max`), `Sound effects` (`herdrmon.sfx`, default Off), `PRs & git fetch`, `Sort spaces`, `Window frame`, `Play ROM…`, `Key bindings…`. |
-| `fonts` | `fonts.js` | Dialog | Font customizer for Region title (`Silkscreen` 15 px default), Pixel text (`Pixelify Sans` 16 px), UI text (`Geist` 12 px), and layout Terminal font (`JetBrains Mono` 14 px) — both font families and editable sizes, backed by Herdr's `fonts()` picker. |
+| `options` | `options.js` | Popup | `Herdrmon ▾` settings menu: Soundtrack status/transport/volume, `Trainer` (Brendan / May sprite buttons), `Game color` (`Emerald` / `Ruby` / `Sapphire`, applied to trainer outfit and chrome), `Agent sprites…`, `Fonts…`, `Animations`, `Panes` (`Hidden` / `Split` / `Max`), `Sound effects` (`herdrmon.sfx`, default Off), `PRs & git fetch`, `Sort spaces`, `Window frame`, `Play ROM…`, `Key bindings…`. |
+| `fonts` | `fonts.js` | Dialog | Font customizer for Region title (`Silkscreen` 15 px default), Pixel text (`Silkscreen` 13 px), UI text (`Silkscreen` 10 px), and layout Terminal font (`JetBrains Mono` 14 px) — both font families and editable sizes, backed by Herdr's `fonts()` picker. |
 | `tracks` | `tracks.js` | Popup | Full soundtrack list, transport/volume controls, town theme button, and setup instructions when no soundtrack is indexed. |
 | `fly` | `fly.js` | Popup | Hoenn Town Map with interactive town badges, search filter (space, town, branch, PR), keyboard selection, animated `spaceStatus()` badges, and `space.select`. |
 | `sprites` | `sprites.js` | Dialog | Gen 1–3 Pokémon picker (#001–#386, memoized filter, paginated `24/page`, capped to `4` during `checking()`) and custom sprite uploader. |
@@ -41,7 +41,7 @@ When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiate
 ## Shared UI Kit (`mods/herdrmon/kit.js`)
 
 - Scale constants: `D = 2` (art is baked `×4` in `tools/build-art.mjs` and drawn at `×2` logical px for Retina sharpness).
-- Palette `P` and status condition tags `COND` (`PAR`, `SLP`, `LV↑`).
+- Palette `P`, including dynamic `version` / `versionLo` / `versionDim` getters backed by `appearance.js`, and status condition tags `COND` (`PAR`, `SLP`, `LV↑`).
 - Sprite helpers: `cell()`, `flick()` (clamped opacity loops `on`/`off` — no timers), `walker()`, `icon(X, species, hop, id, scale, shiny, face)`, `front(X, species, size, shiny)`, `customSprite()`, `partnerIcon()`, `effect()`, `spaceStatus()`, `renderAttack()` (`attacks.js` `MOVES_BY_TYPE` / `pickAttack()`), `koStars()`, `shinySparkle()`.
 - Frame helpers: `frameT()` (zoom-snapped `8 * D` thickness so `256:1` edge strips don't drift), `frame()`, `textWindow()`.
 - Platform helper: `openUrl(url)` (`window()?.platform` → `open` on macOS, `xdg-open` on Linux, `cmd /c start` on Windows).

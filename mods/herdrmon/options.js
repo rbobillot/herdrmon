@@ -2,9 +2,10 @@
 // Groups Soundtrack (current track + transport/volume + full list), Agent sprites,
 // Animations toggle, Window frame selector, and Key bindings in one menu.
 
-import { div } from "gpui-kit";
+import { div, image } from "gpui-kit";
 import { checking, closeOverlay, openOverlay, props, setShared, shared } from "herdr";
 import { P, animPref, clip, paneMode, setPaneMode, txt, uiFont, uiSz, upper } from "./kit.js";
+import { COLORWAYS, COLORWAY_KEYS, colorway } from "./appearance.js";
 import { netEnabled } from "./git.js";
 import { SPACE_SORTS } from "./spaces.js";
 import * as music from "./music.js";
@@ -74,10 +75,10 @@ export default class Options {
         .child(div().px(6).py(1).rounded(3).border(1).border_color(P.line).bg(P.seaLo)
           .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.gold).child(value)));
       return div().id("hm-options-menu").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
-        .child(div().px(10).py(5).bg(P.emeraldLo).border_b(2).border_color(P.line)
+        .child(div().px(10).py(5).bg(P.versionLo).border_b(2).border_color(P.line)
           .child(txt(`${X.title} SETTINGS`, { size: 13, color: P.paper, shadow: P.line })))
         .child(div().id("hm-opt-music-empty").px(10).py(6).bg(P.sea)
-          .child(div().font_family(ui).text_size(12.5).text_color(P.paper).child("Soundtrack · No soundtrack")))
+          .child(div().font_family(ui).text_size(uiSz(12.5)).text_color(P.paper).child("Soundtrack · No soundtrack")))
         .child(checkRow("hm-opt-net", "PRs & git fetch", "Off"))
         .child(checkRow("hm-opt-frame", "Window frame", "1 / 20"));
     }
@@ -86,13 +87,8 @@ export default class Options {
     const sfxOn = shared("herdrmon.sfx") === true;
     const netOn = netEnabled();
     const gender = shared("herdrmon.trainerGender") === "may" ? "may" : "brendan";
-    const c = shared("herdrmon.trainerColor");
-    const trainerColor = c === "red" || c === "blue" ? c : "green";
-    const TRAINER_COLORS = [
-      { key: "green", label: "Green", swatch: "#38b870" },
-      { key: "red", label: "Red", swatch: "#e84838" },
-      { key: "blue", label: "Blue", swatch: "#3888f8" },
-    ];
+    const trainerColor = colorway(shared("herdrmon.trainerColor")).key;
+    const TRAINER_COLORS = COLORWAY_KEYS.map((key) => COLORWAYS[key]);
     const stepTrainerColor = () => {
       const idx = TRAINER_COLORS.findIndex((x) => x.key === trainerColor);
       setShared("herdrmon.trainerColor", TRAINER_COLORS[(idx + 1) % TRAINER_COLORS.length].key);
@@ -127,14 +123,30 @@ export default class Options {
       .child(div().font_family(ui).text_size(uiSz(12.5)).text_color(P.paper).child(label))
       .when(!!right, (e) => e.child(right));
 
+    const trainerPill = (key, label) => {
+      const sprite = X.art.walkers[`${key}_${trainerColor}`] ?? X.art.walkers[`${key}_green`] ?? X.art.walkers.boy_1;
+      const frames = sprite.frames >= 9 ? sprite.frames + 3 : sprite.frames;
+      const preview = div().relative().w(sprite.fw).h(sprite.fh).flex_none().overflow_hidden()
+        .child(image(`${X.dir}/${sprite.file}`).absolute().left(0).top(0).w(frames * sprite.fw).h(sprite.fh));
+      return div().id(`hm-opt-tr-${key}`)
+        .w(38).h(38).flex().items_center().justify_center().rounded(4).border(1)
+        .border_color(gender === key ? P.gold : P.line).cursor_pointer()
+        .bg(gender === key ? P.pick : P.seaLo)
+        .hover((s) => s.bg(gender === key ? P.pick : P.seaHi).border_color(P.gold))
+        .on_mouse_down("left", stop)
+        .on_click((_e, cx) => { cx.stop_propagation(); setShared("herdrmon.trainerGender", key); })
+        .tooltip(label)
+        .child(preview);
+    };
+
     const musicBlock = () => {
       const ix = this.index;
       if (!ix) {
         return div().id("hm-opt-music-empty").px(10).py(6).bg(P.sea).flex().items_center().justify_between().gap(8)
           .when(this.loaded, (e) => e.cursor_pointer().hover((s) => s.bg(P.seaHi)).on_click(() => this.openTracks())
             .tooltip("Click to see how to add your soundtrack (single file, --tracks, or folder)"))
-          .child(div().font_family(ui).text_size(12.5).text_color(P.paper).child("Soundtrack"))
-          .child(div().font_family(ui).text_size(11).text_color(this.loaded ? P.gold : "#a8c0d8")
+          .child(div().font_family(ui).text_size(uiSz(12.5)).text_color(P.paper).child("Soundtrack"))
+          .child(div().font_family(ui).text_size(uiSz(11)).text_color(this.loaded ? P.gold : "#a8c0d8")
             .child(this.loaded ? "No soundtrack: see README ›" : "Loading…"));
       }
       const p = music.position(ix), t = ix.tracks[p.n];
@@ -147,10 +159,10 @@ export default class Options {
           .on_click(() => this.openTracks())
           .tooltip("Open full soundtrack list")
           .child(div().flex().items_center().gap(5).min_w(0).flex_1()
-            .child(div().font_family(ui).text_size(11).text_color(p.playing ? P.gold : "#a8c0d8").child(p.playing ? "▶" : "⏸"))
-            .child(div().font_family(ui).text_size(12).text_color(P.paper).truncate()
+            .child(div().font_family(ui).text_size(uiSz(11)).text_color(p.playing ? P.gold : "#a8c0d8").child(p.playing ? "▶" : "⏸"))
+            .child(div().font_family(ui).text_size(uiSz(12)).text_color(P.paper).truncate()
               .child(`${String(t.n).padStart(3, "0")} ${clip(upper(t.name), 22)}`)))
-          .child(div().font_family(ui).text_size(10.5).text_color(P.gold).flex_none().child("Tracks ›")))
+          .child(div().font_family(ui).text_size(uiSz(10.5)).text_color(P.gold).flex_none().child("Tracks ›")))
         .child(div().flex().items_center().justify_between().gap(6)
           .child(div().flex().items_center().gap(3)
             .child(pill("hm-opt-tr-prev", "⏮", (e, cx) => { cx.stop_propagation(); music.skip(ix, -1); }, { tip: "Previous track" }))
@@ -159,24 +171,24 @@ export default class Options {
           .child(div().flex().items_center().gap(3)
             .child(pill("hm-opt-tr-mute", speaker, (e, cx) => { cx.stop_propagation(); music.toggleMute(ix); }, { tip: muted ? "Unmute" : "Mute" }))
             .child(pill("hm-opt-tr-vdown", "−", (e, c) => { c.stop_propagation(); music.setVolume(ix, p.vol - 10, c); }, { tip: "Volume down" }))
-            .child(div().w(34).flex().justify_center().font_family(ui).text_size(11).text_color(muted ? "#88a8c8" : P.paper).child(`${p.vol}%`))
+            .child(div().w(34).flex().justify_center().font_family(ui).text_size(uiSz(11)).text_color(muted ? "#88a8c8" : P.paper).child(`${p.vol}%`))
             .child(pill("hm-opt-tr-vup", "+", (e, c) => { c.stop_propagation(); music.setVolume(ix, p.vol + 10, c); }, { tip: "Volume up" }))));
     };
 
     return div().id("hm-options-menu").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
       .track_focus(this.focus)
       .on_key_down((e) => { if (e.key === "escape") closeOverlay(props()?.overlay); })
-      .child(div().px(10).py(5).bg(P.emeraldLo).border_b(2).border_color(P.line)
+      .child(div().px(10).py(5).bg(P.versionLo).border_b(2).border_color(P.line)
         .child(txt(`${X.title} SETTINGS`, { size: 13, color: P.paper, shadow: P.line })))
       .child(musicBlock())
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-trainer", "Trainer",
         div().flex().items_center().gap(3)
-          .child(pill("hm-opt-tr-brendan", "Brendan", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.trainerGender", "brendan"); }, { active: gender === "brendan" }))
-          .child(pill("hm-opt-tr-may", "May", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.trainerGender", "may"); }, { active: gender === "may" })),
+          .child(trainerPill("brendan", "Brendan"))
+          .child(trainerPill("may", "May")),
         () => setShared("herdrmon.trainerGender", gender === "brendan" ? "may" : "brendan")).tooltip("Player trainer in the overworld (Brendan or May)"))
       .child(div().h(1).bg(P.seaLo))
-      .child(row("hm-opt-trainer-color", "Trainer color",
+      .child(row("hm-opt-trainer-color", "Game color",
         div().flex().items_center().gap(3)
           .children(TRAINER_COLORS.map((tc) => div().id(`hm-opt-tc-${tc.key}`)
             .flex().items_center().gap(4).px(6).py(1).rounded(3).border(1)
@@ -185,16 +197,16 @@ export default class Options {
             .hover((s) => s.bg(trainerColor === tc.key ? P.pick : P.seaHi).border_color(P.gold))
             .on_mouse_down("left", stop)
             .on_click((_e, cx) => { cx.stop_propagation(); setShared("herdrmon.trainerColor", tc.key); })
-            .child(div().w(7).h(7).rounded(4).bg(tc.swatch).border(1).border_color(P.line))
+            .child(div().w(7).h(7).rounded(4).bg(tc.bright).border(1).border_color(P.line))
             .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(tc.label)))),
-        stepTrainerColor).tooltip("Overworld outfit color for Brendan / May (Green, Red, or Blue)"))
+        stepTrainerColor).tooltip("Emerald, Ruby, or Sapphire colors for the trainer outfit and Herdrmon chrome"))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-sprites", "Agent sprites…",
-        div().font_family(ui).text_size(11).text_color("#d4e8fc").child("Gen 1–3 / custom"),
+        div().font_family(ui).text_size(uiSz(11)).text_color("#d4e8fc").child("Gen 1–3 / custom"),
         () => this.openSprites()))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-fonts", "Fonts…",
-        div().font_family(ui).text_size(11).text_color("#d4e8fc").child("Region / Pixel / UI / Term"),
+        div().font_family(ui).text_size(uiSz(11)).text_color("#d4e8fc").child("Region / Pixel / UI / Term"),
         () => this.openFonts()))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-anim", "Animations",
@@ -217,24 +229,24 @@ export default class Options {
       .child(row("hm-opt-sort", "Sort spaces",
         div().flex().items_center().gap(4)
           .child(pill("hm-opt-sort-prev", "◂", (_e, cx) => { cx.stop_propagation(); stepSort(-1); }))
-          .child(div().w(56).flex().justify_center().font_family(ui).text_size(11.5).text_color(P.paper).child(sortCur.label))
+          .child(div().w(56).flex().justify_center().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).child(sortCur.label))
           .child(pill("hm-opt-sort-next", "▸", (_e, cx) => { cx.stop_propagation(); stepSort(1); })),
         () => stepSort(1)).tooltip("Order of spaces: Manual, Recent, Name, or Status (pinned always stay first)"))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-frame", "Window frame",
         div().flex().items_center().gap(4)
           .child(pill("hm-opt-fr-prev", "◂", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.frame", ((n + 18) % 20) + 1); }))
-          .child(div().w(48).flex().justify_center().font_family(ui).text_size(11.5).text_color(P.paper).child(`${n} / 20`))
+          .child(div().w(48).flex().justify_center().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).child(`${n} / 20`))
           .child(pill("hm-opt-fr-next", "▸", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.frame", (n % 20) + 1); })),
         () => setShared("herdrmon.frame", (n % 20) + 1)))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-emu", "Play ROM…",
-        div().font_family(ui).text_size(11).text_color(shared(emu.EMU_KEY)?.terminal ? P.gold : "#d4e8fc")
+        div().font_family(ui).text_size(uiSz(11)).text_color(shared(emu.EMU_KEY)?.terminal ? P.gold : "#d4e8fc")
           .child(shared(emu.EMU_KEY)?.terminal ? `${shared(emu.EMU_KEY).system}: ${clip(shared(emu.EMU_KEY).name, 16)}` : "GB · GBC · GBA"),
         () => this.openEmulator()).tooltip("Play your own .gb / .gbc / .gba ROM inside Herdrmon"))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-keys", "Key bindings…",
-        div().font_family(ui).text_size(11).text_color("#d4e8fc").child("Shortcuts"),
+        div().font_family(ui).text_size(uiSz(11)).text_color("#d4e8fc").child("Shortcuts"),
         () => this.openKeys()));
   }
 }
