@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/rbobillot/herdrmon/compare/v0.16.1...v0.17.0) (2026-12-02)
+
+
+### Features
+
+* redesign Herdrmon settings navigation ([#75](https://github.com/rbobillot/herdrmon/issues/75)) ([4c12d77](https://github.com/rbobillot/herdrmon/commit/4c12d774ca9528195cbdb8383593fab7df956934))
+
 ## [0.16.1](https://github.com/rbobillot/herdrmon/compare/v0.16.0...v0.16.1) (2026-12-02)
 
 
