@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/rbobillot/herdrmon/compare/v0.17.0...v0.17.1) (2026-12-02)
+
+
+### Fixes
+
+* improve orange control contrast ([#77](https://github.com/rbobillot/herdrmon/issues/77)) ([22fc7d4](https://github.com/rbobillot/herdrmon/commit/22fc7d406b58d19755f19eb8f46477d4ebca47e4))
+
 ## [0.17.0](https://github.com/rbobillot/herdrmon/compare/v0.16.1...v0.17.0) (2026-12-02)
 
 
