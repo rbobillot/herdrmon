@@ -120,6 +120,10 @@ test("scene resolver keeps ordinary work in town and handles explicit scenes and
   ), "door");
   assert.equal(S.sceneTransitionMode(
     { spaceId: "a", mapKey: "gym", interior: true },
+    { spaceId: "a", mapKey: "center", interior: true },
+  ), "door");
+  assert.equal(S.sceneTransitionMode(
+    { spaceId: "a", mapKey: "gym", interior: true },
     { spaceId: "a", mapKey: "gym", interior: true },
   ), "same");
 });
