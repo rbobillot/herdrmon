@@ -71,8 +71,13 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 - **Custom sprites (`ctrl-shift-s`):** pick any Gen 1–3 Emerald Pokémon (#001–#386) or upload your
   own sprite image.
 - **Sub-agents & shells:** sub-agents follow their trainer; plain shells become townsfolk dressed
-  for the running binary (`build`, `test`, `nvim`, `git`, `docker`, `doctor`…) and show what's
-  running or idle.
+  for the running binary (`build`, `test`, `nvim`, `git`, `docker`, `doctor`…), arrive and leave
+  via Gen 3 Fly, and show head-level status bubbles (`...` while running, green `✓` on success,
+  `!` on failure, cleared once focused).
+- **Overworld-only mode (`ctrl-shift-h` / `ctrl-shift-z`):** switch `Panes` between `Hidden`,
+  `Split`, and `Max`. With panes hidden, the town expands full-height with non-overlapping speech
+  bubbles for agents and townsfolk, a **`Reply…`** popup (`ctrl-shift-e`), **`Open panes ▸`**
+  to jump back to terminals, and live shell output with green/red exit-code status.
 - **Pokémon states & legendary weather:** working battles wild Pokémon in tall grass; blocked
   pops `!` and **Needs you!**; done celebrates with `♥` and a level-up; idle sleeps (`zZz`).
   3+ working agents trigger Groudon's drought, 2+ blocked bring Kyogre's rain, and Rayquaza
@@ -83,13 +88,17 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 - **Town Map / Fly (`ctrl-shift-f`) & soundtrack:** jump across towns on an interactive Hoenn
   map, and play tracks from your own Emerald soundtrack MP3 inside **Herdrmon ▾**.
 
+![Full demo: Split mode, Overworld-only speech bubbles & Reply…, Options, Sprites, Town Map, and Rayquaza](docs/demo.gif)
+
+![Overworld-only mode (Hidden panes) with live agent & townsfolk speech bubbles](docs/overworld.png)
+
 ![Rayquaza crosses the sky over Petalburg, in text window frame 5](docs/rayquaza.gif)
 
 ![Customize any agent's Pokémon (Gen 1–3) or upload custom sprites](docs/sprites.png)
 
 ![Hoenn Town Map (Fly) with space status pins and worktrees](docs/fly.png)
 
-> Screenshots and the GIF use the layout's built-in demo cast (`demo: true`) rather than real
+> Screenshots and the GIFs use the layout's built-in demo cast (`demo: true`) rather than real
 > projects; `tools/screenshots.sh` retakes them in your Herdr window and restores your session.
 > See [DESIGN.md](DESIGN.md) for the full mapping, [RECIPE.md](RECIPE.md) for the layout brief,
 > [docs/wiki/](docs/wiki/index.md) for codebase docs, and [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
@@ -101,13 +110,14 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 
 | Where | Click | Does |
 |---|---|---|
-| Overworld | trainer or partner | focuses that agent (`agent.focus`) or shell pane (`pane.focus`) |
+| Overworld | trainer, Pokémon, or townsperson | focuses that agent (`agent.focus`) or shell pane (`pane.focus`); in `Hidden` panes mode, stays in the overworld without reopening panes |
+| Overworld speech bubble | `Reply…` / `Open panes ▸` / `×` | opens quick-reply popup (`hc send`), switches back to `Split` panes on that terminal, or dismisses the bubble |
 | Left column, `TEAM` / `TOWNSFOLK` | card / split tab header | focuses that agent, shell pane, or split tab |
 | Left column, `SPACES` | `Fly` / `+ New` / row / PR chip / `▸`/`▾` / pin | opens Fly, creates space, selects space, opens PR, folds worktrees, unpins; right-click opens space menu; drag reorders in Manual sort |
 | Left column header | `Fly` / `+ New` (when empty) | opens Fly or creates a new space |
 | Left column sections | `TEAM` / `TOWNSFOLK` / `SPACES` | collapses or expands section |
 | Top bar | map-name sign / tabs / `Tabs (N) ▾` / **N need(s) you!** | opens Fly, switches/creates tabs, focuses first blocked agent |
-| Top bar | **Herdrmon ▾** | Soundtrack controls & `Tracks ›`, Trainer (`Brendan` / `May`), Agent sprites, Fonts (families & sizes), Animations, Sound effects, PRs & git fetch, Sort spaces, Window frame (1–20), Key bindings |
+| Top bar | **Herdrmon ▾** | Soundtrack controls & `Tracks ›`, `Trainer` (`Brendan` / `May`), `Trainer color` (`Green` / `Red` / `Blue`), `Agent sprites…`, `Fonts…`, `Animations`, `Panes` (`Hidden` / `Split` / `Max`), `Sound effects`, `PRs & git fetch`, `Sort spaces`, `Window frame` (1–20), `Key bindings…` |
 | Top bar | **Settings** | opens Herdr settings (`app.settings`) |
 | Pane header | `▸` `▾` `□` `✕` | split right, split down, zoom, close |
 
@@ -122,14 +132,25 @@ Run via `herdr-app do herdrmon.<command>`, or merge [`KEYS.json`](KEYS.json) int
 | `ctrl-shift-.` / `ctrl-shift-,` | `herdrmon.next` / `herdrmon.prev` | next / previous track |
 | `ctrl-shift-m` | `herdrmon.tracks` | open full track list |
 | `ctrl-shift-y` | `herdrmon.theme` | play shown town's theme |
-| `ctrl-shift-f` | `herdrmon.fly` | open Hoenn Town Map (Fly) |
-| `ctrl-shift-s` | `herdrmon.sprites` | open agent Pokémon & custom sprite picker |
 | `ctrl-shift-up` / `ctrl-shift-down` | `herdrmon.volume_up` / `herdrmon.volume_down` | raise / lower volume (`ctrl-shift-0` for `herdrmon.mute`) |
-| `ctrl-shift-r` | `herdrmon.rayquaza` | summon Rayquaza's flyover |
-| `ctrl-shift-a` | `herdrmon.animations` | toggle animations |
-| `ctrl-shift-o` | `herdrmon.frame` | cycle window frame (1–20) |
-| `ctrl-shift-k` | `herdrmon.keys` | open key bindings popup |
+| `ctrl-shift-f` | `herdrmon.fly` | open Hoenn Town Map (Fly) |
+| `ctrl-shift-l` | `herdrmon.tabs` | open current space's tabs list |
+| `ctrl-shift-w` | `herdrmon.blocked` | jump to next waiting (`blocked`) agent |
+| `ctrl-shift-e` | `herdrmon.reply` | open quick-reply popup for focused agent/shell |
+| `ctrl-shift-h` | `herdrmon.overworld` | toggle overworld-only (`Hidden` ↔ `Split` panes) |
+| `ctrl-shift-z` | `herdrmon.panes` | cycle `Panes` (`Split` → `Hidden` → `Max`) |
 | `ctrl-shift-j` / `ctrl-shift-b` | `layout.toggle` (`world` / `party`) | show / hide overworld or left panel |
+| `ctrl-shift-g` | `herdrmon.options` | open Herdrmon settings menu |
+| `ctrl-shift-s` | `herdrmon.sprites` | open agent Pokémon & custom sprite picker |
+| `ctrl-shift-t` | `herdrmon.fonts` | open Fonts & sizes customizer |
+| `ctrl-shift-u` / `ctrl-shift-c` | `herdrmon.trainer` / `herdrmon.trainer_color` | toggle Brendan/May · cycle Green/Red/Blue outfit |
+| `ctrl-shift-d` | `herdrmon.sort` | cycle space sort (`Manual` / `Recent` / `Name` / `Status`) |
+| `ctrl-shift-a` | `herdrmon.animations` | toggle animations |
+| `ctrl-shift-x` | `herdrmon.sfx` | toggle sound effects (`done` / `blocked`) |
+| `ctrl-shift-n` | `herdrmon.net` | toggle PRs & git fetch |
+| `ctrl-shift-o` | `herdrmon.frame` | cycle window frame (1–20) |
+| `ctrl-shift-r` | `herdrmon.rayquaza` | summon Rayquaza's flyover |
+| `ctrl-shift-k` | `herdrmon.keys` | open key bindings popup |
 
 </details>
 

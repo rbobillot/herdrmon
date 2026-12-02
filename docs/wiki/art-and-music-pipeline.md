@@ -30,7 +30,7 @@ Supports three soundtrack formats:
 ## Install & Screenshots (`tools/install.mjs`, `tools/install.sh`, `tools/screenshots.sh`)
 
 - `tools/install.mjs` (wrapped by `tools/install.sh`): cross-platform Node installer (`--rebuild`, `--decomp <path>`, `--music <file-or-dir>`, `--tracks <file>`, `--edition <key>`). Auto-bakes art if `manifest.js` is missing or lacks `iconShiny`, `iconCols`, `walkVer`, `brendan_red`, or `fly_bird`; checks `<herdr-home>/herdrmon/music/` first (then `~/Music` and `~/Downloads`) for `*Emerald*Soundtrack*` or track folders and writes the index to `<herdr-home>/herdrmon/music/<edition>.json`; copies `mods/herdrmon/`, `layouts/`, and `themes/` into `$HERDR_APP_HOME` (`~/.config/herdr-app` or `%APPDATA%\herdr-app`).
-- `tools/screenshots.sh`: Injects `demo: true` into `bar`, `party-head`, `party`, `pane`, and `world` in a temporary `Herdrmon-Demo.json` layout, stages a simulated Claude Code session, shoots `preview.png`, `docs/sprites.png`, `docs/fly.png`, `docs/rayquaza.png`, and `docs/rayquaza.gif`, then restores the user's layout, space, and frame.
+- `tools/screenshots.sh`: Injects `demo: true` into `bar`, `party-head`, `party`, `pane`, and `world` in a temporary `Herdrmon-Demo.json` layout, stages a simulated Claude Code session, shoots `preview.png`, `docs/overworld.png` (`Hidden` panes speech-bubble view), `docs/sprites.png`, `docs/fly.png`, `docs/rayquaza.png`, `docs/rayquaza.gif`, and `docs/demo.gif` (full multi-scene walkthrough), then restores the user's layout, space, and frame.
 
 ## Related Pages
 

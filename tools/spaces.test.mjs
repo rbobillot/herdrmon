@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import * as S from "../mods/herdrmon/spaces.js";
 import { isShiny, SHINY_ODDS } from "../mods/herdrmon/shiny.js";
 import { MOVES_BY_TYPE, pickAttack } from "../mods/herdrmon/attacks.js";
+import { extractLastAgentMessage, extractShellCommandResult, formatSpeechSnippet } from "../mods/herdrmon/speech.js";
 import { TYPES } from "../mods/herdrmon/editions/pokedex.js";
 import { matchTrackFiles, parseAfinfoDuration, parseTimestamp, parseTracksFile, probeHeaderDuration } from "../tools/lib/music.mjs";
 import { lintWiki } from "../tools/wiki-lint.mjs";
@@ -288,4 +289,159 @@ test("play.sh ranges slices and plays multiple consecutive tracks without clobbe
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("extractLastAgentMessage parses Claude Code, Cursor Agent, and blocked prompts cleanly", () => {
+  const claude = [
+    "❯ let's just open an issue",
+    "",
+    "  Ran 1 shell command",
+    "",
+    "⏺ I opened the issue: [Issue #1](https://github.com/rbobillot/herdrmon/issues/1)",
+    "",
+    "  It records the CPU measurement and the plan.",
+    "",
+    "✻ Baked for 15s · done 1:24 AM",
+    "",
+    "※ recap: Old summary that should not override the real answer.",
+    "  ⎿  Read mods/herdrmon/bar.js (88 lines)",
+    "⏺ Compacted while idle, before the prompt cache expired · turn off in settings.json",
+    "────────────────────────────────────────────────────────",
+    "❯ simulate it",
+    "────────────────────────────────────────────────────────",
+    "  ⏵⏵ auto mode on (shift+tab to cycle)",
+  ].join("\n");
+  const claudeOut = extractLastAgentMessage(claude, { status: "done" });
+  assert.equal(claudeOut, "I opened the issue: Issue #1\nIt records the CPU measurement and the plan.");
+
+  const claudeBlocked = [
+    "⏺ Ready to apply the patch.",
+    "",
+    "Do you want to proceed with editing world.js?",
+    "❯ 1. Yes",
+    "  2. No",
+  ].join("\n");
+  assert.equal(extractLastAgentMessage(claudeBlocked, { status: "blocked" }), "Do you want to proceed with editing world.js?");
+
+  const cursor = [
+    "  $ hc ls --json",
+    "    {\"terminals\": []}",
+    "",
+    "  Finished Update body and wait for tests",
+    "",
+    "  On the current head (fa3adf3a):",
+    "  • Flyway applied all 22 migrations.",
+    "  • Spans still arrive in stg Datadog.",
+    "",
+    "  My offer from the last message still stands: want me to post a note?",
+    "",
+    "  Explored available MCP tools cursor · AwaitShell",
+    "  Waited for shell",
+    " ⢁⠊ Running  85.3k tokens",
+    " ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄",
+    "  → Add a follow-up",
+    " ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀",
+    "  Gemini 4 Hydrogen · 25.1% · 2 files edited   Run Everything",
+    "  ~/Perso/herdrmon · main",
+  ].join("\n");
+  const cursorOut = extractLastAgentMessage(cursor, { status: "working" });
+  assert.equal(
+    cursorOut,
+    "On the current head (fa3adf3a):\n• Flyway applied all 22 migrations.\n• Spans still arrive in stg Datadog.\nMy offer from the last message still stands: want me to post a note?",
+  );
+
+  const truncated = formatSpeechSnippet("Alpha beta gamma delta epsilon zeta eta theta iota kappa", 30);
+  assert.ok(truncated.length <= 30 && truncated.endsWith("…"));
+
+  const workingToolOnly = [
+    "  $ node --test tools/spaces.test.mjs",
+    "    ✔ all passed",
+    " ⠘⠤ Running  76.78k tokens",
+    " ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄",
+    "  → Add a follow-up",
+    " ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀",
+  ].join("\n");
+  assert.equal(extractLastAgentMessage(workingToolOnly, { status: "working" }), "Running: node --test tools/spaces.test.mjs");
+});
+
+test("extractShellCommandResult tracks running output, exit codes, and prompt stripping", () => {
+  const before = [
+    "~/herdrmon ❯ ls",
+    "AGENTS.md README.md",
+    "~/herdrmon ❯",
+  ].join("\n");
+
+  const running = [
+    "~/herdrmon ❯ ls",
+    "AGENTS.md README.md",
+    "~/herdrmon ❯ sleep 2 && ls; echo \"[exit:$?]\"",
+    "partial output",
+  ].join("\n");
+  assert.deepEqual(
+    extractShellCommandResult(before, running, "sleep 2 && ls", { tagged: true, busy: true }),
+    { finished: false, exitCode: null, output: "partial output" },
+  );
+
+  const ok = [
+    "~/herdrmon ❯ ls",
+    "AGENTS.md README.md",
+    "~/herdrmon ❯ echo hi; echo \"[exit:$?]\"",
+    "hi",
+    "[exit:0]",
+    "~/herdrmon ❯",
+  ].join("\n");
+  assert.deepEqual(
+    extractShellCommandResult(before, ok, "echo hi", { tagged: true, busy: false }),
+    { finished: true, exitCode: 0, output: "hi" },
+  );
+
+  const fail = [
+    "~/herdrmon ❯ ls",
+    "AGENTS.md README.md",
+    "~/herdrmon ❯ ls /nope; echo \"[exit:$?]\"",
+    "ls: /nope: No such file or directory",
+    "[exit:2]",
+    "~/herdrmon ❯",
+  ].join("\n");
+  assert.deepEqual(
+    extractShellCommandResult(before, fail, "ls /nope", { tagged: true, busy: false }),
+    { finished: true, exitCode: 2, output: "ls: /nope: No such file or directory" },
+  );
+
+  const repeatedBefore = [
+    "~/herdrmon ❯ echo hi; echo \"[exit:$?]\"",
+    "hi",
+    "[exit:0]",
+    "~/herdrmon ❯",
+  ].join("\n");
+  const repeatedAfter = [
+    repeatedBefore,
+    "~/herdrmon ❯ echo hi; echo \"[exit:$?]\"",
+    "hi2",
+    "[exit:1]",
+    "~/herdrmon ❯",
+  ].join("\n");
+  assert.deepEqual(
+    extractShellCommandResult(repeatedBefore, repeatedAfter, "echo hi", { tagged: true, busy: false }),
+    { finished: true, exitCode: 1, output: "hi2" },
+  );
+
+  assert.deepEqual(
+    extractShellCommandResult(before, [before, "~/herdrmon ❯ pwd", "/tmp", "~/herdrmon ❯"].join("\n"), "pwd", { tagged: false, busy: false }),
+    { finished: true, exitCode: null, output: "/tmp" },
+  );
+
+  // Output containing the command string itself must not truncate earlier output lines.
+  const echoSelfAfter = [
+    before,
+    "~/herdrmon ❯ test -d .; echo \"[exit:$?]\"",
+    "before line",
+    "test -d . mentioned in output",
+    "[exit:0]",
+    "~/herdrmon ❯",
+  ].join("\n");
+  assert.deepEqual(
+    extractShellCommandResult(before, echoSelfAfter, "test -d .", { tagged: true, busy: false }),
+    { finished: true, exitCode: 0, output: "before line\ntest -d . mentioned in output" },
+  );
 });

@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { checking, closeOverlay, openOverlay, props, setShared, shared } from "herdr";
-import { P, animPref, clip, txt, uiFont, uiSz, upper } from "./kit.js";
+import { P, animPref, clip, paneMode, setPaneMode, txt, uiFont, uiSz, upper } from "./kit.js";
 import { netEnabled } from "./git.js";
 import { SPACE_SORTS } from "./spaces.js";
 import * as music from "./music.js";
@@ -55,7 +55,7 @@ export default class Options {
   openKeys() {
     const id = props()?.overlay;
     closeOverlay(id);
-    openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 360, height: 420 });
+    openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 380, height: 500 });
   }
 
   render() {
@@ -81,6 +81,16 @@ export default class Options {
     const sortIdx = Math.max(0, SPACE_SORTS.findIndex((s) => s.key === sortKey));
     const sortCur = SPACE_SORTS[sortIdx];
     const stepSort = (delta) => setShared("herdrmon.sort", SPACE_SORTS[(sortIdx + delta + SPACE_SORTS.length) % SPACE_SORTS.length].key);
+    const PANE_MODES = [
+      { key: "hidden", label: "Hidden", tip: "Hide terminal panes (overworld only)" },
+      { key: "split", label: "Split", tip: "Show terminal panes and overworld together" },
+      { key: "maximized", label: "Max", tip: "Maximize terminal panes (hide overworld)" },
+    ];
+    const curPaneMode = paneMode();
+    const stepPaneMode = () => {
+      const idx = PANE_MODES.findIndex((m) => m.key === curPaneMode);
+      setPaneMode(PANE_MODES[(idx + 1) % PANE_MODES.length].key);
+    };
     const pill = (id, label, onClick, { active = false, tip = null } = {}) => div().id(id)
       .px(6).py(1).rounded(3).border(1).border_color(active ? P.gold : P.line).cursor_pointer()
       .bg(active ? P.pick : P.seaLo)
@@ -170,6 +180,11 @@ export default class Options {
       .child(row("hm-opt-anim", "Animations",
         pill("hm-opt-anim-pill", pref ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.animations", !pref); }, { active: pref }),
         () => setShared("herdrmon.animations", !pref)))
+      .child(div().h(1).bg(P.seaLo))
+      .child(row("hm-opt-panes", "Panes",
+        div().flex().items_center().gap(3)
+          .children(PANE_MODES.map((m) => pill(`hm-opt-pane-${m.key}`, m.label, (_e, cx) => { cx.stop_propagation(); setPaneMode(m.key); }, { active: curPaneMode === m.key, tip: m.tip }))),
+        stepPaneMode).tooltip("Terminal panes layout: Hidden (overworld only), Split (both), or Max (panes only)"))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-sfx", "Sound effects",
         pill("hm-opt-sfx-pill", sfxOn ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.sfx", !sfxOn); }, { active: sfxOn, tip: "Play Herdr attention sounds (done / blocked) on agent events" }),

@@ -201,7 +201,6 @@
             "px": 340
           },
           "min": 160,
-          "max": 640,
           "content": {
             "mod": "herdrmon",
             "props": {
