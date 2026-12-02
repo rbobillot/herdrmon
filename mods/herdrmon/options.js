@@ -8,6 +8,7 @@ import { P, animPref, clip, paneMode, setPaneMode, txt, uiFont, uiSz, upper } fr
 import { netEnabled } from "./git.js";
 import { SPACE_SORTS } from "./spaces.js";
 import * as music from "./music.js";
+import * as emu from "./emu.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 
@@ -55,7 +56,13 @@ export default class Options {
   openKeys() {
     const id = props()?.overlay;
     closeOverlay(id);
-    openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 380, height: 500 });
+    openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 380, height: 540 });
+  }
+
+  openEmulator() {
+    const id = props()?.overlay;
+    closeOverlay(id);
+    emu.openEmulatorLauncher(this.X);
   }
 
   render() {
@@ -207,6 +214,11 @@ export default class Options {
           .child(div().w(48).flex().justify_center().font_family(ui).text_size(11.5).text_color(P.paper).child(`${n} / 20`))
           .child(pill("hm-opt-fr-next", "▸", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.frame", (n % 20) + 1); })),
         () => setShared("herdrmon.frame", (n % 20) + 1)))
+      .child(div().h(1).bg(P.seaLo))
+      .child(row("hm-opt-emu", "Play ROM…",
+        div().font_family(ui).text_size(11).text_color(shared(emu.EMU_KEY)?.terminal ? P.gold : "#d4e8fc")
+          .child(shared(emu.EMU_KEY)?.terminal ? `${shared(emu.EMU_KEY).system}: ${clip(shared(emu.EMU_KEY).name, 16)}` : "GB · GBC · GBA"),
+        () => this.openEmulator()).tooltip("Play your own .gb / .gbc / .gba ROM inside Herdrmon"))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-keys", "Key bindings…",
         div().font_family(ui).text_size(11).text_color("#d4e8fc").child("Shortcuts"),

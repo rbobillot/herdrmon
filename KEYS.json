@@ -28,6 +28,7 @@
     "ctrl-shift-n": "herdrmon.net",
     "ctrl-shift-o": "herdrmon.frame",
     "ctrl-shift-r": "herdrmon.rayquaza",
+    "ctrl-shift-i": "herdrmon.emulator",
     "ctrl-shift-k": "herdrmon.keys"
   }
 }

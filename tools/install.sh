@@ -7,6 +7,7 @@
 #   tools/install.sh --music <file-or-dir>  index a soundtrack file or folder of track files
 #   tools/install.sh --tracks <file>        YouTube-chapter timestamps file for --music <file>
 #   tools/install.sh --edition <key>        edition key for --music (default: emerald)
+#   tools/install.sh --emulator             build and install the optional GB/GBC/GBA emulator
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 command -v node >/dev/null || { echo "node is needed to install Herdrmon (https://nodejs.org)" >&2; exit 1; }
