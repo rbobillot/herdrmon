@@ -9,7 +9,7 @@ description = "GB / GBC / GBA terminal emulator frontend for Herdrmon, powered b
 [dependencies]
 cpal = "0.16"
 crossterm = "0.29"
-miniz_oxide = "0.8"
+miniz_oxide = "0.9"
 signal-hook = "0.3"
 termboy-core = "0.5.0"
 termboy-gb = "0.5.0"
