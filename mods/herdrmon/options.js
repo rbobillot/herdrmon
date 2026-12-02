@@ -118,7 +118,7 @@ export default class Options {
       .on_mouse_down("left", stop)
       .when(!!tip, (e) => e.tooltip(tip))
       .on_click(onClick)
-      .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(label));
+      .child(div().font_family(ui).text_size(uiSz(11)).text_color(active ? P.line : P.paper).child(label));
 
     const row = (id, label, right, onClick) => div().id(id)
       .flex().items_center().justify_between().gap(8).px(10).py(6).cursor_pointer()
@@ -151,7 +151,7 @@ export default class Options {
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); setShared("herdrmon.trainerColor", tc.key); })
       .child(div().w(7).h(7).rounded(4).bg(tc.bright).border(1).border_color(P.line))
-      .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(tc.label));
+      .child(div().font_family(ui).text_size(uiSz(11)).text_color(trainerColor === tc.key ? P.line : P.paper).child(tc.label));
 
     const gameColorControls = compactColorPicker
       ? div().flex().items_center().gap(3)
@@ -211,7 +211,7 @@ export default class Options {
         .tooltip(section.description)
         .child(icon(X, section.species, false, `hm-opt-section-${section.id}-icon`, 0.5))
         .child(div().min_w(0).truncate().font_family(ui).text_size(uiSz(10.5))
-          .text_color(active ? P.gold : P.paper).child(section.label));
+          .text_color(active ? P.line : P.paper).child(section.label));
     };
 
     const sections = {

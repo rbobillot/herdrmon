@@ -21,14 +21,14 @@ const miniBtn = (id, label, onClick, { active = false, tip = null } = {}) => div
   .on_mouse_down("left", stop)
   .when(!!tip, (e) => e.tooltip(tip))
   .on_click(onClick)
-  .child(div().font_family(uiFont()).text_size(uiSz(10.5)).text_color(P.paper).child(label));
+  .child(div().font_family(uiFont()).text_size(uiSz(10.5)).text_color(active ? P.line : P.paper).child(label));
 const actionBtn = (id, label, onClick, { tip = null } = {}) => div().id(id).flex_none().px(8).py(2)
   .bg(P.pick).border(2).border_color(P.pickLo).rounded(4).cursor_pointer()
   .hover((s) => s.bg("#f88830").border_color(P.gold))
   .on_mouse_down("left", stop)
   .when(!!tip, (e) => e.tooltip(tip))
   .on_click(onClick)
-  .child(div().font_family(uiFont()).font_semibold().text_size(uiSz(11.5)).text_color(P.paper).child(label));
+  .child(div().font_family(uiFont()).font_semibold().text_size(uiSz(11.5)).text_color(P.line).child(label));
 
 export class PartyHead {
   init(pr, X) { this.X = X; this.demo = !!pr.demo; }
