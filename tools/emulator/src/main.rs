@@ -23,8 +23,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crossterm::event::{
-    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, KeyboardEnhancementFlags,
-    PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+    self, DisableFocusChange, EnableFocusChange, Event, KeyCode, KeyEvent, KeyEventKind,
+    KeyModifiers, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags,
+    PushKeyboardEnhancementFlags,
 };
 use crossterm::{cursor, execute, terminal};
 use termboy_core::{Buttons, Core, Rgb};
@@ -568,7 +569,8 @@ impl TerminalGuard {
             std::io::stdout(),
             terminal::EnterAlternateScreen,
             cursor::Hide,
-            terminal::Clear(terminal::ClearType::All)
+            terminal::Clear(terminal::ClearType::All),
+            EnableFocusChange
         )?;
         let mut o = std::io::stdout();
         write!(o, "\x1b[?1007l")?;
@@ -577,7 +579,8 @@ impl TerminalGuard {
             execute!(
                 std::io::stdout(),
                 PushKeyboardEnhancementFlags(
-                    KeyboardEnhancementFlags::REPORT_EVENT_TYPES
+                    KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+                        | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
                         | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES
                 )
             )?;
@@ -595,6 +598,7 @@ impl Drop for TerminalGuard {
         }
         let _ = execute!(
             std::io::stdout(),
+            DisableFocusChange,
             cursor::Show,
             terminal::LeaveAlternateScreen
         );
@@ -608,6 +612,7 @@ fn install_panic_hook() {
         let _ = execute!(
             std::io::stdout(),
             PopKeyboardEnhancementFlags,
+            DisableFocusChange,
             cursor::Show,
             terminal::LeaveAlternateScreen
         );
@@ -993,6 +998,10 @@ fn run_game<C: Core>(
                     }
                 }
                 Ok(Event::Key(k)) => input.handle(&k, now),
+                Ok(Event::FocusLost) => {
+                    input.release_all();
+                    rewind_key.release();
+                }
                 Ok(Event::Resize(..)) => renderer.invalidate(),
                 _ => {}
             }
@@ -1083,6 +1092,9 @@ fn run_game<C: Core>(
                     audio.push(&mut audio_buf);
                 }
                 rewind.record(|| core.save_state());
+            }
+            if due > 0 {
+                input.consume_latched();
             }
             next_emu += frame_dt * due;
         }

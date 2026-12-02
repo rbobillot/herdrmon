@@ -2,7 +2,7 @@
 // commands is bound to in keys.json, read live from Herdr, and "not bound" for the ones that aren't.
 
 import { div } from "gpui-kit";
-import { checking, keys } from "herdr";
+import { checking, keys, props } from "herdr";
 import { P, txt, uiFont } from "./kit.js";
 import { emuControlRows } from "./emu.js";
 
@@ -48,12 +48,31 @@ const GLYPH = { ctrl: "⌃", shift: "⇧", alt: "⌥", cmd: "⌘", super: "⌘",
 const pretty = (k) => k.split("-").map((p, i, all) => GLYPH[p.toLowerCase()] ?? (i === all.length - 1 || p.length ? p.toUpperCase() : p)).join("");
 
 export default class Keys {
-  init(pr, X) { this.X = X; this.demo = !!pr.demo; }
+  init(pr, X) { this.X = X; this.demo = !!pr.demo; this.scope = pr.scope ?? "all"; }
 
   render() {
     const X = this.X;
+    const scope = props()?.scope ?? this.scope ?? "all";
     // Herdrmon's own layout section first, then any other that binds the same action.
     const ui = uiFont();
+    const emuRows = checking() ? emuControlRows().slice(0, 2) : emuControlRows();
+    const emuRow = ([label, k], i) => div().id(`hm-key-emu-${i}`).flex().items_center().gap(8).px(10).py(4).bg(i % 2 ? "#24578c" : P.sea)
+      .child(div().flex_1().min_w(0).truncate().font_family(ui).text_size(12.5).text_color(P.paper).child(label))
+      .child(div().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
+        .child(div().font_family(ui).text_size(12.5).text_color(P.gold).child(k)));
+
+    if (scope === "emu") {
+      return div().id("hm-keys").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
+        .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
+          .child(txt("EMULATOR KEYS", { size: 16, color: P.paper, shadow: P.line }))
+          .child(div().font_family(ui).text_size(11.5).text_color("#d4e8fc").child("GB · GBC · GBA")))
+        .child(div().flex_1().min_h(0).overflow_y_scroll()
+          .children(emuRows.map(emuRow)))
+        .child(div().px(10).py(6).bg(P.seaLo).border_t(2).border_color(P.line)
+          .child(div().font_family(ui).text_size(11.5).text_color("#d4e8fc").whitespace_normal()
+            .child("Remap buttons in ~/.config/herdr-app/keys.json with \"herdrmon.emu_<btn>\" (a, b, start, select, up, down, left, right, l, r). Click inside the game screen when playing in Window mode.")));
+    }
+
     const all = this.demo ? [] : (keys() ?? []).map((b) => ({ ...b, a: typeof b.action === "string" ? b.action : JSON.stringify(b.action) }));
     const find = (m) => all.filter((b) => m(b.a)).sort((a, b) => (/herdrmon/i.test(b.section) ? 1 : 0) - (/herdrmon/i.test(a.section) ? 1 : 0));
     const rows = ROWS.map(([label, m]) => [label, find(m)]);
@@ -64,11 +83,6 @@ export default class Keys {
         ? div().flex().gap(4).children(b.slice(0, 2).map((x) => div().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
           .child(div().font_family(ui).text_size(13).text_color(P.gold).child(pretty(x.keys)))))
         : div().font_family(ui).text_size(12).text_color("#a8c0d8").child("not bound"));
-    const emuRows = checking() ? emuControlRows().slice(0, 2) : emuControlRows();
-    const emuRow = ([label, k], i) => div().id(`hm-key-emu-${i}`).flex().items_center().gap(8).px(10).py(4).bg(i % 2 ? "#24578c" : P.sea)
-      .child(div().flex_1().min_w(0).truncate().font_family(ui).text_size(12.5).text_color(P.paper).child(label))
-      .child(div().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
-        .child(div().font_family(ui).text_size(12.5).text_color(P.gold).child(k)));
     return div().id("hm-keys").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
       .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
         .child(txt(`${X.title} KEYS`, { size: 16, color: P.paper, shadow: P.line }))

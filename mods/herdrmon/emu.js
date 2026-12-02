@@ -4,7 +4,7 @@
 // All battery saves, save states, and screenshots stay under `<appHome()>/herdrmon/saves/`.
 
 import { div } from "gpui-kit";
-import { appHome, checking, closeOverlay, exec, hc, keys, openOverlay, pickFiles, props, readTextFile, run, setShared, shared, spaces, terminals, window, writeTextFile } from "herdr";
+import { appHome, checking, closeOverlay, exec, focused, hc, keys, openOverlay, pickFiles, props, readTextFile, run, setShared, shared, spaces, terminals, window, writeTextFile } from "herdr";
 import { P, animPref, clip, frame, frameT, paneMode, setPaneMode, txt, uiFont, uiSz, upper } from "./kit.js";
 import * as music from "./music.js";
 
@@ -129,7 +129,9 @@ export function emuControlRows(prefs = emuPrefs()) {
     ["L / R (GBA)", `${fmtKey(k.l)} / ${fmtKey(k.r)}`],
     ["Save / Load state", "1–0 / ⇧1–0"],
     ["Speed (0.5×–4×)", "+ / −"],
-    ["Mute / Rewind / Menu", "M / ⌫ / ESC"],
+    ["Mute / Rewind", "M / ⌫"],
+    ["Screenshot / Clip", "P / R"],
+    ["Pause Menu", "ESC"],
   ];
 }
 
@@ -344,8 +346,50 @@ export async function dockToTab(X) {
   setShared(EMU_KEY, { ...cur, overlayId: null, mode: "tab" });
 }
 
+export async function undockToWindow(X) {
+  const cur = shared(EMU_KEY);
+  if (!cur?.terminal) return;
+  run("terminal.park", { terminal: cur.terminal });
+  enterWindowQuietMode();
+  const overlayId = openFramedWindow(X, cur.terminal, cur.system);
+  setShared(EMU_KEY, { ...cur, overlayId, mode: "window" });
+}
+
 export function openEmulatorLauncher(X) {
   openOverlay({ mod: "herdrmon", props: { role: "emulator", edition: X.key }, kind: "dialog", modal: true, width: 640, height: 560 });
+}
+
+export function openEmuKeys(X) {
+  openOverlay({ mod: "herdrmon", props: { role: "keys", edition: X.key, scope: "emu" }, kind: "popup", width: 380, height: 470 });
+}
+
+export function renderEmuControls(X, cur, { demo = false, inTab = false, pane = null, zoomed = false } = {}) {
+  const ui = uiFont();
+  const idPfx = inTab ? `hm-emu-tab-${pane ?? "p"}` : "hm-emu";
+  const btn = (id, label, onClick, { tip = null, active = false } = {}) => div().id(id).flex_none().px(6).py(1).rounded(3)
+    .bg(active ? P.pick : P.seaLo).border(1).border_color(active ? P.gold : P.line).cursor_pointer()
+    .hover((s) => s.bg(active ? P.pick : P.sea).border_color(P.gold))
+    .on_mouse_down("left", stop)
+    .when(!!tip, (e) => e.tooltip(tip))
+    .on_click(onClick)
+    .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(label));
+  const sendAndSync = (cmd) => (_e, c) => {
+    if (demo) return;
+    sendCtrl(cmd);
+    c.timer.after(120, (tc) => { syncEmulator(X).then(() => { try { tc.notify(); } catch {} }); });
+  };
+
+  return div().flex().items_center().gap(4).flex_none()
+    .child(btn(`${idPfx}-rom`, "ROM", () => { if (!demo) openEmulatorLauncher(X); }, { tip: "Switch ROM or emulator settings" }))
+    .child(btn(`${idPfx}-save`, "Save", () => { if (!demo) sendCtrl("save:1"); }, { tip: "Quick save state (slot 1)" }))
+    .child(btn(`${idPfx}-load`, "Load", () => { if (!demo) sendCtrl("load:1"); }, { tip: "Quick load state (slot 1)" }))
+    .child(btn(`${idPfx}-spd`, `${cur.speed || 1}×`, sendAndSync("speed_up"), { tip: "Cycle speed (+ / - in game)" }))
+    .child(btn(`${idPfx}-mute`, cur.muted ? "🔇" : "🔊", sendAndSync("toggle_mute"), { active: !!cur.muted, tip: cur.muted ? "Unmute" : "Mute" }))
+    .child(btn(`${idPfx}-keys`, "Keys", () => { if (!demo) openEmuKeys(X); }, { tip: "View emulator controls" }))
+    .when(!inTab, (e) => e.child(btn(`${idPfx}-tab`, "⧉ Tab", () => { if (!demo) dockToTab(X); }, { tip: "Move game into a tab next to your agents" })))
+    .when(inTab, (e) => e.child(btn(`${idPfx}-win`, "⧉ Win", () => { if (!demo) undockToWindow(X); }, { tip: "Pop out into a floating Frame N window" })))
+    .when(inTab && !!pane, (e) => e.child(btn(`${idPfx}-zoom`, zoomed ? "▫" : "□", () => { if (!demo) run("pane.zoom", { pane }); }, { tip: zoomed ? "Restore split view" : "Zoom emulator pane" })))
+    .child(btn(`${idPfx}-close`, "✕", () => { if (!demo) stopEmulator(X); }, { tip: "Save & close emulator" }));
 }
 
 // ---- Role: "emu-bar" (draggable Frame N top bar on the floating emulator window) ----------------
@@ -368,14 +412,8 @@ export class EmuBar {
     const cur = this.demo
       ? { name: "Pokemon - Version Emeraude", system: "GBA", muted: false, speed: 1 }
       : (shared(EMU_KEY) ?? { name: "Emulator", system: "GBA", muted: false, speed: 1 });
+    const hasFocus = this.demo || focused()?.terminal === cur.terminal;
     const t = frameT();
-    const btn = (id, label, onClick, { tip = null, active = false } = {}) => div().id(id).flex_none().px(6).py(1).rounded(3)
-      .bg(active ? P.pick : P.seaLo).border(1).border_color(active ? P.gold : P.line).cursor_pointer()
-      .hover((s) => s.bg(active ? P.pick : P.sea).border_color(P.gold))
-      .on_mouse_down("left", stop)
-      .when(!!tip, (e) => e.tooltip(tip))
-      .on_click(onClick)
-      .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(label));
 
     return div().id("hm-emu-bar").size_full().relative().overflow_hidden().bg(P.emeraldLo)
       // Top frame strip matching the user's Frame N across the whole width
@@ -384,16 +422,11 @@ export class EmuBar {
         .child(div().flex().items_center().gap(6).min_w(0).flex_1()
           .child(div().flex_none().px(5).py(1).rounded(3).bg(P.seaLo).border(1).border_color(P.gold)
             .child(div().font_family(ui).text_size(uiSz(10)).text_color(P.gold).child(cur.system || "GBA")))
-          .child(div().min_w(0).truncate().child(txt(clip(upper(cur.name || "GAME"), 26), { size: 13, color: P.paper, shadow: P.line }))))
-        .child(div().flex().items_center().gap(4).flex_none()
-          .child(btn("hm-emu-rom", "ROM", () => { if (!this.demo) openEmulatorLauncher(X); }, { tip: "Switch ROM or emulator settings" }))
-          .child(btn("hm-emu-save", "Save", () => { if (!this.demo) sendCtrl("save:1"); }, { tip: "Quick save state (slot 1)" }))
-          .child(btn("hm-emu-load", "Load", () => { if (!this.demo) sendCtrl("load:1"); }, { tip: "Quick load state (slot 1)" }))
-          .child(btn("hm-emu-spd", `${cur.speed || 1}×`, () => { if (!this.demo) sendCtrl("speed_up"); }, { tip: "Cycle speed (+ / - in game)" }))
-          .child(btn("hm-emu-mute", cur.muted ? "🔇" : "🔊", () => { if (!this.demo) sendCtrl("toggle_mute"); }, { active: !!cur.muted, tip: cur.muted ? "Unmute" : "Mute" }))
-          .child(btn("hm-emu-keys", "Keys", () => { if (!this.demo) openOverlay({ mod: "herdrmon", props: { role: "keys", edition: X.key }, kind: "popup", width: 380, height: 540 }); }, { tip: "View controls" }))
-          .child(btn("hm-emu-tab", "⧉ Tab", () => { if (!this.demo) dockToTab(X); }, { tip: "Move game into a tab next to your agents" }))
-          .child(btn("hm-emu-close", "✕", () => { if (!this.demo) stopEmulator(X); }, { tip: "Save & close emulator" }))));
+          .child(div().min_w(0).truncate().child(txt(clip(upper(cur.name || "GAME"), 26), { size: 13, color: P.paper, shadow: P.line })))
+          .when(!hasFocus, (e) => e.child(div().flex_none().px(5).py(1).rounded(3).bg("#6b4c00").border(1).border_color(P.gold)
+            .tooltip("Click inside the game screen so keyboard controls reach the emulator")
+            .child(div().font_family(ui).text_size(uiSz(10)).text_color(P.gold).child("Click game to focus")))))
+        .child(renderEmuControls(X, cur, { demo: this.demo, inTab: false })));
   }
 }
 

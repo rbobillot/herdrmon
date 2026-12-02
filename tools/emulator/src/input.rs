@@ -17,6 +17,7 @@ pub struct Input {
     enhanced: bool,
     keymap: HashMap<KeyCode, Buttons>,
     held: Buttons,                // enhanced mode state
+    latched: Buttons,             // enhanced mode: presses seen since last rendered frame
     timers: [Option<Instant>; 16], // fallback: last event per button bit
 }
 
@@ -98,7 +99,13 @@ pub fn parse_keys(spec: &str) -> Option<HashMap<KeyCode, Buttons>> {
 
 impl Input {
     pub fn new(enhanced: bool, keymap: HashMap<KeyCode, Buttons>) -> Self {
-        Self { enhanced, keymap, held: Buttons::default(), timers: [None; 16] }
+        Self {
+            enhanced,
+            keymap,
+            held: Buttons::default(),
+            latched: Buttons::default(),
+            timers: [None; 16],
+        }
     }
 
     /// Whether the kitty keyboard protocol is active (real press/release).
@@ -108,9 +115,10 @@ impl Input {
     }
 
     fn map(&self, code: KeyCode) -> Option<Buttons> {
-        // case-insensitive chars: look up lowercased
+        // case-insensitive chars: look up lowercased; treat Shift+Tab (BackTab) as Tab
         let code = match code {
             KeyCode::Char(c) => KeyCode::Char(c.to_ascii_lowercase()),
+            KeyCode::BackTab => KeyCode::Tab,
             other => other,
         };
         self.keymap.get(&code).copied()
@@ -120,7 +128,11 @@ impl Input {
         let Some(b) = self.map(key.code) else { return };
         if self.enhanced {
             match key.kind {
-                KeyEventKind::Press | KeyEventKind::Repeat => self.held = self.held.with(b),
+                KeyEventKind::Press => {
+                    self.held = self.held.with(b);
+                    self.latched = self.latched.with(b);
+                }
+                KeyEventKind::Repeat => self.held = self.held.with(b),
                 KeyEventKind::Release => self.held = Buttons(self.held.0 & !b.0),
             }
         } else if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
@@ -130,7 +142,7 @@ impl Input {
 
     pub fn buttons(&self, now: Instant) -> Buttons {
         if self.enhanced {
-            return self.held;
+            return self.held.with(self.latched);
         }
         let mut out = Buttons::default();
         for (bit, timer) in self.timers.iter().enumerate() {
@@ -141,6 +153,12 @@ impl Input {
             }
         }
         out
+    }
+
+    /// Clear the 1-frame press latch once at least one emulated frame has
+    /// sampled `buttons()`.
+    pub fn consume_latched(&mut self) {
+        self.latched = Buttons::default();
     }
 
     /// `(action, key)` rows for the face/shoulder buttons, read from the live
@@ -167,9 +185,10 @@ impl Input {
     }
 
     /// Clear all held/timed button state — called on resume from the pause menu
-    /// so a direction held when the menu opened doesn't carry into the game.
+    /// or terminal focus loss so a held button doesn't stay stuck.
     pub fn release_all(&mut self) {
         self.held = Buttons::default();
+        self.latched = Buttons::default();
         self.timers = [None; 16];
     }
 }
@@ -204,6 +223,11 @@ impl HoldKey {
         } else {
             self.last.is_some_and(|t| now.duration_since(t) < HOLD)
         }
+    }
+
+    pub fn release(&mut self) {
+        self.held = false;
+        self.last = None;
     }
 }
 
@@ -255,6 +279,7 @@ mod tests {
         input.handle(&press(KeyCode::Char('z')), t0);
         let b = input.buttons(t0 + Duration::from_secs(60)); // no time decay
         assert!(b.contains(Buttons::LEFT) && b.contains(Buttons::B));
+        input.consume_latched();
         input.handle(&release(KeyCode::Left), t0);
         let b = input.buttons(t0);
         assert!(!b.contains(Buttons::LEFT) && b.contains(Buttons::B));
@@ -341,5 +366,28 @@ mod tests {
         let t0 = Instant::now();
         input.handle(&press(KeyCode::Char('q')), t0);
         assert_eq!(input.buttons(t0), Buttons::default());
+    }
+
+    #[test]
+    fn enhanced_latches_quick_tap_until_consumed() {
+        let mut input = Input::new(true, default_keymap());
+        let t0 = Instant::now();
+        // Press and release arriving in the same poll batch before frame runs
+        input.handle(&press(KeyCode::Char('x')), t0);
+        input.handle(&release(KeyCode::Char('x')), t0);
+        assert!(input.buttons(t0).contains(Buttons::A));
+        input.consume_latched();
+        assert!(!input.buttons(t0).contains(Buttons::A));
+    }
+
+    #[test]
+    fn enhanced_backtab_maps_to_tab_select() {
+        let mut input = Input::new(true, default_keymap());
+        let t0 = Instant::now();
+        input.handle(&press(KeyCode::BackTab), t0);
+        assert!(input.buttons(t0).contains(Buttons::SELECT));
+        input.handle(&release(KeyCode::BackTab), t0);
+        input.consume_latched();
+        assert!(!input.buttons(t0).contains(Buttons::SELECT));
     }
 }
