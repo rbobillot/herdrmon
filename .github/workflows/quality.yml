@@ -24,6 +24,7 @@ jobs:
         run: |
           node tools/gallery-audit.mjs
           node -e 'const fs=require("fs"),cp=require("child_process"); for(const f of cp.execFileSync("git",["ls-files","*.json"],{encoding:"utf8"}).trim().split(/\n/).filter(Boolean)) JSON.parse(fs.readFileSync(f,"utf8"));'
+          test -f layouts/herdrmon.svg
           test -f layouts/Herdrmon-Emerald.svg
       - name: JavaScript syntax and tests
         run: |

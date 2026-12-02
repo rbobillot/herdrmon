@@ -63,6 +63,12 @@ export function soundtrackInDataDir(dir, entries) {
   return audio.length > 1 ? dir : (audio[0] ?? "");
 }
 
+export function layoutFilesForInstall(destLayouts, exists = existsSync) {
+  const canonical = ["herdrmon.json", "herdrmon.svg"];
+  const legacy = ["Herdrmon-Emerald.json", "Herdrmon-Emerald.svg"];
+  return legacy.some((name) => exists(join(destLayouts, name))) ? [...canonical, ...legacy] : canonical;
+}
+
 function lstatIfPresent(path) {
   try {
     return lstatSync(path);
@@ -252,13 +258,31 @@ export function copyMerge(srcDir, dstDir) {
   copyMergeContents(srcDir, dstDir, boundary);
 }
 
+export function copySelectedFiles(srcDir, dstDir, names) {
+  preflightCopyMerge(srcDir, dstDir);
+  const sourceRoot = resolve(srcDir);
+  const boundary = destinationBoundary(dstDir);
+  for (const name of names) {
+    const source = resolve(sourceRoot, name);
+    if (source === sourceRoot || !within(sourceRoot, source)) {
+      throw new Error(`package source escapes root: ${name}`);
+    }
+    const stat = lstatSync(source);
+    if (stat.isSymbolicLink()) throw new Error(`package source must not contain symlinks: ${source}`);
+    if (!stat.isFile()) throw new Error(`selected package source must be a file: ${source}`);
+    const target = join(dstDir, name);
+    ensureDestinationDir(boundary, dirname(target));
+    copyPackageFile(boundary, source, target);
+  }
+}
+
 export function permissionsReport(dest) {
   return [
     "Herdrmon installer/updater permissions (no changes made):",
     "- Network/process: git fetches the pinned pret/pokeemerald source only when managed art is missing or rebuilt.",
     "- Process: Node bakes art; optional --music probes audio; optional --emulator runs cargo build --locked --release.",
     "- Repository writes: managed art uses .cache/<edition-source> and mods/herdrmon/art/<edition>; --emulator builds under tools/emulator/target.",
-    `- Reads/writes same-name package targets under ${dest}: mods/herdrmon, layouts/Herdrmon-Emerald.json, layouts/Herdrmon-Emerald.svg, themes/Herdrmon-Emerald.json.`,
+    `- Reads/writes same-name package targets under ${dest}: mods/herdrmon, layouts/herdrmon.json, layouts/herdrmon.svg, themes/Herdrmon-Emerald.json; existing compatibility layouts/Herdrmon-Emerald.json and layouts/Herdrmon-Emerald.svg are updated only when already installed.`,
     `- User-data writes: --music writes an index under ${join(dest, "herdrmon", "music")}; --emulator copies its binary under ${join(dest, "herdrmon", "bin")}.`,
     `- Preserves existing user data under ${join(dest, "herdrmon")} and unrelated mod/layout/theme names.`,
     "- Soundtrack discovery is limited to an explicit --music path or Herdrmon's own music data directory; home Music/Downloads are not scanned.",

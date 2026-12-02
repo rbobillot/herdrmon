@@ -32,7 +32,7 @@ Top to bottom:
        joins the team.";
      - `TOWNSFOLK` and one row per shell: its townsperson sprite, the tab name, `running cargo` or
        `idle shell`;
-     - `SPACES` (toolbar with `/`, `PRs on`/`PRs off`, `Map`): workspaces grouped by repository (collapsible
+     - `SPACES` (toolbar with larger orange `Fly` and `+ New` actions): workspaces grouped by repository (collapsible
        linked worktrees under their main checkout or a ghost repo row), repo colour stripes,
        unusual git state (`branch`, `↑n`, `↓n`, `*n`), optional Gym PR badge (`★#N` / `✓#N` / `⚔#N` /
        `✕#N` / `#N`), machine grouping when remotes exist, drag-to-reorder, keyboard navigation
@@ -48,7 +48,7 @@ Top to bottom:
      - On the right: the weather line (14 px, `The sunlight is extremely harsh!` in `#ffd070`,
        `It started to rain heavily!` in `#a8d0ff`), a red `N needs you!` chip (`#f85838`, opacity
        pulsing 0.55–1 every 900 ms) when agents wait, `N working` (Silkscreen UI), the clock `HH:MM`
-       (16 px), an `Anim on/off` switch, a `Frame N` knob, `Keys`, and `Settings`.
+       (16 px), a `Herdrmon ▾` settings button, and `Settings` for Herdr's own preferences.
    - **Middle row**, 6 px padding:
      - **Terminal**, inside the text window frame: four 16 px blocks draw the frame's sides around
        the tab block. Panes: 2 px `#303030` border, `#f87050` when focused, radius 0, gap 6. Each
@@ -113,30 +113,35 @@ Top to bottom:
   (`pane.focus`); party cards the same; `TEAM`, `TOWNSFOLK` and `SPACES` headers collapse/expand
   their sections (`localStorage`); a space in SPACES `space.select`; `N needs you!` focuses the
   first waiting agent; the pane buttons `pane.split` right / down, `pane.zoom`, `pane.close`;
-  `Herdrmon ▾` opens the settings menu (`options.js`: Trainer sprite buttons, Game color
-  `herdrmon.trainerColor`, Agent sprites, Fonts, Animations `herdrmon.animations`, Window frame
-  `herdrmon.frame`, Key bindings); the music dropdown pill shows play state, track,
+  `Herdrmon ▾` opens **HERDRMON SETTINGS** (`options.js`) with sprite-guided `LOOK`, `WORK`,
+  `SOUND`, and `TOOLS` sections: Trainer sprite buttons, Game color
+  `herdrmon.trainerColor`, Agent sprites, Fonts, panes, sort, Animations
+  `herdrmon.animations`, network, soundtrack/effects, Window frame `herdrmon.frame`, emulator,
+  and a large centered category-grouped key dialog; the music dropdown pill shows play state, track,
   and volume/mute, and opens the soundtrack popup (`tracks.js`, 380×550) with transport & volume
   controls at the top (`⏮`/`⏯`/`⏭`, `🔊`/`−`/`+` with curved gain for `afplay -v`), the town's
   theme, and the track list (↑ ↓ Enter Esc); `Settings` runs `app.settings`.
 - **Commands** (`herdrmon.<name>`, from keys or `herdr-app do`): `play`, `next`, `prev`, `stop`,
   `tracks`, `theme`, `fly`, `sprites`, `volume_up`, `volume_down`, `mute`, `rayquaza`, `animations`, `frame`, `keys`.
   `KEYS.json` suggests ctrl-shift-p . , m y f s up down 0 r a o k, plus
-  ctrl-shift-j / b for `layout.toggle` of `world` / `party`, only in `layout:Herdrmon-Emerald`.
+  ctrl-shift-j / b for `layout.toggle` of `world` / `party`, in canonical `layout:herdrmon`
+  (with the same bindings retained for compatibility in `layout:Herdrmon-Emerald`).
 - **Music**: one full-soundtrack MP3 the person brings, indexed into tracks; ⏮ goes to this
   track's start after 3 s, else the one before. It plays to the end of the soundtrack and stops
   when the layout closes.
 
 ## Built from
 
-- **Layout** `layouts/Herdrmon-Emerald.json`: a row of `party` (340 px column of `party-head` 40 px
+- **Layout** `layouts/herdrmon.json`: a row of `party` (340 px column of `party-head` 40 px
   `window_drag` and `party-body`) and `workspace` (column of `bar` 40 px `window_drag`, `middle` row
   wrapping `arena` column of `frame-top`, row `frame-left` / `main` / `frame-right`, `frame-bottom`,
   the frame blocks 16 px, and `world` 340 px). `main` is `{"tab": "active"}` with a
   `pane.header` mod (30 px, top, always shown) and `lone: true`. Every other block is the
   `herdrmon` mod with `props.role` and `props.edition: "emerald"`.
-- **Gallery preview** `layouts/Herdrmon-Emerald.svg`, referenced by the layout metadata and installed
+- **Gallery preview** `layouts/herdrmon.svg`, referenced by the layout metadata and installed
   beside the layout JSON.
+- **Compatibility alias** `layouts/Herdrmon-Emerald.json` / `.svg`, retained so existing gallery
+  installs and rollback paths remain valid while new installs switch to `herdrmon`.
 - **Theme** `themes/Herdrmon-Emerald.json`, the game's interface colours.
 - **One mod**, `mods/herdrmon/`, one role per block (`main.js` picks it):
   - `bar.js`: the bar;
@@ -145,12 +150,13 @@ Top to bottom:
   - `pane.js`: the pane headers;
   - `Frame` in `main.js`: one side of the text window frame (`props.side`);
   - `tracks.js`: the track list & playback controls popup;
-  - `options.js`: the top-bar Herdrmon settings dropdown (`Agent sprites`, `Animations`, `Frame`, `Keys`);
+  - `options.js` + `settings-model.js`: the grouped, sprite-guided top-bar Herdrmon settings dropdown;
   - `fly.js`: the Hoenn Town Map (`Fly`) popup;
   - `sprites.js`: the agent Pokémon (#001–#386) & custom sprite picker dialog;
   - `menu.js`: the space right-click context menu (`space-menu`);
   - `emu.js`: optional GB / GBC / GBA emulator launcher (`emulator`) and floating `Frame N` window bar (`emu-bar`), backed by `tools/emulator/` (`herdrmon-emu`, installed with `--emulator`);
-  - `keys.js`: the key list popup.
+  - `keys.js`: the centered key dialog, grouped by navigation, world/layout, music/sound,
+    settings/tools, and emulator purpose.
 
   `spaces.js` holds pure Hoenn map / git / PR / town assignment logic (unit tested via
   `tools/spaces.test.mjs`). `git.js` holds the `gitStore` singleton. `model.js` casts everyone
@@ -183,7 +189,9 @@ Top to bottom:
   onto the MP3 (snapping starts to the silence before them) into `mods/herdrmon/music/emerald.json`.
 - **Install/update**: `tools/install.sh` bakes pinned art the first time (`--rebuild`, `--decomp`),
   indexes only an explicit `--music` path or audio already inside `<herdr-home>/herdrmon/music/`,
-  then synchronizes the same-name mod, layout JSON/SVG and theme into `HERDR_APP_HOME`.
+  then synchronizes the same-name mod, canonical `herdrmon` layout JSON/SVG, and theme into
+  `HERDR_APP_HOME`; compatibility `Herdrmon-Emerald` layout files are updated only when either
+  one is already installed, so a fresh install exposes one layout.
   A complete preflight rejects symlinks in every package destination root/target tree before copying.
   `--permissions` prints the complete disclosure without mutation: managed art writes `.cache/` and
   `mods/herdrmon/art/`, `--music` writes the user index under `<herdr-home>/herdrmon/music/`, and
@@ -194,17 +202,21 @@ Top to bottom:
 
 - **The README's one-line agent prompt delegates the full installation contract here.** The
   installing agent must inspect every tracked text file and binary path/metadata/hash, show the
-  permissions above, and refuse a first install if `mods/herdrmon`, `layouts/Herdrmon-Emerald.json`,
+  permissions above, and refuse a first install if `mods/herdrmon`, `layouts/herdrmon.json`,
+  `layouts/herdrmon.svg`, compatibility `layouts/Herdrmon-Emerald.json` /
   `layouts/Herdrmon-Emerald.svg`, or `themes/Herdrmon-Emerald.json` already exists. Copying alone
   is insufficient because `kit.js`
   imports generated `art/emerald/manifest.js`: run `tools/install.sh`, check every installed mod
   (`herdr-app check mods/herdrmon` for this package), then switch with
-  `herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'`. Herdr requires real files, not links.
+  `herdr-app do layout.switch '{"name":"herdrmon"}'`. Herdr requires real files, not links.
 - **The bundled tool is intentionally also an updater.** Existing Herdrmon users rerun
   `tools/install.sh`; it replaces only those canonical same-name package targets, deletes stale
-  mod package files, preserves unrelated layouts/mods/themes and
+  mod package files, updates the compatibility alias only when already installed, preserves
+  unrelated layouts/mods/themes and
   `<herdr-home>/herdrmon/{music,sprites,saves,bin}`, and merely prints the switch command so closed
-  GUI/headless updates still succeed. It is not the gallery agent's first-install conflict policy.
+  GUI/headless updates still succeed. Before switching an existing install to `herdrmon`, merge
+  the canonical `layout:herdrmon` section from `KEYS.json` when only the old scope is present.
+  It is not the gallery agent's first-install conflict policy.
 - **Access outside the package:** managed art generation fetches only the pinned
   `github.com/pret/pokeemerald` revision; `--decomp`, `--music`, sprite and ROM paths are explicit;
   the updater writes package targets and Herdrmon user-data folders listed above. Runtime reads
@@ -227,7 +239,8 @@ Top to bottom:
   gallery: people run `tools/install.sh` again. What they built up lives in `shared.json`
   (`herdrmon.levels`, `herdrmon.partners`, `herdrmon.towns`, `herdrmon.frame`, `herdrmon.animations`,
   `herdrmon.music`) and `~/.config/herdr-app/herdrmon/sprites/`, so keep those keys,
-  the `herdrmon` mod name, `Herdrmon-Emerald.json`, and `Herdrmon-Emerald.svg` stable across
+  the `herdrmon` mod name, canonical `herdrmon.json` / `herdrmon.svg`, and compatibility
+  `Herdrmon-Emerald.json` / `Herdrmon-Emerald.svg` stable across
   versions; a change of shape reads the old value and migrates it, never starts over.
 - Only the overworld writes levels, so a finished task counts once however many copies show.
   Shared values are read-modify-write: commands fired faster than a frame can lose steps (pressing
@@ -245,7 +258,7 @@ Top to bottom:
 ## Done when
 
 - `tools/install.sh` bakes `mods/herdrmon/art/emerald/` and `herdr-app check mods/herdrmon`
-  reports no error; `layout.switch {"name": "Herdrmon-Emerald"}` shows the layout.
+  reports no error; `layout.switch {"name": "herdrmon"}` shows the layout.
 - A new space gets the next free town and keeps it after a restart; SPACES lists every space
   with its town, and clicking one shows it and moves the overworld there.
 - A Claude Code agent shows as a Charmander in its party card, its pane header and the overworld;

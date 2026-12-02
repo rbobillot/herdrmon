@@ -6,6 +6,8 @@ import path from "node:path";
 import {
   artBuildArgs,
   copyMerge,
+  copySelectedFiles,
+  layoutFilesForInstall,
   parseInstallArgs,
   permissionsReport,
   preflightPackageOperations,
@@ -17,6 +19,19 @@ import {
 function symlinkDirOrSkip(t, target, link) {
   try {
     fs.symlinkSync(target, link, process.platform === "win32" ? "junction" : "dir");
+    return true;
+  } catch (error) {
+    if (["EACCES", "EPERM", "ENOTSUP", "UNKNOWN"].includes(error?.code)) {
+      t.skip(`symlink creation is not permitted on this platform (${error.code})`);
+      return false;
+    }
+    throw error;
+  }
+}
+
+function symlinkFileOrSkip(t, target, link) {
+  try {
+    fs.symlinkSync(target, link, "file");
     return true;
   } catch (error) {
     if (["EACCES", "EPERM", "ENOTSUP", "UNKNOWN"].includes(error?.code)) {
@@ -71,6 +86,8 @@ test("implicit soundtrack discovery is restricted to Herdrmon's data directory",
   assert.equal(soundtrackInDataDir(dir, [file(".hidden.mp3"), file("notes.txt")]), "");
   const report = permissionsReport("/herdr-home").replaceAll("\\", "/");
   assert.match(report, /Music\/Downloads are not scanned/);
+  assert.match(report, /layouts\/herdrmon\.json/);
+  assert.match(report, /layouts\/herdrmon\.svg/);
   assert.match(report, /layouts\/Herdrmon-Emerald\.svg/);
   assert.match(report, /\.cache\/<edition-source>/);
   assert.match(report, /mods\/herdrmon\/art\/<edition>/);
@@ -78,6 +95,22 @@ test("implicit soundtrack discovery is restricted to Herdrmon's data directory",
   assert.match(report, /herdr-home\/herdrmon\/music/);
   assert.match(report, /herdr-home\/herdrmon\/bin/);
   assert.doesNotMatch(report, /overwrite unrelated/);
+});
+
+test("fresh installs expose only herdrmon while updates retain the legacy layout alias", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "herdrmon-layouts-"));
+  try {
+    assert.deepEqual(layoutFilesForInstall(root), ["herdrmon.json", "herdrmon.svg"]);
+    fs.writeFileSync(path.join(root, "Herdrmon-Emerald.json"), "{}");
+    assert.deepEqual(layoutFilesForInstall(root), [
+      "herdrmon.json",
+      "herdrmon.svg",
+      "Herdrmon-Emerald.json",
+      "Herdrmon-Emerald.svg",
+    ]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("same-name updater sync removes stale package files but preserves injected development files", () => {
@@ -122,6 +155,29 @@ test("layout/theme merge updates exact names and leaves neighboring targets unto
     assert.equal(fs.readFileSync(path.join(dst, "Herdrmon-Emerald.json"), "utf8"), "{\"new\":true}");
     assert.equal(fs.readFileSync(path.join(dst, "Herdrmon-Emerald.svg"), "utf8"), "<svg>new</svg>");
     assert.equal(fs.readFileSync(path.join(dst, "Other.json"), "utf8"), "{\"keep\":true}");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("selected layout copy rejects destination symlinks and leaves external files unchanged", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "herdrmon-selected-link-"));
+  try {
+    const src = path.join(root, "src");
+    const dst = path.join(root, "dst");
+    const external = path.join(root, "external.json");
+    fs.mkdirSync(src);
+    fs.mkdirSync(dst);
+    fs.writeFileSync(path.join(src, "herdrmon.json"), "{\"package\":true}");
+    fs.writeFileSync(path.join(src, "herdrmon.svg"), "<svg/>");
+    fs.writeFileSync(external, "{\"external\":true}");
+    if (!symlinkFileOrSkip(t, external, path.join(dst, "herdrmon.json"))) return;
+
+    assert.throws(
+      () => copySelectedFiles(src, dst, ["herdrmon.json", "herdrmon.svg"]),
+      /unsafe destination symlink/,
+    );
+    assert.equal(fs.readFileSync(external, "utf8"), "{\"external\":true}");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
