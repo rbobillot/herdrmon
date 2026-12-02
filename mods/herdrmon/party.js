@@ -132,6 +132,16 @@ export default class Party {
   }
 
   render() {
+    if (checking()) {
+      return div().id("hm-party").size_full().p(6).bg(P.emeraldLo)
+        .child(div().size_full().flex().flex_col().gap(5).p(6).bg(P.sea)
+          .child(this.title("team", "TEAM", "LITTLEROOT", "check fixture", false, "icons/agent.svg"))
+          .child(div().id("hm-check-party-agent").px(8).py(5).bg(P.seaHi).border(2).border_color(P.gold).rounded(6)
+            .child(txt("TREECKO  Lv 5", { size: 14, color: P.paper, shadow: P.line })))
+          .child(this.spacesHeader(1, false, "manual"))
+          .child(div().id("hm-check-party-space").px(8).py(5).bg("#2f6dad")
+            .child(small("release-readiness · idle", "#d4e8fc", 11))));
+    }
     const X = this.X, fs = focused();
     const demoData = this.demo ? demoSpaces(X) : null;
     const all = this.demo ? demoData.all : spaces();

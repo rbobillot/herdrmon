@@ -49,7 +49,7 @@ export default class Tracks {
         .child(div().flex_1().flex().flex_col().gap(8).p(10)
           .child(div().font_family(ui).text_size(12.5).text_color(P.paper).whitespace_normal()
             .child(`The repo doesn't ship copyrighted audio. Put your audio in ${musicDir}/ and re-run install (then toggle layouts ⌃⇧L twice):`))
-          .child(cmdBox("1. Full-soundtrack file (auto-detected in herdrmon/music/ or ~/Music)",
+          .child(cmdBox("1. Full-soundtrack file (auto-detected only in herdrmon/music/)",
             "node tools/install.mjs --music <file.mp3>\nYouTube source: https://www.youtube.com/watch?v=iLd1OoCQNLs"))
           .child(cmdBox("2. Any long audio + YouTube-chapter timestamps (or <name>.tracks beside the audio)",
             "node tools/install.mjs --music <audio> --tracks <timestamps.txt>"))

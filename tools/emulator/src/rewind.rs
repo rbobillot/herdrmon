@@ -34,7 +34,13 @@ impl Rewind {
     }
 
     fn with(budget: usize, interval: u32) -> Self {
-        Self { ring: VecDeque::new(), budget, interval, frame: 0, cap: 0 }
+        Self {
+            ring: VecDeque::new(),
+            budget,
+            interval,
+            frame: 0,
+            cap: 0,
+        }
     }
 
     /// Record a snapshot on the interval. `snapshot` is only invoked on the

@@ -66,7 +66,11 @@ pub fn decode(bytes: &[u8]) -> Option<Thumb> {
             Rgb(bytes[o], bytes[o + 1], bytes[o + 2])
         })
         .collect();
-    Some(Thumb { width: w, height: h, pixels })
+    Some(Thumb {
+        width: w,
+        height: h,
+        pixels,
+    })
 }
 
 #[cfg(test)]
@@ -77,8 +81,14 @@ mod tests {
     fn round_trips_a_small_frame() {
         let mut fb = FrameBuffer::new(4, 2);
         fb.pixels = vec![
-            Rgb(10, 0, 0), Rgb(20, 0, 0), Rgb(30, 0, 0), Rgb(40, 0, 0),
-            Rgb(50, 0, 0), Rgb(60, 0, 0), Rgb(70, 0, 0), Rgb(80, 0, 0),
+            Rgb(10, 0, 0),
+            Rgb(20, 0, 0),
+            Rgb(30, 0, 0),
+            Rgb(40, 0, 0),
+            Rgb(50, 0, 0),
+            Rgb(60, 0, 0),
+            Rgb(70, 0, 0),
+            Rgb(80, 0, 0),
         ];
         let bytes = encode(&fb); // den=1 (4 < 96), so no downscale
         let t = decode(&bytes).unwrap();
@@ -90,8 +100,14 @@ mod tests {
     #[test]
     fn stores_native_frames_full_res() {
         // GB and GBA frames are <= TARGET_W, so they're stored unscaled.
-        assert_eq!((decode(&encode(&FrameBuffer::new(160, 144))).unwrap().width), 160);
-        assert_eq!((decode(&encode(&FrameBuffer::new(240, 160))).unwrap().width), 240);
+        assert_eq!(
+            (decode(&encode(&FrameBuffer::new(160, 144))).unwrap().width),
+            160
+        );
+        assert_eq!(
+            (decode(&encode(&FrameBuffer::new(240, 160))).unwrap().width),
+            240
+        );
     }
 
     #[test]

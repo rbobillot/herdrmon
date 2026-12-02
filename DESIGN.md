@@ -85,8 +85,10 @@ the mod stays the same.
   shared state, so your Torchic keeps its level when you switch to Crystal… where it shows as
   Cyndaquil at the same level. The cast is consistent across editions by design.
 
-## What's not in the repo
+## Runtime assets and promotional imagery
 
-Nothing from the games. `tools/build-art.mjs` fetches the decompilation (sparse, ~15 MB) and bakes
-the art on the user's machine. Code is MIT; Pokémon is © Nintendo / Creatures / GAME FREAK, and
-this is an unaffiliated fan project.
+The repo does not track a reusable runtime Pokémon art pack, soundtrack, ROM, or BIOS.
+`tools/build-art.mjs` fetches a pinned decompilation revision (sparse) and bakes runtime art on the
+user's machine. Promotional screenshots and GIFs do depict the fan layout with locally generated
+game-derived art. Code is MIT; third-party names and artwork are not, Pokémon is © Nintendo /
+Creatures / GAME FREAK, and this is an unaffiliated fan project. See [`NOTICE.md`](NOTICE.md).

@@ -6,7 +6,8 @@
 //   pane   a pane's header: the battle name box
 //   frame  one side of the text window frame around the terminals (props.side)
 //   tracks the soundtrack's track list (a popup from the bar's player)
-//   keys   the key list (a popup from the bar's Keys button)
+//   keys, fly, space-menu, sprites, fonts, options, tabs, reply, sanctuary,
+//   emulator, and emu-bar provide the remaining popups, dialogs, and emulator chrome.
 
 import { View, div, image } from "gpui-kit";
 import { props, shared } from "herdr";
@@ -43,6 +44,7 @@ class Frame {
 }
 
 const ROLES = { bar: Bar, "party-head": PartyHead, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks, keys: Keys, fly: Fly, "space-menu": SpaceMenu, sprites: Sprites, fonts: FontsDialog, options: Options, tabs: TabsMenu, reply: Reply, sanctuary: Sanctuary, emulator: Emulator, "emu-bar": EmuBar };
+export const ROLE_NAMES = Object.freeze(Object.keys(ROLES));
 
 export default class Herdrmon extends View {
   init(p, cx) {
@@ -53,13 +55,20 @@ export default class Herdrmon extends View {
     this.role = R ? new R() : null;
     this.role?.init?.(pr, this.X, cx);
     // No role (herdr-app check): every role at once, so the check covers them all.
-    if (!this.role) this.all = Object.values(ROLES).map((K) => { const r = new K(); r.init?.({ demo: true }, this.X, cx); return r; });
+    if (!this.role) this.all = Object.entries(ROLES).map(([name, K]) => {
+      const role = new K();
+      role.init?.({ demo: true }, this.X, cx);
+      return { name, role };
+    });
   }
 
   async close(cx) { await this.role?.close?.(cx); }
 
   render(cx) {
-    if (!this.role) return div().flex().flex_col().size_full().children(this.all.map((r) => div().h(240).relative().child(r.render(cx))));
+    if (!this.role) {
+      return div().id("hm-check-all-roles").flex().flex_col().size_full()
+        .children(this.all.map(({ name, role }) => div().id(`hm-check-role-${name}`).h(240).relative().child(role.render(cx))));
+    }
     return this.role.render(cx);
   }
 }

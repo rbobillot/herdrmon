@@ -88,7 +88,12 @@ pub struct Recorder {
 
 impl Recorder {
     pub fn new(scale: usize) -> Self {
-        Self { scale, w: 0, h: 0, frames: Vec::new() }
+        Self {
+            scale,
+            w: 0,
+            h: 0,
+            frames: Vec::new(),
+        }
     }
 
     pub fn push(&mut self, fb: &FrameBuffer) {
@@ -149,7 +154,11 @@ mod tests {
     use termboy_core::Rgb;
 
     fn solid(w: usize, h: usize, c: Rgb) -> FrameBuffer {
-        FrameBuffer { width: w, height: h, pixels: vec![c; w * h] }
+        FrameBuffer {
+            width: w,
+            height: h,
+            pixels: vec![c; w * h],
+        }
     }
 
     /// Walk chunks after the signature, verifying every CRC; return (type, len) list.
@@ -164,7 +173,7 @@ mod tests {
             let crc = u32::from_be_bytes(png[i + 8 + len..i + 12 + len].try_into().unwrap());
             let mut ci = kind.to_vec();
             ci.extend_from_slice(data);
-            assert_eq!(crc, crc32(&ci), "bad CRC for {:?}", kind);
+            assert_eq!(crc, crc32(&ci), "bad CRC for {kind:?}");
             out.push((kind, len));
             i += 12 + len;
         }
@@ -205,6 +214,9 @@ mod tests {
         assert_eq!(cs.last().unwrap().0, *b"IEND");
         // acTL num_frames: sig(8) + IHDR chunk(25) + acTL header(8) = 41.
         let actl_off = 8 + (12 + 13) + 8;
-        assert_eq!(u32::from_be_bytes(png[actl_off..actl_off + 4].try_into().unwrap()), 3);
+        assert_eq!(
+            u32::from_be_bytes(png[actl_off..actl_off + 4].try_into().unwrap()),
+            3
+        );
     }
 }

@@ -14,11 +14,7 @@ pub const SLOTS: usize = 10;
 /// row: positions 0..8 are slots 1..9 and the last position is slot 0 — so the
 /// list reads `1 2 3 … 9 0`, matching the `1`-`0` save keys.
 fn slot_at(pos: usize) -> usize {
-    if pos + 1 < SLOTS {
-        pos + 1
-    } else {
-        0
-    }
+    if pos + 1 < SLOTS { pos + 1 } else { 0 }
 }
 
 /// Compact "time ago" for a slot's save file, from seconds elapsed.
@@ -259,7 +255,11 @@ impl Menu {
                         Row::kv(&format!("Slot {s}"), &value)
                     })
                     .collect();
-                let title = if self.screen == Screen::SaveBrowser { "SAVE STATE" } else { "LOAD STATE" };
+                let title = if self.screen == Screen::SaveBrowser {
+                    "SAVE STATE"
+                } else {
+                    "LOAD STATE"
+                };
                 let preview = self.slots[slot_at(self.slot_sel)].thumb.clone();
                 MenuView {
                     title: title.into(),
@@ -304,10 +304,16 @@ pub struct Row {
 
 impl Row {
     fn label(s: &str) -> Self {
-        Self { label: s.into(), value: String::new() }
+        Self {
+            label: s.into(),
+            value: String::new(),
+        }
     }
     fn kv(k: &str, v: &str) -> Self {
-        Self { label: k.into(), value: v.into() }
+        Self {
+            label: k.into(),
+            value: v.into(),
+        }
     }
 }
 
@@ -349,19 +355,37 @@ pub fn render(view: &MenuView, cols: usize, rows: usize) -> (String, Option<Prev
     // List column = the row text width: marker(2) + label + (gap + value).
     let mut list_col = chars(&view.title);
     for r in &view.rows {
-        let w = 2 + chars(&r.label) + if r.value.is_empty() { 0 } else { 2 + chars(&r.value) };
+        let w = 2
+            + chars(&r.label)
+            + if r.value.is_empty() {
+                0
+            } else {
+                2 + chars(&r.value)
+            };
         list_col = list_col.max(w);
     }
     // Interior text width: the list, plus the preview column on Save/Load, but at
     // least wide enough to center the title and hint.
-    let base_w = if has_preview { list_col + GAP + PREVIEW_COLS } else { list_col };
+    let base_w = if has_preview {
+        list_col + GAP + PREVIEW_COLS
+    } else {
+        list_col
+    };
     let inner_w = base_w.max(chars(&view.title)).max(chars(&view.hint));
 
     // Window the rows to what fits the height, around the selection.
     let body_cap = rows.saturating_sub(2 + 2 + 2 + 2); // border + blanks + title/hint + margins
     let visible = view.rows.len().min(body_cap.max(1));
-    let top = if view.selected >= visible { view.selected + 1 - visible } else { 0 };
-    let body_h = if has_preview { visible.max(PREVIEW_ROWS) } else { visible };
+    let top = if view.selected >= visible {
+        view.selected + 1 - visible
+    } else {
+        0
+    };
+    let body_h = if has_preview {
+        visible.max(PREVIEW_ROWS)
+    } else {
+        visible
+    };
 
     let inner_h = 1 + 1 + body_h + 1 + 1; // title, blank, body, blank, hint
     let box_w = inner_w + 2 * PAD + 2;
@@ -377,13 +401,27 @@ pub fn render(view: &MenuView, cols: usize, rows: usize) -> (String, Option<Prev
     let _ = write!(out, "\x1b[{box_top};{box_left}H{BORDER}┌{hbar}┐{RESET}");
     for r in 1..box_h.saturating_sub(1) {
         let _ = write!(out, "\x1b[{};{box_left}H{BORDER}│{RESET}", box_top + r);
-        let _ = write!(out, "\x1b[{};{}H{BORDER}│{RESET}", box_top + r, box_left + box_w - 1);
+        let _ = write!(
+            out,
+            "\x1b[{};{}H{BORDER}│{RESET}",
+            box_top + r,
+            box_left + box_w - 1
+        );
     }
-    let _ = write!(out, "\x1b[{};{box_left}H{BORDER}└{hbar}┘{RESET}", box_top + box_h - 1);
+    let _ = write!(
+        out,
+        "\x1b[{};{box_left}H{BORDER}└{hbar}┘{RESET}",
+        box_top + box_h - 1
+    );
 
     // Title, centered in the interior.
     let tcol = inner_left + inner_w.saturating_sub(chars(&view.title)) / 2;
-    let _ = write!(out, "\x1b[{};{tcol}H{BOLD}{ACCENT}{}{RESET}", box_top + 1, view.title);
+    let _ = write!(
+        out,
+        "\x1b[{};{tcol}H{BOLD}{ACCENT}{}{RESET}",
+        box_top + 1,
+        view.title
+    );
 
     // Rows. The selection bar spans the list column (full interior when there's
     // no preview), with the value right-aligned in the list column.
@@ -398,7 +436,11 @@ pub fn render(view: &MenuView, cols: usize, rows: usize) -> (String, Option<Prev
         let at = format!("\x1b[{};{inner_left}H", row0 + line);
         if selected {
             let trail = " ".repeat(bar_w.saturating_sub(list_col));
-            let _ = write!(out, "{at}{REV}{marker}{}{fill}{}{trail}{RESET}", r.label, r.value);
+            let _ = write!(
+                out,
+                "{at}{REV}{marker}{}{fill}{}{trail}{RESET}",
+                r.label, r.value
+            );
         } else {
             let _ = write!(out, "{at}{marker}{}{fill}{DIM}{}{RESET}", r.label, r.value);
         }
@@ -468,7 +510,13 @@ mod tests {
     }
 
     fn empty_slots() -> Vec<SlotInfo> {
-        (0..SLOTS).map(|_| SlotInfo { filled: false, age: String::new(), thumb: None }).collect()
+        (0..SLOTS)
+            .map(|_| SlotInfo {
+                filled: false,
+                age: String::new(),
+                thumb: None,
+            })
+            .collect()
     }
 
     #[test]
@@ -572,7 +620,10 @@ mod tests {
     #[test]
     fn controls_screen_lists_provided_rows() {
         let mut m = menu();
-        m.set_controls(vec![("A".into(), "X".into()), ("MENU".into(), "ESC".into())]);
+        m.set_controls(vec![
+            ("A".into(), "X".into()),
+            ("MENU".into(), "ESC".into()),
+        ]);
         for _ in 0..5 {
             m.down();
         }
@@ -588,7 +639,11 @@ mod tests {
     #[test]
     fn view_reflects_screen_and_values() {
         let mut slots = empty_slots();
-        slots[3] = SlotInfo { filled: true, age: "2m".into(), thumb: None };
+        slots[3] = SlotInfo {
+            filled: true,
+            age: "2m".into(),
+            thumb: None,
+        };
         let mut m = Menu::new(true, "2x".into(), true, slots);
         let v = m.view();
         assert_eq!(v.title, "PAUSED");
@@ -644,7 +699,9 @@ mod tests {
         slots[1] = SlotInfo {
             filled: true,
             age: "2m".into(),
-            thumb: Some(crate::thumb::decode(&crate::thumb::encode(&FrameBuffer::new(160, 144))).unwrap()),
+            thumb: Some(
+                crate::thumb::decode(&crate::thumb::encode(&FrameBuffer::new(160, 144))).unwrap(),
+            ),
         };
         let mut m = Menu::new(true, "1x".into(), false, slots);
         m.down();
@@ -661,4 +718,3 @@ mod tests {
         assert!(lines[0].contains('\u{2580}'));
     }
 }
-

@@ -13,14 +13,14 @@
 | `herdrmon.pinned` | `string[]` | Pinned space/repo keys shown first regardless of sort mode. |
 | `herdrmon.sort` | `"manual" \| "recent" \| "name" \| "status"` | `SPACES` / `Fly` sort order (`Options`). |
 | `herdrmon.recent` | `{ [spaceId]: timestampMs }` | Last-focused timestamps recorded by `Party`. |
-| `herdrmon.net` | `boolean` (default `true`) | Enables `gh pr view` and periodic `git fetch`. |
+| `herdrmon.net` | `boolean` (default `false`) | Explicitly enables direct `gh pr view` and periodic non-interactive `git fetch`; existing `true` remains opted in. |
 | `herdrmon.frame` | `1..20` | Active Emerald text window frame. |
 | `herdrmon.animations` | `boolean` (default `true`) | Global animations preference. |
 | `herdrmon.sfx` | `boolean` (default `false`) | Optional mod-driven `playSound("done" \| "blocked")` on agent transitions in `World.observe()`. |
 | `herdrmon.trainerGender` | `"brendan" \| "may"` (default `"brendan"`) | Overworld player trainer choice in `Options`. |
 | `herdrmon.trainerColor` | `"green" \| "red" \| "blue"` (default `"green"`) | Overworld trainer outfit color choice in `Options`. |
 | `herdrmon.worldPx` | `number` (default `340`) | Saved `"world"` block height restored when exiting overworld-only mode (`kit.js`). |
-| `herdrmon.shellRuns` | `{ [address]: { cmd, sentAt, baseline, tagged } }` | Active/recent townsperson shell commands launched from `Reply…` (`reply.js`), tracked in `World.pollShells()`. |
+| `herdrmon.shellRuns` | `{ [address]: { cmd, sentAt, baseline, tagged } }` | Active/recent townsperson shell commands launched from `Reply…` (`reply.js`). `baseline` contains up to 40 terminal lines; completed records currently remain until a later shell send ages out entries older than 10 minutes so `World.pollShells()` keeps cross-space result semantics. |
 | `herdrmon.sanctuaryBack` | `string` (space ID) | Last active space remembered before switching to the pinned `"Pokemons"` Sanctuary space (`sanctuary.js`). |
 | `herdrmon.sanctuaryBusy` | `number` (epoch ms) | Short debounce/creation lock preventing duplicate `"Pokemons"` spaces across roles (`sanctuary.js`). |
 | `herdrmon.fontRegion` | `string` (default `"Silkscreen"`) | Font family for `PartyHead` region header (`HOENN`). |
@@ -32,14 +32,14 @@
 | `herdrmon.shinyOdds` | `number` (default `128`) | Optional override for `isShiny()` odds (`<= 0` disables shinies, `1` makes all shiny). |
 | `herdrmon.music` | `{ playing, n, at, since, vol, muted }` | Clock-based playback state shared across all roles. |
 | `herdrmon.emu` | `{ terminal, rom, name, system, overlayId, mode, muted, speed, paused }` \| `null` | Active `herdrmon-emu` session (`emu.js`), synced with `.status.json` and `hc get herdrmon-emu --json`. |
-| `herdrmon.emuRecent` | `Array<{ path, name, system, at }>` | Up to 10 recently launched ROM paths shown in the Emulator dialog. |
+| `herdrmon.emuRecent` | `Array<{ path, name, system, at }>` | Up to 10 recently launched absolute ROM paths shown in the Emulator dialog. |
 | `herdrmon.emuPrefs` | `{ palette, colorCorrect, swapAB, muted, keys }` | User preferences for `herdrmon-emu` (GB palette, GBA color correction, A/B swap, start muted, custom key map). |
 | `herdrmon.emuPausedMusic` | `boolean` \| `null` | Tracks whether Herdrmon auto-paused the soundtrack for unmuted emulator gameplay so stopping restores it. |
 | `herdrmon.emuRestore` | `{ paneMode, anim }` \| `null` | Snapshot of `paneMode()` and `herdrmon.animations` before window-mode emulation hides panes and pauses overworld animations; restored on stop or `dockToTab()`. |
 
 ### Other Local Storage
 
-- `localStorage["herdrmon.git.v1"]`: Cached `git rev-parse` / `git status` metadata (capped at 200 entries).
+- `localStorage["herdrmon.git.v1"]`: Cached `git rev-parse` / `git status` metadata. The live cache and associated per-checkout/per-repository maps are pruned with the same 200-entry stale-cache policy while all currently referenced checkouts survive.
 - `localStorage["herdrmon.sections"]`: `{ team, folk, spaces }` collapsed state in `Party`.
 - `<herdr-home>/herdrmon/sprites/`: User-uploaded custom sprite images.
 - `<herdr-home>/herdrmon/music/`: User soundtrack audio files and `<edition>.json` index (preserved across layout updates).
@@ -48,19 +48,24 @@
 
 ## Runtime Invariants & Gotchas
 
-- **QuickJS step budget in `herdr-app check`:** `herdr-app check mods/herdrmon` renders every role synchronously in a tight QuickJS step budget. Never add unbounded loops or unmemoized sorting over all 386 Pokémon during `checking()` — e.g., `Sprites.filteredMons()` is memoized and `checking()` caps rendered sprite cards to `8`.
+- **QuickJS step budget in `herdr-app check`:** `herdr-app check mods/herdrmon` renders every one of the 18 role roots synchronously in a tight QuickJS step budget. Stable `hm-check-role-<name>` wrappers prove the inventory, while heavy roles use compact `checking()` fixtures; never remove a role to recover budget. `Sprites.filteredMons()` remains memoized and renders at most `4` check cards.
 - **`checking()` guards:** Never spawn background `cx.timer`, `cx.spawn`, `gitStore.subscribe`, `music.loadIndex`, or `nextCommand()` loops when `checking()` is true.
 - **`demo: true` parity:** Roles with `demo: true` (`bar`, `party-head`, `party`, `pane`, `world`, `fly`, `sanctuary`, `emulator`, `emu-bar`) must never leak real user spaces, git paths, or terminals, and must not mutate `herdrmon.levels` or `herdrmon.recent`.
+- **Cross-space observer state:** `World.render()` casts only the focused space. Do not prune `prev`, `prevKind`, `speech`, shell maps, or dismissed bubbles against that focused list: doing so loses level-up, KO, reply, and shell-result continuity in other open spaces. The release audit found no safe focused-list bound and intentionally left these maps unchanged.
+- **Hidden-pane terminal reads:** While `"middle"` is hidden, `World.pollSpeech()` reads up to 160 lines per non-idle agent and `World.pollShells()` reads up to 80 lines per tracked shell command. `Reply.send()` captures the up-to-40-line shell baseline described above.
+- **Updater contract:** `tools/install.mjs` is a re-runnable same-name v0.15.0-compatible updater, not the gallery agent's first-install conflict policy. It replaces only `mods/herdrmon/`, `layouts/Herdrmon-Emerald.json`, `layouts/Herdrmon-Emerald.svg`, and `themes/Herdrmon-Emerald.json`, removes stale mod package files, preserves unrelated targets and `<herdr-home>/herdrmon/{music,sprites,saves,bin}`, and prints rather than executes `layout.switch` for headless use. A complete preflight rejects destination-root/target-tree symlinks before any package mutation; recursive writes remain within their resolved package roots. Implicit soundtrack discovery is confined to Herdrmon's own music directory.
+- **Release policy:** Runtime networking is opt-in, repository environments are never executed through `direnv`, managed art is pinned and recorded in the generated manifest, and generated art/music/cache/emulator targets must remain untracked.
 - **Read-modify-write on `shared.json`:** `setShared` overwrites the key; avoid firing rapid bursts of `herdrmon.frame` or `herdrmon.levels` updates faster than one frame.
-- **Herdr gallery compatibility:** Keep `layouts/Herdrmon-Emerald.json`, `themes/Herdrmon-Emerald.json`, `mods/herdrmon/`, `RECIPE.md`, and `preview.png` paths intact.
+- **Herdr gallery compatibility:** Keep `layouts/Herdrmon-Emerald.json`, `layouts/Herdrmon-Emerald.svg`, `themes/Herdrmon-Emerald.json`, `mods/herdrmon/`, `RECIPE.md`, and `preview.png` paths intact.
 
 ## Verification & Release Workflow
 
-1. Syntax check & unit tests: `node --test tools/spaces.test.mjs` (plus `cargo test --manifest-path tools/emulator/Cargo.toml` when editing `tools/emulator/`)
-2. Wiki lint: `node tools/wiki-lint.mjs`
-3. Install & runtime check: `sh tools/install.sh && herdr-app check mods/herdrmon` (add `--emulator` to build/install `herdrmon-emu`)
-4. Commits follow Conventional Commits (`feat:`, `fix:`, `docs:`); merging to `main` triggers `.github/workflows/release-please.yml` to open/update a release PR.
-5. Contributor setup, edition guide, and screenshot workflow live in [CONTRIBUTING.md](../../CONTRIBUTING.md).
+1. Syntax, metadata, and Node tests: run the JavaScript syntax loop, `node tools/gallery-audit.mjs`, `node --test tools/spaces.test.mjs`, and `node --test tools/install.test.mjs tools/gallery.test.mjs`.
+2. Wiki lint: `node tools/wiki-lint.mjs` plus `node tools/wiki-lint.mjs --diff --strict` before committing (CI supplies an explicit base SHA).
+3. Emulator: format, locked tests at Rust 1.85, strict Clippy, and dependency audit.
+4. Install & runtime check: `sh tools/install.sh && herdr-app check mods/herdrmon` (add `--emulator` to build/install `herdrmon-emu`).
+5. The immutable-action `quality` workflow adds macOS/Linux/Windows installer policy, secret scanning, and Linux native audio dependencies. It does not replace the real-host Herdr gate.
+6. Commits follow Conventional Commits; merging to `main` triggers `.github/workflows/release-please.yml` to open/update a release PR. Contributor setup, rollback rehearsal, edition guide, and screenshot workflow live in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Related Pages
 

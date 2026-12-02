@@ -680,6 +680,13 @@ export default class World {
 
   render(cx) {
     const X = this.X;
+    if (checking()) {
+      const town = X.art.towns[X.towns[0].key];
+      return div().id("hm-world").relative().size_full().overflow_hidden().bg(P.night)
+        .child(image(`${X.dir}/${town.file}`).absolute().left(0).top(0).w(town.w * T).h(town.h * T))
+        .child(div().id("hm-check-world-cast").absolute().left(24).top(24).px(8).py(5).bg(P.sea).border(2).border_color(P.gold)
+          .child(txt("TRAINER + TREECKO", { size: 13, color: P.paper, shadow: P.line })));
+    }
     const fs = focused(), allSpaces = this.demo ? [] : spaces(), ps = this.demo ? [] : panes();
     const spaceId = this.demo ? "demo" : fs?.space ?? allSpaces.find((s) => s.active)?.id;
     const list = cast(X, { space: spaceId, demo: this.demo });

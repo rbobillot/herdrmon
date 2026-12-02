@@ -16,7 +16,7 @@ UI font Pixelify Sans (shipped in `mods/herdrmon/fonts/`), small text and symbol
 Herdr). Nothing resizes but the left column and the overworld. Art is baked ×4 and drawn ×2: one game
 pixel is 2 logical px. Top to bottom:
 
-1. **Left column** (`party`, 280 px, 200–420), spanning full window height from top to bottom on `#186840`:
+1. **Left column** (`party`, 340 px, 240–460), spanning full window height from top to bottom on `#186840`:
    - **Header** (`party-head`, 40 px, `window_drag`, `pl: 84` for the traffic lights): `HOENN`,
      `Fly` button (Town Map), and `+` button (`space.new` overlay).
    - **Party screen** (`party`, `#286098`, 6 px outer emerald margin, 6 px padding):
@@ -54,7 +54,7 @@ pixel is 2 logical px. Top to bottom:
        name box: for an agent, its partner's icon, `TORCHIC` (15 px), `Lv8` and the status chip; for
        a shell, its townsperson and the program (`ZSH`); then `tab · folder` (13 px `#707070`, cut at
        48) and four cream buttons ▸ ▾ □ ✕.
-   - **Overworld** (320 px, 160–640): the shown space's town, the full map image at 32 px per map
+   - **Overworld** (340 px, min 160): the shown space's town, the full map image at 32 px per map
      block on `#0e1e1a`, everyone standing in it. A white text window at the bottom (8 px in) shows
      messages.
 
@@ -66,11 +66,13 @@ pixel is 2 logical px. Top to bottom:
   Linked git worktrees inherit their parent repository's town and display a route (`Route 101`…
   `Route 134`); closed spaces are pruned from `herdrmon.towns` when machines finish loading so town
   slots stay reusable.
-- **Worktrees & Town Map (Fly)**: `gitStore` (`git.js`) hydrates from `localStorage` (`herdrmon.git.v1`)
+- **Worktrees & Town Map (Fly)**: `gitStore` (`git.js`) hydrates from a bounded 200-entry
+  `localStorage`/live cache (`herdrmon.git.v1`)
   for instant frame-0 grouping, runs Phase 1 (`git rev-parse --show-toplevel --git-common-dir`) in
   a parallel pool of 10 (~20–40 ms) followed by Phase 2 (`git status --porcelain=v2 --branch`) in a
-  pool of 6, and watches local `.git` directories (`watchFolder`). With `PRs on` (default; `herdrmon.net !== false`),
-  it additionally runs `gh pr view` and periodic `git fetch --quiet`. `Fly` (`fly.js`, 660×480 popup)
+  pool of 6, and watches local `.git` directories (`watchFolder`). With explicit `PRs on`
+  (`herdrmon.net === true`; default off), it additionally runs direct `gh pr view` and
+  non-interactive `git fetch --quiet` without `direnv`. `Fly` (`fly.js`, 660×480 popup)
   draws the Hoenn map with interactive town pins and a filterable list.
 - **Agents are trainers with a partner.** The trainer class is hashed from the terminal address
   (Brendan, May, Expert, Psychic, Hex Maniac…). The 9 main agents default to the 9 Gen 1–3
@@ -124,12 +126,14 @@ pixel is 2 logical px. Top to bottom:
 
 ## Built from
 
-- **Layout** `layouts/Herdrmon-Emerald.json`: a row of `party` (280 px column of `party-head` 40 px
+- **Layout** `layouts/Herdrmon-Emerald.json`: a row of `party` (340 px column of `party-head` 40 px
   `window_drag` and `party-body`) and `workspace` (column of `bar` 40 px `window_drag`, `middle` row
   wrapping `arena` column of `frame-top`, row `frame-left` / `main` / `frame-right`, `frame-bottom`,
-  the frame blocks 16 px, and `world` 320 px). `main` is `{"tab": "active"}` with a
+  the frame blocks 16 px, and `world` 340 px). `main` is `{"tab": "active"}` with a
   `pane.header` mod (30 px, top, always shown) and `lone: true`. Every other block is the
   `herdrmon` mod with `props.role` and `props.edition: "emerald"`.
+- **Gallery preview** `layouts/Herdrmon-Emerald.svg`, referenced by the layout metadata and installed
+  beside the layout JSON.
 - **Theme** `themes/Herdrmon-Emerald.json`, the game's interface colours.
 - **One mod**, `mods/herdrmon/`, one role per block (`main.js` picks it):
   - `bar.js`: the bar;
@@ -157,35 +161,59 @@ pixel is 2 logical px. Top to bottom:
   `space.close`, `pane.split`, `pane.zoom`, `pane.close`), `nextCommand`, `openOverlay`, `openUrl`,
   `setAgentOrder` (the overworld's order), `checking`, `appHome`, `readTextFile`, `exec`, `watchFolder`,
   `localStorage`, `hc`, `Input`, `ScrollHandle`, `FocusHandle`, `blockShown`.
-- **Programs**: local `git` (`rev-parse`, `status`) by default; `gh pr view` and `git fetch --quiet`
-  unless turned off via `PRs off` (`shared("herdrmon.net") === false`); and the music player (`hc run --bg
+- **Programs**: local `git` (`rev-parse`, `status`) by default; direct `gh pr view` and
+  non-interactive `git fetch --quiet` only after opt-in via `PRs on`
+  (`shared("herdrmon.net") === true`); and the music player (`hc run --bg
   --no-parent --no-notify --rm --name herdrmon-music -- sh mods/herdrmon/play.sh <mp3> <vol> <from>
   <to>…`), a hidden herdr-core terminal that cuts byte ranges with `tail` / `head` into `$TMPDIR`
   and plays them with `afplay -v` (macOS); pause is `hc kill` + `hc rm`. Its state is
   `shared("herdrmon.music")` (`{playing, n, at, since, vol, muted}`) and the position is worked out
   from the clock.
-- **Art**: none in the repo. `tools/build-art.mjs` (Node, no dependencies; PNG codec in
-  `tools/lib/png.mjs`) sparse-clones [pret/pokeemerald](https://github.com/pret/pokeemerald) into
+- **Art**: generated runtime art is not tracked. `tools/build-art.mjs` (Node, no dependencies; PNG codec in
+  `tools/lib/png.mjs`) sparse-clones [pret/pokeemerald](https://github.com/pret/pokeemerald) at the
+  exact revision in `tools/editions/emerald.mjs` into
   `.cache/` and bakes `mods/herdrmon/art/emerald/`: each town as one PNG from its tilesets,
   metatiles and map layout (plus its walkable grid and town rectangle), overworld sheets, party
   icons and battle sprites recoloured with the game's palettes, the 20 text window frames, field
   effects (`!`, heart, sparkle, tall grass), and `manifest.js` listing them. `tools/editions/emerald.mjs`
   says where each piece is in the decompilation. `tools/music-index.mjs` maps the edition's tracklist
   onto the MP3 (snapping starts to the silence before them) into `mods/herdrmon/music/emerald.json`.
-- **Install**: `tools/install.sh` bakes the art the first time (`--rebuild`, `--decomp`), indexes
-  the MP3 (`--music`, or the first `*Emerald*Soundtrack*.mp3` in `~/Downloads` or `~/Music`), then
-  rsyncs the mod, layouts and themes into the Herdr home (`HERDR_APP_HOME`).
+- **Install/update**: `tools/install.sh` bakes pinned art the first time (`--rebuild`, `--decomp`),
+  indexes only an explicit `--music` path or audio already inside `<herdr-home>/herdrmon/music/`,
+  then synchronizes the same-name mod, layout JSON/SVG and theme into `HERDR_APP_HOME`.
+  A complete preflight rejects symlinks in every package destination root/target tree before copying.
+  `--permissions` prints the complete disclosure without mutation: managed art writes `.cache/` and
+  `mods/herdrmon/art/`, `--music` writes the user index under `<herdr-home>/herdrmon/music/`, and
+  `--emulator` uses `cargo build --locked --release` under `tools/emulator/target/` before copying
+  the binary to `<herdr-home>/herdrmon/bin/`.
 
 ## Watch out
 
-- **Adding it from this repo: copying the folders is not enough.** `kit.js` imports
-  `art/emerald/manifest.js`, which only exists once the art is baked. Clone the repo and run
-  `tools/install.sh` (Node and git needed; it fetches pret/pokeemerald once, sparse, into
-  `.cache/`): it bakes the art, then copies `mods/herdrmon/`, `layouts/` and `themes/` into the
-  Herdr home (`HERDR_APP_HOME`), leaving out the recipe and the preview. Then `herdr-app check`
-  the mod and `layout.switch`. Herdr loads images and hot-reloads mods only from real files
-  inside its home, so the script copies, never links. If a name is taken, rename before running
-  it: it overwrites `mods/herdrmon/` (`rsync --delete`) and the two `Herdrmon-Emerald.json` files.
+- **Gallery installation requires inspection and no-clobber preflight.** The installing agent must
+  inspect every tracked text file and binary path/metadata/hash, show the permissions above, and
+  refuse a first install if `mods/herdrmon`, `layouts/Herdrmon-Emerald.json`,
+  `layouts/Herdrmon-Emerald.svg`, or `themes/Herdrmon-Emerald.json` already exists. Copying alone
+  is insufficient because `kit.js`
+  imports generated `art/emerald/manifest.js`: run `tools/install.sh`, check every installed mod
+  (`herdr-app check mods/herdrmon` for this package), then switch with
+  `herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'`. Herdr requires real files, not links.
+- **The bundled tool is intentionally also an updater.** Existing Herdrmon users rerun
+  `tools/install.sh`; it replaces only those canonical same-name package targets, deletes stale
+  mod package files, preserves unrelated layouts/mods/themes and
+  `<herdr-home>/herdrmon/{music,sprites,saves,bin}`, and merely prints the switch command so closed
+  GUI/headless updates still succeed. It is not the gallery agent's first-install conflict policy.
+- **Access outside the package:** managed art generation fetches only the pinned
+  `github.com/pret/pokeemerald` revision; `--decomp`, `--music`, sprite and ROM paths are explicit;
+  the updater writes package targets and Herdrmon user-data folders listed above. Runtime reads
+  terminal/space/repository metadata, runs local `git`, and uses `hc`/platform players for requested
+  playback or replies. `gh` and `git fetch` are default-off; no `direnv`, home Music/Downloads scan,
+  ROM, BIOS, or soundtrack is implicit.
+- **Hidden panes and reply retention:** only while panes are `Hidden`, agent speech polling reads up
+  to 160 lines from each non-idle agent terminal and tracked shell-result polling reads up to 80
+  lines. Sending `Reply…` to a shell reads up to 40 lines as its baseline and stores that baseline
+  in shared `herdrmon.shellRuns`; completed records currently age out on a later shell send rather
+  than immediately, preserving cross-space result bubbles. `herdrmon.emuRecent` retains up to 10
+  absolute ROM paths for the launcher's recent list.
 - The decompilation's sprite sheets differ: overworld sheets have 9 frames (no right-facing ones;
   the build mirrors the left ones into 12), some have fewer than a walk cycle, party icons are two
   32×32 frames stacked. Rayquaza's overworld frames are the coiled Sky Pillar pose, so it flies as
@@ -196,8 +224,8 @@ pixel is 2 logical px. Top to bottom:
   gallery: people run `tools/install.sh` again. What they built up lives in `shared.json`
   (`herdrmon.levels`, `herdrmon.partners`, `herdrmon.towns`, `herdrmon.frame`, `herdrmon.animations`,
   `herdrmon.music`) and `~/.config/herdr-app/herdrmon/sprites/`, so keep those keys,
-  the `herdrmon` mod name and `Herdrmon-Emerald.json` stable across versions; a change of shape
-  reads the old value and migrates it, never starts over.
+  the `herdrmon` mod name, `Herdrmon-Emerald.json`, and `Herdrmon-Emerald.svg` stable across
+  versions; a change of shape reads the old value and migrates it, never starts over.
 - Only the overworld writes levels, so a finished task counts once however many copies show.
   Shared values are read-modify-write: commands fired faster than a frame can lose steps (pressing
   `frame` 20 times in a burst won't land on the same frame).
@@ -217,9 +245,9 @@ pixel is 2 logical px. Top to bottom:
   reports no error; `layout.switch {"name": "Herdrmon-Emerald"}` shows the layout.
 - A new space gets the next free town and keeps it after a restart; SPACES lists every space
   with its town, and clicking one shows it and moves the overworld there.
-- A Claude Code agent shows as a Torchic in its party card, its pane header and the overworld;
-  a finished task raises its level by one and shows `TORCHIC grew to Lv. 6!`; at 16 it shows as
-  Combusken.
+- A Claude Code agent shows as a Charmander in its party card, its pane header and the overworld;
+  a finished task raises its level by one and shows `CHARMANDER grew to Lv. 6!`; at 16 it shows as
+  Charmeleon.
 - A blocked agent gets the `!`, the message, a red `Needs you!` on its card and header, and the
   top bar's chip, which focuses it on click.
 - Three working agents bring the drought, two blocked ones the rain; `herdr-app do

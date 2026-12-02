@@ -68,6 +68,19 @@ export default class Options {
   render() {
     const X = this.X;
     const ui = uiFont();
+    if (checking()) {
+      const checkRow = (id, label, value) => div().id(id).flex().items_center().justify_between().px(10).py(6).bg(P.sea)
+        .child(div().font_family(ui).text_size(uiSz(12.5)).text_color(P.paper).child(label))
+        .child(div().px(6).py(1).rounded(3).border(1).border_color(P.line).bg(P.seaLo)
+          .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.gold).child(value)));
+      return div().id("hm-options-menu").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
+        .child(div().px(10).py(5).bg(P.emeraldLo).border_b(2).border_color(P.line)
+          .child(txt(`${X.title} SETTINGS`, { size: 13, color: P.paper, shadow: P.line })))
+        .child(div().id("hm-opt-music-empty").px(10).py(6).bg(P.sea)
+          .child(div().font_family(ui).text_size(12.5).text_color(P.paper).child("Soundtrack · No soundtrack")))
+        .child(checkRow("hm-opt-net", "PRs & git fetch", "Off"))
+        .child(checkRow("hm-opt-frame", "Window frame", "1 / 20"));
+    }
     const n = X.frameN?.() ?? 1;
     const pref = animPref();
     const sfxOn = shared("herdrmon.sfx") === true;

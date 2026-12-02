@@ -166,6 +166,14 @@ export default class Sanctuary {
   render(cx) {
     const X = this.X;
     const isCheck = checking();
+    if (isCheck) {
+      return div().id("hm-sanctuary").size_full().flex().flex_col().bg("#4f9f58").border(2).border_color(P.line)
+        .child(div().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
+          .child(txt("POKéMON SANCTUARY", { size: 15, color: P.paper, shadow: P.line })))
+        .child(div().id("hm-check-sanctuary-agent").m(12).w(118).h(72).relative().bg("#75bd68").border(2).border_color(P.gold)
+          .child(div().absolute().left(10).top(10)
+            .child(txt("TREECKO · IDLE", { size: 12, color: P.paper, shadow: P.line }))));
+    }
     const anim = animOn() && !isCheck && (this.demo || window()?.visible !== false);
     const allSpaces = this.demo ? demoSpaces(X).all : spaces();
     const spaceById = Object.fromEntries(allSpaces.map((s) => [s.id, s]));

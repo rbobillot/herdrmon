@@ -12,6 +12,7 @@ export default {
   decomp: {
     name: "pokeemerald",
     url: "https://github.com/pret/pokeemerald",
+    revision: "3dfc6a03000c10c66923850a0e8b38539349a284",
     paths: [
       "/data/layouts/layouts.json",
       ...ed.towns.map((t) => `/data/layouts/${t.layout.replace(/^LAYOUT_/, "").toLowerCase().replace(/(^|_)([a-z])/g, (_, __, c) => c.toUpperCase())}/`),

@@ -233,6 +233,9 @@ mod tests {
         let last_real = q.pop();
         assert!((last_real.0 - 0.8).abs() < 1e-6);
         let after = q.pop();
-        assert!(after.0 > 0.7 && after.0 < 0.8, "expected smooth decay, got {after:?}");
+        assert!(
+            after.0 > 0.7 && after.0 < 0.8,
+            "expected smooth decay, got {after:?}"
+        );
     }
 }

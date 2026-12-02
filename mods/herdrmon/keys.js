@@ -76,6 +76,7 @@ export default class Keys {
     const all = this.demo ? [] : (keys() ?? []).map((b) => ({ ...b, a: typeof b.action === "string" ? b.action : JSON.stringify(b.action) }));
     const find = (m) => all.filter((b) => m(b.a)).sort((a, b) => (/herdrmon/i.test(b.section) ? 1 : 0) - (/herdrmon/i.test(a.section) ? 1 : 0));
     const rows = ROWS.map(([label, m]) => [label, find(m)]);
+    const visibleRows = checking() ? rows.slice(0, 3) : rows;
     const bound = rows.filter(([, b]) => b.length).length;
     const row = ([label, b], i) => div().id(`hm-key-${i}`).flex().items_center().gap(8).px(10).py(4).bg(i % 2 ? "#24578c" : P.sea)
       .child(div().flex_1().min_w(0).truncate().child(txt(label, { size: 14, color: P.paper, shadow: P.line })))
@@ -88,7 +89,7 @@ export default class Keys {
         .child(txt(`${X.title} KEYS`, { size: 16, color: P.paper, shadow: P.line }))
         .child(div().font_family(ui).text_size(12).text_color("#d4e8fc").child(`${bound}/${ROWS.length} bound`)))
       .child(div().flex_1().min_h(0).overflow_y_scroll()
-        .children(rows.map(row))
+        .children(visibleRows.map(row))
         .child(div().px(10).py(5).bg(P.emeraldLo).border_t(2).border_b(2).border_color(P.line)
           .child(txt("EMULATOR CONTROLS", { size: 13, color: P.gold, shadow: P.line })))
         .children(emuRows.map(emuRow)))
