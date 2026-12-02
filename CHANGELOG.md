@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/rbobillot/herdrmon/compare/v0.14.0...v0.15.0) (2026-12-02)
+
+
+### Features
+
+* optional GB / GBC / GBA emulator inside Herdrmon ([#8](https://github.com/rbobillot/herdrmon/issues/8)) ([#55](https://github.com/rbobillot/herdrmon/issues/55)) ([41fac39](https://github.com/rbobillot/herdrmon/commit/41fac39b4c64f64b973ec28f674e3459fa198844))
+
 ## [0.14.0](https://github.com/rbobillot/herdrmon/compare/v0.13.0...v0.14.0) (2026-12-02)
 
 
