@@ -7,7 +7,7 @@ license = "MIT"
 description = "GB / GBC / GBA terminal emulator frontend for Herdrmon, powered by termboy-core / termboy-gb / termboy-gba"
 
 [dependencies]
-cpal = "0.16"
+cpal = "0.18"
 crossterm = "0.29"
 miniz_oxide = "0.8"
 signal-hook = "0.3"
