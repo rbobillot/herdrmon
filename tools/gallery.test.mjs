@@ -17,7 +17,7 @@ test("gallery audit passes for the repository release candidate", () => {
 
 test("canonical MIT validation accepts a CRLF checkout", () => {
   const license = fs.readFileSync(path.join(ROOT, "LICENSE"), "utf8");
-  assert.equal(isCanonicalMitLicense(license.replace(/\n/g, "\r\n")), true);
+  assert.equal(isCanonicalMitLicense(license.replace(/\r?\n/g, "\r\n")), true);
 });
 
 test("managed art acquisition fetches only the declared commit before detached checkout", () => {

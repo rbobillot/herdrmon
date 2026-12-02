@@ -1,6 +1,6 @@
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, extname, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
 import { AUDIO_EXTS } from "./music.mjs";
 
 export function parseInstallArgs(argv) {
@@ -42,15 +42,16 @@ export function resolveInstallDest({
   home = homedir(),
   exists = existsSync,
 } = {}) {
-  if (env.HERDR_APP_HOME) return resolve(env.HERDR_APP_HOME);
-  const dotConfig = join(home, ".config", "herdr-app");
+  const paths = platform === "win32" ? win32 : posix;
+  if (env.HERDR_APP_HOME) return paths.resolve(env.HERDR_APP_HOME);
+  const dotConfig = paths.join(home, ".config", "herdr-app");
   if (platform === "win32") {
-    const appData = env.APPDATA ? join(env.APPDATA, "herdr-app") : null;
+    const appData = env.APPDATA ? paths.join(env.APPDATA, "herdr-app") : null;
     if (appData && exists(appData)) return appData;
     if (exists(dotConfig)) return dotConfig;
     return appData ?? dotConfig;
   }
-  const xdg = env.XDG_CONFIG_HOME ? join(env.XDG_CONFIG_HOME, "herdr-app") : null;
+  const xdg = env.XDG_CONFIG_HOME ? paths.join(env.XDG_CONFIG_HOME, "herdr-app") : null;
   if (xdg && exists(xdg)) return xdg;
   return dotConfig;
 }

@@ -60,7 +60,7 @@ test("destination resolution covers explicit, XDG, macOS/Linux, and Windows home
     platform: "win32",
     home: "C:\\Users\\a",
     exists: () => false,
-  }), path.join("C:\\Users\\a\\AppData\\Roaming", "herdr-app"));
+  }), path.win32.join("C:\\Users\\a\\AppData\\Roaming", "herdr-app"));
 });
 
 test("implicit soundtrack discovery is restricted to Herdrmon's data directory", () => {
@@ -69,7 +69,7 @@ test("implicit soundtrack discovery is restricted to Herdrmon's data directory",
   assert.equal(soundtrackInDataDir(dir, [file("Emerald OST.mp3")]), path.join(dir, "Emerald OST.mp3"));
   assert.equal(soundtrackInDataDir(dir, [file("001.mp3"), file("002.flac")]), dir);
   assert.equal(soundtrackInDataDir(dir, [file(".hidden.mp3"), file("notes.txt")]), "");
-  const report = permissionsReport("/herdr-home");
+  const report = permissionsReport("/herdr-home").replaceAll("\\", "/");
   assert.match(report, /Music\/Downloads are not scanned/);
   assert.match(report, /layouts\/Herdrmon-Emerald\.svg/);
   assert.match(report, /\.cache\/<edition-source>/);
