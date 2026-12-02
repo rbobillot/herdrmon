@@ -167,8 +167,15 @@ export const SPACE_SORTS = Object.freeze([
 
 export const pinKeyOf = (r) => (r?.ghost ? memberKey(r) : (r?.w?.id ?? null));
 
+export const SANCTUARY_SPACE = "Pokemons";
+
+export const isSanctuarySpace = (r) => Boolean(!r?.ghost && r?.w?.named && r?.w?.name === SANCTUARY_SPACE && !r?.w?.machine);
+
+export const sanctuarySpace = (spaceList) => (spaceList ?? []).find((s) => s.named && s.name === SANCTUARY_SPACE && !s.machine) ?? null;
+
 /**
- * Sort repo blocks (and worktree children inside each block) keeping pinned spaces first.
+ * Sort repo blocks (and worktree children inside each block) keeping the dedicated "Pokemons"
+ * sanctuary space first, followed by pinned spaces.
  */
 export function sortBlocks(blocks, { sort = "manual", pinned = [], recent = {}, activeId = null } = {}) {
   const pinnedSet = pinned instanceof Set ? pinned : new Set(pinned ?? []);
@@ -197,12 +204,15 @@ export function sortBlocks(blocks, { sort = "manual", pinned = [], recent = {}, 
     return [head, ...nextKids];
   });
 
+  const blockSanctuary = (b) => b.some(isSanctuarySpace);
   const blockPinned = (b) => b.some(isPinned);
   const blockRecent = (b) => Math.max(...b.map(rowRecent));
   const blockStatus = (b) => Math.max(...b.map(rowStatus));
   const blockOrder = (b) => b[0]?.i ?? 0;
 
   return withSortedKids.sort((a, b) => {
+    const s = Number(blockSanctuary(b)) - Number(blockSanctuary(a));
+    if (s) return s;
     const p = Number(blockPinned(b)) - Number(blockPinned(a));
     if (p) return p;
     if (sort === "recent") return (blockRecent(b) - blockRecent(a)) || (blockOrder(a) - blockOrder(b));

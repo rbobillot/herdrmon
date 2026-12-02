@@ -9,6 +9,7 @@
     "ctrl-shift-down": "herdrmon.volume_down",
     "ctrl-shift-0": "herdrmon.mute",
     "ctrl-shift-f": "herdrmon.fly",
+    "ctrl-shift-v": "herdrmon.sanctuary",
     "ctrl-shift-l": "herdrmon.tabs",
     "ctrl-shift-w": "herdrmon.blocked",
     "ctrl-shift-e": "herdrmon.reply",

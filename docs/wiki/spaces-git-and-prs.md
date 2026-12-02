@@ -21,9 +21,9 @@ Workspace discovery, git worktree grouping, GitHub PR badges, town assignment, p
   - Closed → `#N` (`closed`)
   - Draft → `#N` when passing/no checks, `✕#N` / `⚔#N` when failing/pending (`draft`)
   - Open → `✓#N` (`pass`), `✕#N` (`fail`), `⚔#N` (`pending`), or `#N` (`open`)
-- **Pinning & Sorting (`pinKeyOf`, `SPACE_SORTS`, `sortBlocks`):**
+- **Pinning & Sorting (`pinKeyOf`, `SPACE_SORTS`, `sortBlocks`, `isSanctuarySpace`):**
   - Pin keys: `w:${w.id}` for spaces, `g:${r.g.repo}` for ghost repo groups (`shared("herdrmon.pinned")`).
-  - Pinned blocks always sort first; remaining blocks sort by `manual` (original index), `recent` (`activeId` → `herdrmon.recent` → `tabs[].changed_at`), `name` (also sorts children alphabetically and updates `├─` / `└─`), or `status` (`blocked > working > done > idle`).
+  - The dedicated `"Pokemons"` Sanctuary space (`isSanctuarySpace()`) always sorts at the very top of `SPACES` above pinned and unpinned blocks regardless of sort mode; pinned blocks sort next, then remaining blocks sort by `manual` (original index), `recent` (`activeId` → `herdrmon.recent` → `tabs[].changed_at`), `name` (also sorts children alphabetically and updates `├─` / `└─`), or `status` (`blocked > working > done > idle`).
 - **Town assignment (`assignTowns`):** Assigns Hoenn towns in first-seen order (`shared("herdrmon.towns")`), inherits main repo town for linked worktrees (`Route 101–134`), and prunes closed spaces once all machines finish loading (`m.layout !== "loading"`).
 
 ## Related Pages

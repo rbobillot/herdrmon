@@ -19,6 +19,7 @@ const ROWS = [
   ["Volume down", cmd("volume_down")],
   ["Mute / unmute", cmd("mute")],
   ["Town map (Fly)", cmd("fly")],
+  ["Pokémon Sanctuary (all agents)", cmd("sanctuary")],
   ["Tabs list", cmd("tabs")],
   ["Next waiting agent", cmd("blocked")],
   ["Quick reply popup", cmd("reply")],

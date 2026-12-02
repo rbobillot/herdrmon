@@ -8,6 +8,7 @@ import { P, txt, uiFont, uiSz, upper, clip, frame, frameT, animPref, animOn, blo
 import { cast, demoSpaces, demoTown, tabMeta, towns, weather } from "./model.js";
 import { gitStore, netEnabled } from "./git.js";
 import { SPACE_SORTS } from "./spaces.js";
+import { toggleSanctuarySpace } from "./sanctuary.js";
 import * as music from "./music.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
@@ -78,6 +79,8 @@ export default class Bar {
     }
     if (c === "keys") return this.keyList();
     if (c === "fly") return this.openFly();
+    if (c === "sanctuary") return this.openSanctuary();
+    if (c === "sanctuary_space") return toggleSanctuarySpace(X, cx);
     if (c === "sprites") return this.openSprites();
     if (c === "fonts") return this.openFonts();
     if (c === "options") return this.openOptions();
@@ -122,7 +125,9 @@ export default class Bar {
     openOverlay({ mod: "herdrmon", props: { role: "tabs", edition: this.X.key, spaceId, demo: this.demo }, kind: "popup", width: 340, height: 380, ...(at ? { at } : {}) });
   }
 
-  keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 380, height: 500 }); }
+  keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 380, height: 520 }); }
+
+  openSanctuary() { openOverlay({ mod: "herdrmon", props: { role: "sanctuary", edition: this.X.key, demo: this.demo }, kind: "dialog", width: 900, height: 580 }); }
 
   openSprites() { openOverlay({ mod: "herdrmon", props: { role: "sprites", edition: this.X.key }, kind: "dialog", width: 860, height: 560 }); }
 
@@ -163,7 +168,14 @@ export default class Bar {
       .child(this.tabsStrip(shown, list, ps))
       .when(!!w.text, (e) => e.child(txt(w.text, { size: 14, color: w.kind === "rain" ? "#a8d0ff" : "#ffd070", shadow: P.line })))
       .when(waiting.length > 0, (e) => e.child(waitChip()))
-      .child(div().font_family(ui).text_size(uiSz(13)).text_color(P.paper).child(`${w.working} working`))
+      .child(div().id("hm-working").flex_none().px(7).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
+        .cursor_pointer().hover((s) => s.bg(P.sea).border_color(P.gold))
+        .on_mouse_down("left", stop)
+        .on_click(() => this.openSanctuary())
+        .tooltip("Open Pokémon Sanctuary (all live agents across spaces)")
+        .child(div().flex().items_center().gap(5).font_family(ui).text_size(uiSz(13)).text_color(P.paper)
+          .child(div().w(7).h(7).rounded(4).flex_none().bg(w.working > 0 ? P.working : P.shade))
+          .child(`${w.working} working`)))
       .when(!this.demo && this.loaded && !this.index, (e) => e.child(div().id("hm-no-music").flex_none().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
         .cursor_pointer().hover((s) => s.bg(P.sea))
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.optionsBounds = e.bounds ?? null; })
