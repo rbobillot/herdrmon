@@ -4,8 +4,8 @@
 
 import { div, image } from "gpui-kit";
 import { checking, closeOverlay, openOverlay, props, setShared, shared } from "herdr";
-import { P, animPref, clip, paneMode, setPaneMode, txt, uiFont, uiSz, upper } from "./kit.js";
-import { COLORWAYS, COLORWAY_KEYS, colorway } from "./appearance.js";
+import { P, animPref, clip, paneMode, setPaneMode, txt, uiFont, uiSize, uiSz, upper } from "./kit.js";
+import { COLORWAYS, COLORWAY_KEYS, colorway, needsCompactColorPicker } from "./appearance.js";
 import { netEnabled } from "./git.js";
 import { SPACE_SORTS } from "./spaces.js";
 import * as music from "./music.js";
@@ -87,11 +87,13 @@ export default class Options {
     const sfxOn = shared("herdrmon.sfx") === true;
     const netOn = netEnabled();
     const gender = shared("herdrmon.trainerGender") === "may" ? "may" : "brendan";
-    const trainerColor = colorway(shared("herdrmon.trainerColor")).key;
+    const currentTrainerColor = colorway(shared("herdrmon.trainerColor"));
+    const trainerColor = currentTrainerColor.key;
     const TRAINER_COLORS = COLORWAY_KEYS.map((key) => COLORWAYS[key]);
-    const stepTrainerColor = () => {
+    const compactColorPicker = needsCompactColorPicker(uiSize());
+    const stepTrainerColor = (delta = 1) => {
       const idx = TRAINER_COLORS.findIndex((x) => x.key === trainerColor);
-      setShared("herdrmon.trainerColor", TRAINER_COLORS[(idx + 1) % TRAINER_COLORS.length].key);
+      setShared("herdrmon.trainerColor", TRAINER_COLORS[(idx + delta + TRAINER_COLORS.length) % TRAINER_COLORS.length].key);
     };
     const sortKey = shared("herdrmon.sort") ?? "manual";
     const sortIdx = Math.max(0, SPACE_SORTS.findIndex((s) => s.key === sortKey));
@@ -138,6 +140,26 @@ export default class Options {
         .tooltip(label)
         .child(preview);
     };
+
+    const colorChoice = (tc) => div().id(`hm-opt-tc-${tc.key}`)
+      .flex().items_center().gap(4).px(6).py(1).rounded(3).border(1)
+      .border_color(trainerColor === tc.key ? P.gold : P.line).cursor_pointer()
+      .bg(trainerColor === tc.key ? P.pick : P.seaLo)
+      .hover((s) => s.bg(trainerColor === tc.key ? P.pick : P.seaHi).border_color(P.gold))
+      .on_mouse_down("left", stop)
+      .on_click((_e, cx) => { cx.stop_propagation(); setShared("herdrmon.trainerColor", tc.key); })
+      .child(div().w(7).h(7).rounded(4).bg(tc.bright).border(1).border_color(P.line))
+      .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(tc.label));
+
+    const gameColorControls = compactColorPicker
+      ? div().flex().items_center().gap(3)
+        .child(pill("hm-opt-tc-prev", "◂", (_e, cx) => { cx.stop_propagation(); stepTrainerColor(-1); }, { tip: "Previous game color" }))
+        .child(div().id("hm-opt-tc-current").flex().items_center().gap(4).px(6).py(1).rounded(3)
+          .bg(P.seaLo).border(1).border_color(P.gold)
+          .child(div().w(7).h(7).rounded(4).bg(currentTrainerColor.bright).border(1).border_color(P.line))
+          .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(currentTrainerColor.label)))
+        .child(pill("hm-opt-tc-next", "▸", (_e, cx) => { cx.stop_propagation(); stepTrainerColor(1); }, { tip: "Next game color" }))
+      : div().flex().items_center().gap(3).children(TRAINER_COLORS.map(colorChoice));
 
     const musicBlock = () => {
       const ix = this.index;
@@ -189,17 +211,8 @@ export default class Options {
         () => setShared("herdrmon.trainerGender", gender === "brendan" ? "may" : "brendan")).tooltip("Player trainer in the overworld (Brendan or May)"))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-trainer-color", "Game color",
-        div().flex().items_center().gap(3)
-          .children(TRAINER_COLORS.map((tc) => div().id(`hm-opt-tc-${tc.key}`)
-            .flex().items_center().gap(4).px(6).py(1).rounded(3).border(1)
-            .border_color(trainerColor === tc.key ? P.gold : P.line).cursor_pointer()
-            .bg(trainerColor === tc.key ? P.pick : P.seaLo)
-            .hover((s) => s.bg(trainerColor === tc.key ? P.pick : P.seaHi).border_color(P.gold))
-            .on_mouse_down("left", stop)
-            .on_click((_e, cx) => { cx.stop_propagation(); setShared("herdrmon.trainerColor", tc.key); })
-            .child(div().w(7).h(7).rounded(4).bg(tc.bright).border(1).border_color(P.line))
-            .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(tc.label)))),
-        stepTrainerColor).tooltip("Emerald, Ruby, or Sapphire colors for the trainer outfit and Herdrmon chrome"))
+        gameColorControls,
+        () => stepTrainerColor(1)).tooltip("Emerald, Ruby, or Sapphire colors for the trainer outfit and Herdrmon chrome"))
       .child(div().h(1).bg(P.seaLo))
       .child(row("hm-opt-sprites", "Agent sprites…",
         div().font_family(ui).text_size(uiSz(11)).text_color("#d4e8fc").child("Gen 1–3 / custom"),

@@ -25,14 +25,20 @@ test("game colorways keep legacy sprite keys while exposing version names and di
   assert.equal(A.colorway("unknown").key, "green");
   assert.equal(new Set(A.COLORWAY_KEYS.map((key) => A.colorway(key).chrome)).size, 3);
   assert.equal(new Set(A.COLORWAY_KEYS.map((key) => A.colorway(key).bright)).size, 3);
+  assert.equal(A.needsCompactColorPicker(14), false);
+  assert.equal(A.needsCompactColorPicker(15), true);
+  assert.equal(A.needsCompactColorPicker(20), true);
   const modDir = path.join(import.meta.dirname, "..", "mods", "herdrmon");
   const modSources = fs.readdirSync(modDir)
     .filter((name) => name.endsWith(".js"))
     .map((name) => fs.readFileSync(path.join(modDir, name), "utf8"));
+  const optionsSource = fs.readFileSync(path.join(modDir, "options.js"), "utf8");
   assert.equal(modSources.some((source) => /\bP\.emerald(?:Lo)?\b/.test(source)), false);
   assert.match(fs.readFileSync(path.join(modDir, "bar.js"), "utf8"), /\.bg\(P\.versionLo\)/);
-  assert.match(fs.readFileSync(path.join(modDir, "options.js"), "utf8"), /"Game color"/);
-  assert.match(fs.readFileSync(path.join(modDir, "options.js"), "utf8"), /X\.art\.walkers\[`\$\{key\}_\$\{trainerColor\}`\]/);
+  assert.match(optionsSource, /"Game color"/);
+  assert.match(optionsSource, /needsCompactColorPicker\(uiSize\(\)\)/);
+  assert.match(optionsSource, /"hm-opt-tc-current"/);
+  assert.match(optionsSource, /X\.art\.walkers\[`\$\{key\}_\$\{trainerColor\}`\]/);
 });
 
 test("typography defaults use Silkscreen and scale pixel/UI text from stable design sizes", async () => {
