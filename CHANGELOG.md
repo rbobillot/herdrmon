@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.16.0](https://github.com/rbobillot/herdrmon/compare/v0.15.1...v0.16.0) (2026-12-02)
+
+
+### Features
+
+* add game colorways and pixel font defaults ([#72](https://github.com/rbobillot/herdrmon/issues/72)) ([f7d086d](https://github.com/rbobillot/herdrmon/commit/f7d086d78ee2e97f80edc09fe2a142f16a4c97aa))
+
+
+### Fixes
+
+* **docs:** correct macOS layout shortcut ([#69](https://github.com/rbobillot/herdrmon/issues/69)) ([17818b7](https://github.com/rbobillot/herdrmon/commit/17818b7c0be838e496263cf614cea427f15ba3eb))
+* **docs:** simplify agent install prompt ([#71](https://github.com/rbobillot/herdrmon/issues/71)) ([116d6cf](https://github.com/rbobillot/herdrmon/commit/116d6cfd7e886c5b7c401c4087a1b13096e75d49))
+
 ## [0.15.1](https://github.com/rbobillot/herdrmon/compare/v0.15.0...v0.15.1) (2026-12-02)
 
 
