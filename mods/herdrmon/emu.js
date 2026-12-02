@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { appHome, checking, closeOverlay, exec, hc, keys, openOverlay, pickFiles, props, readTextFile, run, setShared, shared, spaces, terminals, window, writeTextFile } from "herdr";
-import { P, clip, frame, frameT, txt, uiFont, uiSz, upper } from "./kit.js";
+import { P, clip, frame, frameT, paneMode, setPaneMode, txt, uiFont, uiSz, upper } from "./kit.js";
 import * as music from "./music.js";
 
 export const EMU_KEY = "herdrmon.emu";
@@ -284,6 +284,7 @@ export async function launchRom(X, romPath, { mode = "window", mute } = {}) {
   const addr = info?.address || EMU_TERM_NAME;
 
   if (mode === "tab") {
+    if (paneMode() === "hidden") setPaneMode("split");
     run("terminal.keep", { terminal: addr, place: "tab" });
     setShared(EMU_KEY, { terminal: addr, rom: romPath, name: title, system: sys, overlayId: null, mode: "tab", muted, speed: 1, paused: false });
     return { ok: true, terminal: addr };
@@ -299,12 +300,13 @@ export async function dockToTab(X) {
   if (!cur?.terminal) return;
   const overlayId = cur.overlayId;
   if (overlayId) closeOverlay(overlayId);
+  if (paneMode() === "hidden") setPaneMode("split");
   run("terminal.keep", { terminal: cur.terminal, place: "tab" });
   setShared(EMU_KEY, { ...cur, overlayId: null, mode: "tab" });
 }
 
 export function openEmulatorLauncher(X) {
-  openOverlay({ mod: "herdrmon", props: { role: "emulator", edition: X.key }, kind: "dialog", width: 640, height: 560 });
+  openOverlay({ mod: "herdrmon", props: { role: "emulator", edition: X.key }, kind: "dialog", modal: true, width: 640, height: 560 });
 }
 
 // ---- Role: "emu-bar" (draggable Frame N top bar on the floating emulator window) ----------------
@@ -316,7 +318,7 @@ export class EmuBar {
     if (!checking() && !this.demo) {
       cx.timer.every(1000, async (c) => {
         await syncEmulator(this.X);
-        c.notify();
+        try { c.notify(); } catch { /* overlay closed */ }
       });
     }
   }
@@ -361,6 +363,8 @@ export class EmuBar {
 export default class Emulator {
   init(pr, X, cx) {
     this.X = X;
+    this.cx = cx;
+    this.overlayId = props()?.overlay ?? null;
     this.demo = !!pr.demo;
     this.bin = this.demo ? "/demo/herdrmon-emu" : undefined;
     this.error = null;
@@ -368,54 +372,63 @@ export default class Emulator {
     this.focus = cx.focus_handle();
     if (!this.demo) this.focus.focus();
     if (!checking() && !this.demo) {
-      cx.spawn(async (cx) => {
+      cx.spawn(async (ac) => {
         this.bin = await findEmulatorBin(true);
-        cx.notify();
+        try { ac.notify(); } catch { /* closed */ }
       });
     }
   }
 
-  async pickAndPlay(mode = "window", cx) {
-    if (this.demo || this.busy) return;
+  pickAndPlay(mode = "window") {
+    if (this.demo || this.busy || !this.cx) return;
     this.error = null;
-    try {
-      const files = await pickFiles({ prompt: "Load GB / GBC / GBA ROM" });
-      if (!files?.length) return;
-      const rom = files[0];
-      if (!/\.(gb|gbc|gba)$/i.test(rom)) {
-        this.error = "Please select a .gb, .gbc, or .gba ROM file.";
-        cx.notify();
-        return;
+    this.cx.spawn(async (ac) => {
+      try {
+        const files = await pickFiles({ prompt: "Load GB / GBC / GBA ROM" });
+        if (!files?.length) return;
+        const rom = files[0];
+        if (!/\.(gb|gbc|gba)$/i.test(rom)) {
+          this.error = "Please select a .gb, .gbc, or .gba ROM file.";
+          try { ac.notify(); } catch { /* closed */ }
+          return;
+        }
+        await this.launchAndClose(rom, mode, ac);
+      } catch (e) {
+        this.error = String(e?.message ?? e);
+        try { ac.notify(); } catch { /* closed */ }
       }
-      await this.startRom(rom, mode, cx);
-    } catch (e) {
-      this.error = String(e?.message ?? e);
-      cx.notify();
-    }
+    });
   }
 
-  async startRom(rom, mode = "window", cx) {
-    if (this.demo || this.busy) return;
+  startRom(rom, mode = "window") {
+    if (this.demo || this.busy || !this.cx) return;
+    this.cx.spawn(async (ac) => {
+      await this.launchAndClose(rom, mode, ac);
+    });
+  }
+
+  async launchAndClose(rom, mode, ac) {
+    if (this.busy) return;
     this.busy = true;
     this.error = null;
-    cx.notify();
+    try { ac.notify(); } catch { /* closed */ }
     try {
       const res = await launchRom(this.X, rom, { mode });
       if (!res.ok) {
         this.error = "Emulator binary not found. Run `sh tools/install.sh --emulator` first.";
       } else {
-        const id = props()?.overlay;
+        const id = this.overlayId ?? props()?.overlay;
         if (id) closeOverlay(id);
       }
     } catch (e) {
       this.error = String(e?.message ?? e);
     } finally {
       this.busy = false;
-      cx.notify();
+      try { ac.notify(); } catch { /* closed */ }
     }
   }
 
-  render(cx) {
+  render() {
     const X = this.X;
     const ui = uiFont();
     const prefs = emuPrefs();
@@ -436,7 +449,7 @@ export default class Emulator {
       .on_click(onClick)
       .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).child(label));
 
-    const overlay = props()?.overlay;
+    const overlay = this.overlayId ?? props()?.overlay;
 
     return div().id("hm-emulator").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
       .track_focus(this.focus)
@@ -447,7 +460,7 @@ export default class Emulator {
           .child(div().px(5).py(1).rounded(3).bg(P.seaLo).border(1).border_color(P.line)
             .child(div().font_family(ui).text_size(uiSz(10)).text_color(P.gold).child("GB · GBC · GBA"))))
         .child(div().flex().items_center().gap(6)
-          .when(Boolean(cur), (e) => e.child(pill("hm-emu-stop", "Stop game", () => stopEmulator(X))))
+          .when(Boolean(cur), (e) => e.child(pill("hm-emu-stop", "Stop game", () => this.cx?.spawn(async (ac) => { await stopEmulator(X); try { ac.notify(); } catch {} }))))
           .when(Boolean(overlay), (e) => e.child(pill("hm-emu-x", "✕", () => closeOverlay(overlay))))))
       .child(this.bin === undefined
         ? div().flex_1().flex().items_center().justify_center()
@@ -462,7 +475,7 @@ export default class Emulator {
               .child(div().font_family(ui).text_size(uiSz(11.5)).text_color("#c8dcf0").whitespace_normal()
                 .child("Requires Rust / Cargo. After running it, click Recheck below and load your own .gb, .gbc, or .gba ROM."))
               .child(div().flex().gap(8).mt(4)
-                .child(pill("hm-emu-recheck", "Recheck", async (_e, c) => { this.bin = await findEmulatorBin(true); c.notify(); }, { active: true })))
+                .child(pill("hm-emu-recheck", "Recheck", () => this.cx?.spawn(async (ac) => { this.bin = await findEmulatorBin(true); try { ac.notify(); } catch {} }), { active: true })))
           : div().flex_1().min_h(0).flex().flex_col().gap(10).p(12).overflow_y_scroll()
               .when(!!this.error, (e) => e.child(div().px(10).py(6).rounded(4).bg(P.blocked).border(2).border_color(P.line)
                 .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).whitespace_normal().child(this.error))))
@@ -473,40 +486,40 @@ export default class Emulator {
                   .child(div().font_family(ui).text_size(uiSz(11)).text_color("#c8dcf0").whitespace_normal()
                     .child(`Saves & states stored in ${saveDir()}`)))
                 .child(div().flex().items_center().gap(6).flex_none()
-                  .child(pill("hm-emu-pick-win", this.busy ? "Launching…" : "Open ROM…", () => this.pickAndPlay("window", cx), { active: true, tip: "Play inside a draggable Frame N window" }))
-                  .child(pill("hm-emu-pick-tab", "Open in Tab…", () => this.pickAndPlay("tab", cx), { tip: "Play in a tab next to your agents" }))))
+                  .child(pill("hm-emu-pick-win", this.busy ? "Launching…" : "Open ROM…", () => this.pickAndPlay("window"), { active: true, tip: "Play inside a draggable Frame N window" }))
+                  .child(pill("hm-emu-pick-tab", "Open in Tab…", () => this.pickAndPlay("tab"), { tip: "Play in a tab next to your agents" }))))
               // Recent ROMs
               .when(recent.length > 0, (e) => e.child(div().flex().flex_col().gap(4)
                 .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.gold).child("RECENT ROMS"))
                 .children(recent.map((r, i) => div().id(`hm-emu-rec-${i}`)
                   .flex().items_center().justify_between().gap(8).px(8).py(5).rounded(4).bg("#24578c").border(1).border_color("#4a88c8")
                   .hover((s) => s.bg(P.seaHi).border_color(P.gold)).cursor_pointer()
-                  .on_click(() => this.startRom(r.path, "window", cx))
+                  .on_click(() => this.startRom(r.path, "window"))
                   .child(div().flex().items_center().gap(6).min_w(0).flex_1()
                     .child(div().flex_none().px(5).py(1).rounded(3).bg(P.seaLo).border(1).border_color(P.line)
                       .child(div().font_family(ui).text_size(uiSz(9.5)).text_color(P.gold).child(r.system || "ROM")))
                     .child(div().font_family(ui).text_size(uiSz(12)).text_color(P.paper).truncate().child(r.name)))
                   .child(div().flex().items_center().gap(4).flex_none()
-                    .child(pill(`hm-emu-rec-w-${i}`, "Window", (ev, c) => { ev.stop_propagation(); this.startRom(r.path, "window", c); }))
-                    .child(pill(`hm-emu-rec-t-${i}`, "Tab", (ev, c) => { ev.stop_propagation(); this.startRom(r.path, "tab", c); })))))))
+                    .child(pill(`hm-emu-rec-w-${i}`, "Window", (_ev, c) => { c.stop_propagation(); this.startRom(r.path, "window"); }))
+                    .child(pill(`hm-emu-rec-t-${i}`, "Tab", (_ev, c) => { c.stop_propagation(); this.startRom(r.path, "tab"); })))))))
               // Preferences
               .child(div().flex().flex_col().gap(6).p(10).rounded(6).bg(P.seaLo).border(2).border_color(P.line)
                 .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.gold).child("OPTIONS"))
                 .child(div().flex().items_center().justify_between().gap(8)
                   .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).child("GB Palette"))
                   .child(div().flex().items_center().gap(4)
-                    .children(PALETTES.map((pal) => pill(`hm-emu-pal-${pal.key}`, pal.label, () => setEmuPrefs({ palette: pal.key }), { active: prefs.palette === pal.key })))))
+                    .children(PALETTES.map((pal) => pill(`hm-emu-pal-${pal.key}`, pal.label, (_e, c) => { setEmuPrefs({ palette: pal.key }); c.notify(); }, { active: prefs.palette === pal.key })))))
                 .child(div().flex().items_center().justify_between().gap(8)
                   .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).child("A / B Buttons"))
                   .child(div().flex().items_center().gap(4)
-                    .child(pill("hm-emu-ab-norm", "X=A · Z=B", () => setEmuPrefs({ swapAB: false }), { active: !prefs.swapAB }))
-                    .child(pill("hm-emu-ab-swap", "Z=A · X=B (Swap)", () => setEmuPrefs({ swapAB: true }), { active: !!prefs.swapAB }))))
+                    .child(pill("hm-emu-ab-norm", "X=A · Z=B", (_e, c) => { setEmuPrefs({ swapAB: false }); c.notify(); }, { active: !prefs.swapAB }))
+                    .child(pill("hm-emu-ab-swap", "Z=A · X=B (Swap)", (_e, c) => { setEmuPrefs({ swapAB: true }); c.notify(); }, { active: !!prefs.swapAB }))))
                 .child(div().flex().items_center().justify_between().gap(8)
                   .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).child("GBA Color Correction"))
-                  .child(pill("hm-emu-cc", prefs.colorCorrect ? "On" : "Off", () => setEmuPrefs({ colorCorrect: !prefs.colorCorrect }), { active: !!prefs.colorCorrect })))
+                  .child(pill("hm-emu-cc", prefs.colorCorrect ? "On" : "Off", (_e, c) => { setEmuPrefs({ colorCorrect: !prefs.colorCorrect }); c.notify(); }, { active: !!prefs.colorCorrect })))
                 .child(div().flex().items_center().justify_between().gap(8)
                   .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).child("Start Muted"))
-                  .child(pill("hm-emu-sm", prefs.muted ? "On" : "Off", () => setEmuPrefs({ muted: !prefs.muted }), { active: !!prefs.muted }))))
+                  .child(pill("hm-emu-sm", prefs.muted ? "On" : "Off", (_e, c) => { setEmuPrefs({ muted: !prefs.muted }); c.notify(); }, { active: !!prefs.muted }))))
               // Controls summary
               .child(div().flex().flex_col().gap(3).p(10).rounded(6).bg(P.seaLo).border(2).border_color(P.line)
                 .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.gold).child("CONTROLS (also in Keys popup)"))

@@ -39,7 +39,7 @@ export default class Bar {
           music.sync(this.index).then(() => cx.notify());
         }
         if (shared(emu.EMU_KEY)?.terminal) {
-          emu.syncEmulator(this.X).then(() => cx.notify());
+          emu.syncEmulator(this.X).then(() => { try { cx.notify(); } catch {} });
         }
         if (v !== this.visible || n !== this.track) { this.visible = v; this.track = n; cx.notify(); }
       });
