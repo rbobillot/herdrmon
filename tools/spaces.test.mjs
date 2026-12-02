@@ -12,6 +12,7 @@ import { TYPES } from "../mods/herdrmon/editions/pokedex.js";
 import { matchTrackFiles, parseAfinfoDuration, parseTimestamp, parseTracksFile, probeHeaderDuration } from "../tools/lib/music.mjs";
 import { lintWiki } from "../tools/wiki-lint.mjs";
 import { transformWikiPage } from "../tools/wiki-sync.mjs";
+import { GIT_CACHE_LIMIT, gitFetchArgs, networkEnabled, retainedCacheKeys } from "../mods/herdrmon/network-policy.js";
 
 test("parseRevParse detects main checkout vs linked worktree", () => {
   const main = S.parseRevParse("/Users/a/repo\n/Users/a/repo/.git\nmain\n");
@@ -458,4 +459,47 @@ test("extractShellCommandResult tracks running output, exit codes, and prompt st
     extractShellCommandResult(before, echoSelfAfter, "test -d .", { tagged: true, busy: false }),
     { finished: true, exitCode: 0, output: "before line\ntest -d . mentioned in output" },
   );
+});
+
+test("network policy is opt-in and fetch is direct, portable, and non-interactive", () => {
+  assert.equal(networkEnabled(undefined), false);
+  assert.equal(networkEnabled(false), false);
+  assert.equal(networkEnabled(true), true);
+  const args = gitFetchArgs();
+  assert.equal(args.at(-2), "fetch");
+  assert.equal(args.at(-1), "--quiet");
+  assert.ok(args.includes("credential.interactive=never"));
+  assert.ok(args.includes("core.askPass=herdrmon-no-interactive-askpass"));
+  assert.ok(args.includes("core.sshCommand=ssh -o BatchMode=yes"));
+  assert.equal(args.some((arg) => arg === "env" || arg.includes("direnv")), false);
+  assert.equal(args.some((arg) => arg === "credential.helper="), false);
+});
+
+test("direct fetch policy keeps configured helpers and runs without a shell wrapper", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "herdrmon-fetch-test-"));
+  try {
+    const remote = path.join(root, "remote.git");
+    const work = path.join(root, "work");
+    execFileSync("git", ["init", "--bare", "--quiet", remote]);
+    execFileSync("git", ["init", "--quiet", work]);
+    execFileSync("git", ["-C", work, "remote", "add", "origin", remote]);
+    execFileSync("git", gitFetchArgs(), { cwd: work });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("git cache retention preserves live keys and caps stale address churn", () => {
+  const keys = Array.from({ length: 1000 }, (_, i) => `where-${i}`);
+  const live = keys.slice(-12);
+  const kept = retainedCacheKeys(keys, live);
+  assert.equal(kept.size, GIT_CACHE_LIMIT);
+  for (const key of live) assert.equal(kept.has(key), true);
+  assert.equal(kept.has("where-0"), false);
+  assert.equal(kept.has("where-999"), true);
+
+  const allLive = keys.slice(-250);
+  const keptLive = retainedCacheKeys(keys, allLive);
+  assert.equal(keptLive.size, allLive.length);
+  for (const key of allLive) assert.equal(keptLive.has(key), true);
 });

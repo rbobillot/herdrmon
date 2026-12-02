@@ -262,7 +262,13 @@ pub struct HoldKey {
 
 impl HoldKey {
     pub fn new(enhanced: bool) -> Self {
-        Self { enhanced, seen_release: false, held: false, last: None, ctrl_held: false }
+        Self {
+            enhanced,
+            seen_release: false,
+            held: false,
+            last: None,
+            ctrl_held: false,
+        }
     }
 
     /// Feed a key event for the tracked key (caller filters by key code first).
@@ -322,8 +328,16 @@ mod tests {
         let mut input = Input::new(false, default_keymap());
         let t0 = Instant::now();
         input.handle(&press(KeyCode::Char('x')), t0);
-        assert!(input.buttons(t0 + Duration::from_millis(100)).contains(Buttons::A));
-        assert!(!input.buttons(t0 + Duration::from_millis(250)).contains(Buttons::A));
+        assert!(
+            input
+                .buttons(t0 + Duration::from_millis(100))
+                .contains(Buttons::A)
+        );
+        assert!(
+            !input
+                .buttons(t0 + Duration::from_millis(250))
+                .contains(Buttons::A)
+        );
     }
 
     #[test]
@@ -332,7 +346,11 @@ mod tests {
         let t0 = Instant::now();
         input.handle(&press(KeyCode::Down), t0);
         input.handle(&press(KeyCode::Down), t0 + Duration::from_millis(150));
-        assert!(input.buttons(t0 + Duration::from_millis(300)).contains(Buttons::DOWN));
+        assert!(
+            input
+                .buttons(t0 + Duration::from_millis(300))
+                .contains(Buttons::DOWN)
+        );
     }
 
     #[test]
@@ -341,7 +359,11 @@ mod tests {
         let t0 = Instant::now();
         input.handle(&press(KeyCode::Enter), t0);
         input.handle(&release(KeyCode::Enter), t0); // some terminals send these anyway
-        assert!(input.buttons(t0 + Duration::from_millis(50)).contains(Buttons::START));
+        assert!(
+            input
+                .buttons(t0 + Duration::from_millis(50))
+                .contains(Buttons::START)
+        );
     }
 
     #[test]
@@ -350,9 +372,17 @@ mod tests {
         let t0 = Instant::now();
         input.handle(&press(KeyCode::Char('x')), t0);
         input.consume_latched();
-        assert!(input.buttons(t0 + Duration::from_millis(100)).contains(Buttons::A));
+        assert!(
+            input
+                .buttons(t0 + Duration::from_millis(100))
+                .contains(Buttons::A)
+        );
         // Terminals like Herdr report kitty support but never emit Release: don't stay stuck!
-        assert!(!input.buttons(t0 + Duration::from_millis(250)).contains(Buttons::A));
+        assert!(
+            !input
+                .buttons(t0 + Duration::from_millis(250))
+                .contains(Buttons::A)
+        );
     }
 
     #[test]
@@ -388,7 +418,11 @@ mod tests {
         // ctrl release must NOT switch PTY into permanent-held mode
         input.handle(&press(KeyCode::Char('z')), t0);
         input.consume_latched();
-        assert!(!input.buttons(t0 + Duration::from_millis(250)).contains(Buttons::B));
+        assert!(
+            !input
+                .buttons(t0 + Duration::from_millis(250))
+                .contains(Buttons::B)
+        );
     }
 
     #[test]
@@ -474,7 +508,11 @@ mod tests {
         assert!(rows.contains(&("B".to_string(), "Z".to_string())));
         // A swap rebinds A to Z.
         let input = Input::new(true, parse_keys("swap").unwrap());
-        assert!(input.button_bindings().contains(&("A".to_string(), "Z".to_string())));
+        assert!(
+            input
+                .button_bindings()
+                .contains(&("A".to_string(), "Z".to_string()))
+        );
     }
 
     #[test]

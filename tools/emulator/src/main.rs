@@ -52,9 +52,8 @@ options:
   -h, --help         show this help";
 
 /// Shared 59.7275 Hz frame period across GB, GBC, and GBA.
-const FRAME_TIME: Duration = Duration::from_nanos(
-    termboy_gb::CYCLES_PER_FRAME * 1_000_000_000 / termboy_gb::CLOCK_HZ,
-);
+const FRAME_TIME: Duration =
+    Duration::from_nanos(termboy_gb::CYCLES_PER_FRAME * 1_000_000_000 / termboy_gb::CLOCK_HZ);
 const REWIND_STEP: u32 = 3;
 const MAX_CATCHUP: u32 = 4;
 
@@ -162,9 +161,20 @@ impl Display {
 }
 
 enum RenderMsg {
-    Frame { fb: termboy_core::FrameBuffer, overlay: Option<String> },
-    Menu { view: pause::MenuView, cols: usize, rows: usize },
-    Viewport { cols: usize, rows: usize, cell_px: Option<(usize, usize)> },
+    Frame {
+        fb: termboy_core::FrameBuffer,
+        overlay: Option<String>,
+    },
+    Menu {
+        view: pause::MenuView,
+        cols: usize,
+        rows: usize,
+    },
+    Viewport {
+        cols: usize,
+        rows: usize,
+        cell_px: Option<(usize, usize)>,
+    },
     Invalidate,
     Raw(String),
 }
@@ -183,7 +193,10 @@ impl Renderer {
     fn spawn(display: Display) -> Self {
         let (tx, rx) = std::sync::mpsc::channel::<RenderMsg>();
         let handle = std::thread::spawn(move || render_loop(display, rx));
-        Self { tx: Some(tx), handle: Some(handle) }
+        Self {
+            tx: Some(tx),
+            handle: Some(handle),
+        }
     }
 
     fn send(&self, msg: RenderMsg) {
@@ -199,7 +212,11 @@ impl Renderer {
         self.send(RenderMsg::Menu { view, cols, rows });
     }
     fn viewport(&self, cols: usize, rows: usize, cell_px: Option<(usize, usize)>) {
-        self.send(RenderMsg::Viewport { cols, rows, cell_px });
+        self.send(RenderMsg::Viewport {
+            cols,
+            rows,
+            cell_px,
+        });
     }
     fn invalidate(&self) {
         self.send(RenderMsg::Invalidate);
@@ -236,7 +253,11 @@ fn render_loop(mut display: Display, rx: std::sync::mpsc::Receiver<RenderMsg>) {
             match msg {
                 RenderMsg::Frame { fb, overlay } => latest = Some(Draw::Frame(fb, overlay)),
                 RenderMsg::Menu { view, cols, rows } => latest = Some(Draw::Menu(view, cols, rows)),
-                RenderMsg::Viewport { cols, rows, cell_px } => {
+                RenderMsg::Viewport {
+                    cols,
+                    rows,
+                    cell_px,
+                } => {
                     display.set_viewport(cols, rows, cell_px);
                 }
                 RenderMsg::Invalidate => display.invalidate(),
@@ -315,11 +336,20 @@ fn default_save_dir() -> PathBuf {
     }
     if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
         if !xdg.is_empty() {
-            return PathBuf::from(xdg).join("herdr-app").join("herdrmon").join("saves");
+            return PathBuf::from(xdg)
+                .join("herdr-app")
+                .join("herdrmon")
+                .join("saves");
         }
     }
-    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join(".config").join("herdr-app").join("herdrmon").join("saves")
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap_or_else(|_| ".".into());
+    PathBuf::from(home)
+        .join(".config")
+        .join("herdr-app")
+        .join("herdrmon")
+        .join("saves")
 }
 
 fn parse_palette(name: &str) -> Option<[Rgb; 4]> {
@@ -431,7 +461,10 @@ fn cell_pixels() -> Option<(usize, usize)> {
     if ws.width == 0 || ws.height == 0 || ws.columns == 0 || ws.rows == 0 {
         return None;
     }
-    Some((ws.width as usize / ws.columns as usize, ws.height as usize / ws.rows as usize))
+    Some((
+        ws.width as usize / ws.columns as usize,
+        ws.height as usize / ws.rows as usize,
+    ))
 }
 
 fn control_rows(input: &input::Input) -> Vec<(String, String)> {
@@ -470,7 +503,9 @@ fn load_slots(sav: &Path) -> Vec<pause::SlotInfo> {
             } else {
                 String::new()
             };
-            let thumb = std::fs::read(thumb_path(sav, i as u8)).ok().and_then(|b| thumb::decode(&b));
+            let thumb = std::fs::read(thumb_path(sav, i as u8))
+                .ok()
+                .and_then(|b| thumb::decode(&b));
             pause::SlotInfo { filled, age, thumb }
         })
         .collect()
@@ -482,7 +517,9 @@ fn handle_slot_key<C: Core>(
     sav: &Path,
     fb: Option<&termboy_core::FrameBuffer>,
 ) -> Option<String> {
-    let KeyCode::Char(c) = k.code else { return None };
+    let KeyCode::Char(c) = k.code else {
+        return None;
+    };
     let digit = |c: char| c.to_digit(10).map(|d| d as u8);
     let shift = k.modifiers.contains(KeyModifiers::SHIFT);
     if c.is_ascii_digit() && !shift {
@@ -519,7 +556,9 @@ fn handle_capture_key(
     recorder: &mut Option<capture::Recorder>,
     sav: &Path,
 ) -> Option<String> {
-    let KeyCode::Char(c) = k.code else { return None };
+    let KeyCode::Char(c) = k.code else {
+        return None;
+    };
     match c.to_ascii_lowercase() {
         'p' => {
             *screenshot_pending = true;
@@ -528,7 +567,11 @@ fn handle_capture_key(
         'r' => Some(match recorder.take() {
             Some(rec) => {
                 let path = capture_path(sav, "clips");
-                let label = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                let label = path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned();
                 match std::fs::write(&path, rec.finish()) {
                     Ok(()) => format!("saved clip {label}"),
                     Err(e) => format!("clip failed: {e}"),
@@ -544,7 +587,9 @@ fn handle_capture_key(
 }
 
 fn handle_playback_key(k: &KeyEvent, pb: &mut playback::Playback) -> Option<String> {
-    let KeyCode::Char(c) = k.code else { return None };
+    let KeyCode::Char(c) = k.code else {
+        return None;
+    };
     match c {
         '+' | '=' => pb.faster(),
         '-' | '_' => pb.slower(),
@@ -674,7 +719,9 @@ fn clear_status(path: Option<&Path>) {
 
 fn poll_ctrl(path: Option<&Path>) -> Vec<String> {
     let Some(p) = path else { return Vec::new() };
-    let Ok(raw) = std::fs::read_to_string(p) else { return Vec::new() };
+    let Ok(raw) = std::fs::read_to_string(p) else {
+        return Vec::new();
+    };
     let _ = std::fs::remove_file(p);
     raw.lines()
         .map(|l| l.trim().to_string())
@@ -766,15 +813,17 @@ fn apply_pause_menu_key<C: Core>(
         }
         Action::Resume => PauseOutcome::Resumed,
         Action::Save(slot) => {
-            *overlay = Some(match write_save(&ss_path(sav, slot as u8), &core.save_state()) {
-                Ok(()) => {
-                    if let Some(fb) = last_fb {
-                        write_thumb(sav, slot as u8, fb);
+            *overlay = Some(
+                match write_save(&ss_path(sav, slot as u8), &core.save_state()) {
+                    Ok(()) => {
+                        if let Some(fb) = last_fb {
+                            write_thumb(sav, slot as u8, fb);
+                        }
+                        format!("saved {slot}")
                     }
-                    format!("saved {slot}")
-                }
-                Err(_) => format!("failed {slot}"),
-            });
+                    Err(_) => format!("failed {slot}"),
+                },
+            );
             *overlay_until = Instant::now() + Duration::from_millis(1500);
             PauseOutcome::Resumed
         }
@@ -925,15 +974,16 @@ fn run_game<C: Core>(
                 c if c.starts_with("save:") => {
                     if let Ok(slot) = c[5..].parse::<u8>() {
                         if slot < 10 {
-                            overlay = Some(match write_save(&ss_path(sav, slot), &core.save_state()) {
-                                Ok(()) => {
-                                    if let Some(fb) = &last_fb {
-                                        write_thumb(sav, slot, fb);
+                            overlay =
+                                Some(match write_save(&ss_path(sav, slot), &core.save_state()) {
+                                    Ok(()) => {
+                                        if let Some(fb) = &last_fb {
+                                            write_thumb(sav, slot, fb);
+                                        }
+                                        format!("saved {slot}")
                                     }
-                                    format!("saved {slot}")
-                                }
-                                Err(_) => format!("failed {slot}"),
-                            });
+                                    Err(_) => format!("failed {slot}"),
+                                });
                             overlay_until = now + Duration::from_millis(1500);
                         }
                     }
@@ -1004,12 +1054,16 @@ fn run_game<C: Core>(
                                     paused = Some(menu);
                                     menu_dirty = true;
                                 }
-                            } else if let Some(msg) = handle_capture_key(&k, &mut screenshot_pending, &mut recorder, sav) {
+                            } else if let Some(msg) =
+                                handle_capture_key(&k, &mut screenshot_pending, &mut recorder, sav)
+                            {
                                 if !msg.is_empty() {
                                     overlay = Some(msg);
                                     overlay_until = Instant::now() + Duration::from_millis(1500);
                                 }
-                            } else if let Some(msg) = handle_slot_key(&k, &mut core, sav, last_fb.as_ref()) {
+                            } else if let Some(msg) =
+                                handle_slot_key(&k, &mut core, sav, last_fb.as_ref())
+                            {
                                 overlay = Some(msg);
                                 overlay_until = Instant::now() + Duration::from_millis(1500);
                             } else if let Some(msg) = handle_playback_key(&k, &mut playback) {
@@ -1090,33 +1144,37 @@ fn run_game<C: Core>(
 
         while event::poll(Duration::ZERO).unwrap_or(false) {
             match event::read() {
-                Ok(Event::Key(k)) if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) => {
+                Ok(Event::Key(k))
+                    if k.code == KeyCode::Char('c')
+                        && k.modifiers.contains(KeyModifiers::CONTROL) =>
+                {
                     break 'game;
                 }
                 Ok(Event::Key(k)) if k.code == KeyCode::Backspace => {
                     rewind_key.handle(k.kind, now);
                 }
                 Ok(Event::Key(k)) if k.kind == KeyEventKind::Press => {
-                    if k.code == KeyCode::Esc {
-                        if last_fb.is_some() {
-                            let mut menu = pause::Menu::new(
-                                false,
-                                playback.multiplier_label(),
-                                playback.is_muted(),
-                                load_slots(sav),
-                            );
-                            menu.set_controls(control_rows(&input));
-                            paused = Some(menu);
-                            menu_dirty = true;
-                            continue 'game;
-                        }
+                    if k.code == KeyCode::Esc && last_fb.is_some() {
+                        let mut menu = pause::Menu::new(
+                            false,
+                            playback.multiplier_label(),
+                            playback.is_muted(),
+                            load_slots(sav),
+                        );
+                        menu.set_controls(control_rows(&input));
+                        paused = Some(menu);
+                        menu_dirty = true;
+                        continue 'game;
                     }
-                    if let Some(msg) = handle_capture_key(&k, &mut screenshot_pending, &mut recorder, sav) {
+                    if let Some(msg) =
+                        handle_capture_key(&k, &mut screenshot_pending, &mut recorder, sav)
+                    {
                         if !msg.is_empty() {
                             overlay = Some(msg);
                             overlay_until = Instant::now() + Duration::from_millis(1500);
                         }
-                    } else if let Some(msg) = handle_slot_key(&k, &mut core, sav, last_fb.as_ref()) {
+                    } else if let Some(msg) = handle_slot_key(&k, &mut core, sav, last_fb.as_ref())
+                    {
                         overlay = Some(msg);
                         overlay_until = Instant::now() + Duration::from_millis(1500);
                     } else if let Some(msg) = handle_playback_key(&k, &mut playback) {
@@ -1147,7 +1205,11 @@ fn run_game<C: Core>(
             cols < 16 || rows < 8
         };
         if too_small {
-            let (nc, nr) = if opts.exact { (need_cols, need_rows) } else { (16, 8) };
+            let (nc, nr) = if opts.exact {
+                (need_cols, need_rows)
+            } else {
+                (16, 8)
+            };
             renderer.raw(format!(
                 "\x1b[0m\x1b[2J\x1b[Hherdrmon-emu needs a {nc}x{nr} terminal (yours: {cols}x{rows})."
             ));
@@ -1166,7 +1228,7 @@ fn run_game<C: Core>(
 
         let frame_dt = playback.frame_dt(FRAME_TIME);
         if rewind_key.is_held(now) {
-            if rewind_tick.is_multiple_of(REWIND_STEP) {
+            if rewind_tick % REWIND_STEP == 0 {
                 if let Some(snap) = rewind.pop() {
                     let _ = core.load_state(&snap);
                     let fb = core.run_frame(Buttons::default());
@@ -1180,7 +1242,11 @@ fn run_game<C: Core>(
             next_emu = now + FRAME_TIME;
         } else {
             rewind_tick = 0;
-            let due = playback::frames_due(now.saturating_duration_since(next_emu), frame_dt, MAX_CATCHUP);
+            let due = playback::frames_due(
+                now.saturating_duration_since(next_emu),
+                frame_dt,
+                MAX_CATCHUP,
+            );
             let buttons = input.buttons(now);
             for i in 0..due {
                 let fb = core.run_frame(buttons);
@@ -1190,7 +1256,11 @@ fn run_game<C: Core>(
                     if screenshot_pending {
                         screenshot_pending = false;
                         let path = capture_path(sav, "images");
-                        let label = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                        let label = path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned();
                         overlay = Some(match std::fs::write(&path, capture::encode_png(fb, 4)) {
                             Ok(()) => format!("saved {label}"),
                             Err(e) => format!("screenshot failed: {e}"),
@@ -1208,7 +1278,11 @@ fn run_game<C: Core>(
                     if auto_save {
                         if let Some(rec) = recorder.take() {
                             let path = capture_path(sav, "clips");
-                            let label = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                            let label = path
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .into_owned();
                             let _ = std::fs::write(&path, rec.finish());
                             overlay = Some(format!("saved clip {label}"));
                             overlay_until = Instant::now() + Duration::from_millis(1500);
@@ -1267,7 +1341,11 @@ fn parse_args() -> Result<Options, ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{USAGE}");
-        return Err(if args.is_empty() { ExitCode::FAILURE } else { ExitCode::SUCCESS });
+        return Err(if args.is_empty() {
+            ExitCode::FAILURE
+        } else {
+            ExitCode::SUCCESS
+        });
     }
 
     let mut rom: Option<String> = None;
@@ -1285,7 +1363,10 @@ fn parse_args() -> Result<Options, ExitCode> {
 
     let mut it = args.into_iter();
     while let Some(arg) = it.next() {
-        let take_val = |flag: &str, inline: Option<&str>, it: &mut std::vec::IntoIter<String>| -> Result<String, ExitCode> {
+        let take_val = |flag: &str,
+                        inline: Option<&str>,
+                        it: &mut std::vec::IntoIter<String>|
+         -> Result<String, ExitCode> {
             match inline {
                 Some(v) => Ok(v.to_string()),
                 None => it.next().ok_or_else(|| {
@@ -1400,7 +1481,10 @@ fn main() -> ExitCode {
         }
         run_game(core, 240, 160, "GBA", &sav, &opts)
     } else {
-        let is_cgb = rom_bytes.get(0x0143).copied().is_some_and(|f| f == 0x80 || f == 0xC0);
+        let is_cgb = rom_bytes
+            .get(0x0143)
+            .copied()
+            .is_some_and(|f| f == 0x80 || f == 0xC0);
         let mut gb = match GameBoy::new(rom_bytes) {
             Ok(g) => g,
             Err(e) => {

@@ -60,8 +60,12 @@ impl Screen {
             // scale preserving aspect: terminal cells are 1x2 pixels
             let s = (term_cols as f64 / self.src_w as f64)
                 .min(term_rows as f64 * 2.0 / self.src_h as f64);
-            let cols = ((self.src_w as f64 * s) as usize).max(2).min(term_cols.max(2));
-            let rows = ((self.src_h as f64 * s / 2.0) as usize).max(1).min(term_rows.max(1));
+            let cols = ((self.src_w as f64 * s) as usize)
+                .max(2)
+                .min(term_cols.max(2));
+            let rows = ((self.src_h as f64 * s / 2.0) as usize)
+                .max(1)
+                .min(term_rows.max(1));
             (cols, rows)
         };
         let off_c = (term_cols.saturating_sub(cols)) / 2;
@@ -99,9 +103,13 @@ impl Screen {
     fn scaled_pixel(&self, fb: &FrameBuffer, ox: usize, oy: usize) -> Rgb {
         let out_h = self.rows * 2;
         let x0 = ox * self.src_w / self.cols;
-        let x1 = (((ox + 1) * self.src_w).div_ceil(self.cols)).max(x0 + 1).min(self.src_w);
+        let x1 = (((ox + 1) * self.src_w).div_ceil(self.cols))
+            .max(x0 + 1)
+            .min(self.src_w);
         let y0 = oy * self.src_h / out_h;
-        let y1 = (((oy + 1) * self.src_h).div_ceil(out_h)).max(y0 + 1).min(self.src_h);
+        let y1 = (((oy + 1) * self.src_h).div_ceil(out_h))
+            .max(y0 + 1)
+            .min(self.src_h);
         Self::avg_box(fb, x0, x1, y0, y1)
     }
 
@@ -135,7 +143,13 @@ impl Screen {
                 }
                 self.prev[row * self.cols + col] = Some(cell);
                 if !cursor_set {
-                    write!(out, "\x1b[{};{}H", self.off_r + row + 1, self.off_c + col + 1).unwrap();
+                    write!(
+                        out,
+                        "\x1b[{};{}H",
+                        self.off_r + row + 1,
+                        self.off_c + col + 1
+                    )
+                    .unwrap();
                     cursor_set = true;
                 }
                 if fg != Some(top) {
@@ -203,7 +217,11 @@ impl Screen {
                     }
                 };
                 if cur != Some(lit) {
-                    out.push_str(if lit { "\x1b[48;2;255;255;255m" } else { "\x1b[48;2;0;0;0m" });
+                    out.push_str(if lit {
+                        "\x1b[48;2;255;255;255m"
+                    } else {
+                        "\x1b[48;2;0;0;0m"
+                    });
                     cur = Some(lit);
                 }
                 out.push(' ');

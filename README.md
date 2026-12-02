@@ -13,7 +13,11 @@ First edition: **Emerald** (Hoenn).
 **With a Herdr agent:**
 
 ```text
-Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/rbobillot/herdrmon
+Read ~/.config/herdr-app/AGENTS.md and every tracked file in https://github.com/rbobillot/herdrmon.
+Before adding it, disclose the permissions in README/RECIPE; refuse if mods/herdrmon,
+layouts/Herdrmon-Emerald.json, layouts/Herdrmon-Emerald.svg, or
+themes/Herdrmon-Emerald.json already exists; bake/install the package, run herdr-app check on every
+installed mod, then switch to Herdrmon-Emerald.
 ```
 
 **Or by hand** (Node and git needed):
@@ -22,12 +26,16 @@ Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/rbo
 git clone https://github.com/rbobillot/herdrmon
 cd herdrmon
 node tools/install.mjs  # bakes the art (first time), copies layout, theme and mod into Herdr (or: tools/install.sh)
+herdr-app check mods/herdrmon
 herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'
 ```
 
 `ctrl-shift-l` switches back to your previous layout. Art isn't shipped in the repo:
-`tools/install.mjs` sparse-clones `pret/pokeemerald` once, bakes the PNGs locally, checks the mod,
-and installs it (macOS, Linux, and Windows). Ask your agent to merge [`KEYS.json`](KEYS.json) if you want the shortcuts.
+`tools/install.mjs` sparse-fetches a pinned `pret/pokeemerald` revision once, bakes the PNGs locally,
+and installs them (macOS, Linux, and Windows). `tools/install.mjs` is also the intentional same-name
+updater; a gallery installing agent must check first-install name conflicts before invoking it. Run
+`node tools/install.mjs --permissions` for a no-side-effect access summary. Ask your agent to merge
+[`KEYS.json`](KEYS.json) if you want the shortcuts.
 
 ### Update
 
@@ -47,9 +55,16 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 <details>
 <summary>Uninstall &amp; permissions summary</summary>
 
-- **Remove:** delete `layouts/Herdrmon-Emerald.json`, `themes/Herdrmon-Emerald.json`, and `mods/herdrmon/` from `~/.config/herdr-app/` (or `%APPDATA%\herdr-app\` on Windows), plus `herdrmon/bin/` and `herdrmon/saves/` if you installed the optional emulator.
-- **Runs locally:** `git` (`rev-parse`, `status`, `.git` watching) for worktrees; `hc run … play.sh` / `play.ps1` (`afplay` / `AVAudioPlayer` on macOS, `ffplay` / `mpv` / `cvlc` on Linux, PowerShell `MediaPlayer` on Windows) only when playing your soundtrack; and optional `herdrmon-emu` (only built when passing `--emulator`, only launched when you open a ROM).
-- **Network:** off by default outside the first-time `pokeemerald` clone in `tools/install.sh`. **PRs & git fetch** (`gh pr view` and periodic `git fetch`, toggled in **Herdrmon ▾** or a space's right-click menu) only runs when enabled.
+- **Remove:** delete `layouts/Herdrmon-Emerald.json`, `layouts/Herdrmon-Emerald.svg`, `themes/Herdrmon-Emerald.json`, and `mods/herdrmon/` from `~/.config/herdr-app/` (or `%APPDATA%\herdr-app\` on Windows), plus `herdrmon/bin/` and `herdrmon/saves/` if you installed the optional emulator.
+
+| Capability | When and scope |
+|---|---|
+| Network | The installer fetches the pinned `github.com/pret/pokeemerald` source when managed art is absent/rebuilt. Runtime network is off by default; explicit `herdrmon.net=true` enables `gh pr view` and periodic non-interactive `git fetch` in detected local repositories. |
+| Filesystem reads | Package files; Herdr terminal/space metadata; local repository metadata; an explicit `--decomp`, `--music`, or selected ROM/sprite path. In `Hidden` panes mode, speech polling reads up to 160 terminal lines per agent and shell-result polling reads up to 80 lines per tracked shell command. Soundtrack discovery otherwise stays inside `<herdr-home>/herdrmon/music/`. |
+| Filesystem writes | Same-name package targets `mods/herdrmon/`, `layouts/Herdrmon-Emerald.json`, `layouts/Herdrmon-Emerald.svg`, and `themes/Herdrmon-Emerald.json`; generated `.cache/` and `mods/herdrmon/art/`; optional Cargo output under `tools/emulator/target/`; soundtrack indexes, sprites, saves, and the emulator binary under `<herdr-home>/herdrmon/`. Destination symlinks in package target trees are rejected; unrelated layout/mod/theme names are retained. |
+| Programs | Local `git` (`rev-parse`, `status`, optional fetch), opt-in `gh`, Node art/music tools, `hc`, platform audio players, and optional locked Cargo build / `herdrmon-emu`. No automatic `direnv` execution. |
+| Herdr operations | The mod uses `exec`, `hc`, and documented `herdr-app do` commands for local status, playback, replies, panes/spaces, and layout switching. The updater prints—rather than automatically runs—the switch command, so headless installs remain supported. |
+| Retention | Progress/configuration is in `shared.json`; git metadata cache is bounded; user music, sprites, ROM saves, and emulator binary remain under `<herdr-home>/herdrmon/` across updates. Sending `Reply…` to a shell records up to the preceding 40 terminal lines as `baseline` in shared `herdrmon.shellRuns`; completed entries currently age out only on later sends. `herdrmon.emuRecent` retains up to 10 absolute paths to recently launched ROMs. |
 
 </details>
 
@@ -181,7 +196,7 @@ updates preserve everything). Add your own in any of three ways, then toggle lay
      (you can ask your agent to download the audio and timestamps into
      `~/.config/herdr-app/herdrmon/music/`).
    - Drop `*Emerald*Soundtrack*.mp3` (or `.m4a` / `.flac` / `.wav` / `.aiff`) into
-     `herdrmon/music/` (or `~/Music` / `~/Downloads`), or pass its path:
+     `herdrmon/music/`, or pass its path:
      ```sh
      node tools/install.mjs --music <file.mp3>
      ```
@@ -243,19 +258,26 @@ are shipped.
 <details>
 <summary>Under the hood — art pipeline &amp; shared state</summary>
 
-- **Art baking:** `tools/build-art.mjs` (Node, zero dependencies) sparse-clones
-  [pret/pokeemerald](https://github.com/pret/pokeemerald) into `.cache/` and bakes town maps,
+- **Art baking:** `tools/build-art.mjs` (Node, zero dependencies) sparse-fetches
+  [pret/pokeemerald](https://github.com/pret/pokeemerald) at the audited revision in
+  `tools/editions/emerald.mjs` into `.cache/` and bakes town maps,
   walkable grids, overworld sheets, party/battle sprites, 20 window frames, and field effects.
 - **State in `shared.json` &amp; Herdr home:** `herdrmon.levels`, `herdrmon.partners`, `herdrmon.towns`,
   `herdrmon.shut`, `herdrmon.pinned`, `herdrmon.sort`, `herdrmon.recent`, `herdrmon.net`,
-  `herdrmon.frame`, `herdrmon.animations`, `herdrmon.shinyOdds`, and `herdrmon.music`, plus `localStorage` git cache
+  `herdrmon.frame`, `herdrmon.animations`, `herdrmon.shinyOdds`, `herdrmon.music`,
+  `herdrmon.shellRuns` (including an up-to-40-line shell baseline until a later send ages it out), and
+  `herdrmon.emuRecent` (up to 10 absolute ROM paths), plus `localStorage` git cache
   (`herdrmon.git.v1`), custom sprite files in `<herdr-home>/herdrmon/sprites/`, and soundtrack audio/indexes in `<herdr-home>/herdrmon/music/`.
 
 </details>
 
-## Credits
+## Credits, licensing & security
 
-Code MIT (`tools/emulator/` uses MIT-licensed `termboy-core`, `termboy-gb`, and `termboy-gba`). Font: Pixelify Sans (SIL Open Font License, in `mods/herdrmon/fonts/`).
-Pokémon and all its art are © Nintendo, Creatures Inc. and GAME FREAK inc.; Herdrmon is an
-unaffiliated fan project. Inspired by [World of Codecraft](https://github.com/kevinpardo/world-of-codecraft)
+Code is [MIT licensed](LICENSE); `tools/emulator/` uses MIT-licensed `termboy-core`, `termboy-gb`,
+and `termboy-gba`. Pixelify Sans and Silkscreen use the SIL Open Font License. Pokémon and related
+art are © Nintendo, Creatures Inc. and GAME FREAK inc.; Herdrmon is an unaffiliated fan project.
+The repo does not ship a reusable runtime art/audio/ROM/BIOS pack, but promotional screenshots depict
+the fan layout and locally generated game-derived art. See [NOTICE.md](NOTICE.md) for attribution and
+[SECURITY.md](SECURITY.md) for private vulnerability reporting and the execution model.
+Inspired by [World of Codecraft](https://github.com/kevinpardo/world-of-codecraft)
 and [Office](https://github.com/zuccs/herdr-office-layout).

@@ -1,17 +1,17 @@
 // Blazing-fast parallel git & PR/fetch store shared by every Herdrmon role.
 // Phase 1 runs `git rev-parse` across up to 10 spaces in parallel (~20-40ms) so worktrees group
 // immediately; Phase 2 runs `git status` in parallel for dirty/ahead/behind; GitHub PR badges
-// and periodic `git fetch` are on by default (`shared("herdrmon.net") === false` turns them off).
+// and periodic `git fetch` require explicit opt-in (`shared("herdrmon.net") === true`).
 
 import { checking, exec, machines, panes, shared, spaces, watchFolder, window } from "herdr";
 import * as S from "./spaces.js";
+import { gitFetchArgs, networkEnabled, retainedCacheKeys } from "./network-policy.js";
 
 const CACHE_KEY = "herdrmon.git.v1";
-const QUIET = ["GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -o BatchMode=yes"];
 const STATUS_FALLBACK_MS = 60 * 1000;
 const FETCH_EVERY_MS = 10 * 60 * 1000;
 
-export const netEnabled = () => shared("herdrmon.net") !== false;
+export const netEnabled = () => networkEnabled(shared("herdrmon.net"));
 
 async function pool(items, limit, fn) {
   let i = 0;
@@ -39,7 +39,6 @@ class GitStore {
     this.pendingRev = new Set();
     this.pendingStat = new Set();
     this.branchHint = {}; // whereKey -> branch from spaces()
-    this.direnv = undefined;
     this.started = false;
     this.running = false;
     this.netRunning = false;
@@ -72,11 +71,41 @@ class GitStore {
       if (typeof localStorage === "undefined") return;
       const live = new Set(Object.values(this.at));
       const entries = Object.entries(this.git);
-      const kept = entries.length <= 200
-        ? entries
-        : [...entries.filter(([k]) => live.has(k)), ...entries.filter(([k]) => !live.has(k)).slice(-(200 - Math.min(200, live.size)))];
+      const keep = retainedCacheKeys(entries.map(([key]) => key), live);
+      const kept = entries.filter(([key]) => keep.has(key));
       localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(kept)));
     } catch { /* ignore */ }
+  }
+
+  pruneCache(liveKeys) {
+    const keep = retainedCacheKeys(Object.keys(this.git), liveKeys);
+    const keepMetadata = new Set([...keep, ...liveKeys]);
+    let removed = false;
+    for (const key of Object.keys(this.git)) {
+      if (!keep.has(key)) {
+        delete this.git[key];
+        removed = true;
+      }
+    }
+    for (const record of [this.prs, this.checkedAt, this.revRetryAt, this.branchHint]) {
+      for (const key of Object.keys(record)) {
+        if (!keepMetadata.has(key)) {
+          delete record[key];
+          removed = true;
+        }
+      }
+    }
+    for (const key of this.pendingRev) if (!keepMetadata.has(key)) removed = this.pendingRev.delete(key) || removed;
+    for (const key of this.pendingStat) if (!keepMetadata.has(key)) removed = this.pendingStat.delete(key) || removed;
+
+    const repos = new Set([...keep].map((key) => this.git[key]?.repo).filter(Boolean));
+    for (const repo of Object.keys(this.fetchedAt)) {
+      if (!repos.has(repo)) {
+        delete this.fetchedAt[repo];
+        removed = true;
+      }
+    }
+    return removed;
   }
 
   subscribe(cx) {
@@ -187,6 +216,10 @@ class GitStore {
       }
     }
     this.at = at;
+    if (this.pruneCache(keys)) {
+      this.saveCache();
+      this.pruneWatches();
+    }
 
     const spaceOf = {};
     for (const s of sp) for (const t of s.tabs ?? []) spaceOf[t.id] = s;
@@ -412,11 +445,6 @@ class GitStore {
       return !seen || seen.branch !== g.branch || now - seen.at >= S.prTtl(seen.pr);
     });
     if (prKeys.length) {
-      if (this.direnv === undefined) {
-        this.direnv = window()?.platform === "windows"
-          ? false
-          : (await exec("/bin/sh", ["-c", "command -v direnv"]).catch(() => null))?.code === 0;
-      }
       let changed = false;
       await pool(prKeys, 4, async ([k, g]) => {
         if (!netEnabled()) return;
@@ -424,8 +452,7 @@ class GitStore {
         const seen = this.prs[k];
         this.prs[k] = { branch: g.branch, at: Date.now(), pr: seen?.branch === g.branch ? seen.pr : null };
         const view = ["pr", "view", "--json", S.PR_FIELDS];
-        let r = this.direnv ? await exec("direnv", ["exec", cwd, "gh", ...view], { cwd, timeout: 10000 }).catch(() => null) : null;
-        if (!r || (r.code !== 0 && !S.noPr(r.stderr))) r = await exec("gh", view, { cwd, timeout: 10000 }).catch(() => null);
+        const r = await exec("gh", view, { cwd, timeout: 10000 }).catch(() => null);
         const pr = r && r.code === 0 ? S.parsePr(r.stdout) : null;
         if (JSON.stringify(this.prs[k].pr) !== JSON.stringify(pr)) changed = true;
         this.prs[k].pr = pr;
@@ -449,7 +476,7 @@ class GitStore {
       if (toFetch.length) {
         await pool(toFetch, 3, async (g) => {
           if (!netEnabled()) return;
-          await exec("env", [...QUIET, "git", "fetch", "--quiet"], { cwd: g.top, timeout: 45000 }).catch(() => null);
+          await exec("git", gitFetchArgs(), { cwd: g.top, timeout: 45000 }).catch(() => null);
         });
       }
     }

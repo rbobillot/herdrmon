@@ -1,8 +1,8 @@
 # Architecture & UI Roles
 
-Herdrmon is a single Herdr mod (`mods/herdrmon/main.js`) paired with one layout (`layouts/Herdrmon-Emerald.json`) and one theme (`themes/Herdrmon-Emerald.json`). Every UI surface is a role class instantiated by `Herdrmon` based on `props.role` (defaulting to `PaneHead` when `props.pane` is set).
+Herdrmon is a single Herdr mod (`mods/herdrmon/main.js`) paired with one layout (`layouts/Herdrmon-Emerald.json`), its installed gallery preview (`layouts/Herdrmon-Emerald.svg`), and one theme (`themes/Herdrmon-Emerald.json`). Every UI surface is a role class instantiated by `Herdrmon` based on `props.role` (defaulting to `PaneHead` when `props.pane` is set).
 
-When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiates **all 18 roles at once** with `{ demo: true }` so static analysis and rendering checks exercise every view.
+When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiates **all 18 roles at once** with `{ demo: true }`. `ROLE_NAMES` exposes the canonical inventory and each rendered root is wrapped in a stable `hm-check-role-<name>` ID. Heavy views (`Party`, `Fly`, `Keys`, `World`, `Options`, `TabsMenu`, `Sanctuary`, and `Emulator`) select compact `checking()` fixtures that still render their role roots and representative states without cumulatively exhausting QuickJS; normal and screenshot demo rendering are unchanged.
 
 ## Layout Grid (`layouts/Herdrmon-Emerald.json`)
 
@@ -29,7 +29,7 @@ When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiate
 | `fonts` | `fonts.js` | Dialog | Font customizer for Region title (`Silkscreen` 15 px default), Pixel text (`Pixelify Sans` 16 px), UI text (`Geist` 12 px), and layout Terminal font (`JetBrains Mono` 14 px) — both font families and editable sizes, backed by Herdr's `fonts()` picker. |
 | `tracks` | `tracks.js` | Popup | Full soundtrack list, transport/volume controls, town theme button, and setup instructions when no soundtrack is indexed. |
 | `fly` | `fly.js` | Popup | Hoenn Town Map with interactive town badges, search filter (space, town, branch, PR), keyboard selection, animated `spaceStatus()` badges, and `space.select`. |
-| `sprites` | `sprites.js` | Dialog | Gen 1–3 Pokémon picker (#001–#386, memoized filter, paginated `24/page`, capped to `8` during `checking()`) and custom sprite uploader. |
+| `sprites` | `sprites.js` | Dialog | Gen 1–3 Pokémon picker (#001–#386, memoized filter, paginated `24/page`, capped to `4` during `checking()`) and custom sprite uploader. |
 | `space-menu` | `menu.js` | Popup | Right-click context menu for spaces/ghosts: pin/unpin, collapse/expand worktrees, open PR, new/open/remove worktree, rename, `PRs & git fetch` toggle, two-click close. |
 | `tabs` | `tabs.js` | Popup | `Tabs (N) ▾` overflow list with active/status indicators, running agent/shell details, `+ New`, and close `×`. |
 | `reply` | `reply.js` | Popup | Quick-reply popup opened from a bubble's `Reply…` button in `Hidden` panes mode: shows optional `lastSaid` context, `InputState` message box, `Cancel`, and `Send` (runs `hc send`, adding `--force` when `status === "blocked"`). |

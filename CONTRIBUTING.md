@@ -16,6 +16,8 @@ Useful flags:
 - `node tools/install.mjs --rebuild` — re-run `tools/build-art.mjs` before syncing
 - `node tools/install.mjs --decomp <path>` — reuse an existing local `pret/pokeemerald` checkout
 - `node tools/install.mjs --music <file-or-dir> [--tracks <file>]` — index a soundtrack into `<herdr-home>/herdrmon/music/`
+- `node tools/install.mjs --permissions` — print the access/subprocess disclosure without side effects
+- `node tools/install.mjs --emulator` — build the optional emulator with locked Cargo dependencies
 
 After editing files in the repo, run `node tools/install.mjs` (or `tools/install.sh`) again and toggle layouts (`ctrl-shift-l` twice, or `herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'`) so Herdr reloads the updated mod. Never edit the installed copy in `~/.config/herdr-app/` directly.
 
@@ -25,17 +27,26 @@ Run these before opening a PR:
 
 ```sh
 for f in mods/herdrmon/*.js tools/*.mjs tools/lib/*.mjs tools/editions/*.mjs; do node --check "$f" || exit 1; done
+node tools/gallery-audit.mjs
 node --test tools/spaces.test.mjs
-node tools/wiki-lint.mjs --diff
+node --test tools/install.test.mjs tools/gallery.test.mjs
+node tools/wiki-lint.mjs
+node tools/wiki-lint.mjs --diff --strict
+cargo fmt --manifest-path tools/emulator/Cargo.toml -- --check
+cargo +1.85.0 test --locked --manifest-path tools/emulator/Cargo.toml
+cargo +1.85.0 clippy --locked --manifest-path tools/emulator/Cargo.toml --all-targets -- -D warnings
 sh tools/install.sh && herdr-app check mods/herdrmon
 ```
 
+The real-host Herdr command is a release gate; hosted CI cannot substitute for it. PRs should list
+the exact commands run and record any skipped platform/tool check explicitly.
+
 ### Runtime Invariants to Watch
 
-- **QuickJS step budget (`herdr-app check`):** `checking()` renders all 13 UI roles synchronously in one pass. Memoize heavy lookups and cap large grids (see `Sprites.filteredMons()` in `mods/herdrmon/sprites.js`).
+- **QuickJS step budget (`herdr-app check`):** `checking()` renders all 18 UI role roots synchronously in one pass. Heavy roles use compact check-only fixtures; keep every stable `hm-check-role-*` wrapper and bound new grids without changing normal rendering.
 - **`checking()` guards:** Never start background `cx.timer`, `cx.spawn`, `gitStore.subscribe`, `music.loadIndex`, or `nextCommand()` loops when `checking()` is `true`.
 - **`demo: true` parity:** Roles with `demo: true` must never read or leak real spaces, paths, or terminals, and must not mutate `herdrmon.levels` or `herdrmon.recent`.
-- **Stable state & gallery paths:** Keep `layouts/Herdrmon-Emerald.json`, `themes/Herdrmon-Emerald.json`, `mods/herdrmon/`, `RECIPE.md`, `preview.png`, and `shared.json` keys (`herdrmon.*`) backward-compatible.
+- **Stable state & gallery paths:** Keep `layouts/Herdrmon-Emerald.json`, `layouts/Herdrmon-Emerald.svg`, `themes/Herdrmon-Emerald.json`, `mods/herdrmon/`, `RECIPE.md`, `preview.png`, and `shared.json` keys (`herdrmon.*`) backward-compatible.
 - **Cross-platform parity (macOS, Linux, Windows):** Use `openUrl()` (`mods/herdrmon/kit.js`) rather than `exec("open", ...)`, respect `window()?.buttons` for traffic-light padding and window controls (`Bar`, `PartyHead`), and keep installers/duration probing in pure Node (`tools/install.mjs`, `tools/lib/music.mjs`).
 - **Keep the LLM Wiki current:** Whenever you change `mods/`, `tools/`, `layouts/`, or `KEYS.json`, update the relevant pages in [`docs/wiki/`](docs/wiki/index.md) and append a dated bullet to [`docs/wiki/log.md`](docs/wiki/log.md).
 
@@ -70,4 +81,6 @@ The repo keeps `.gitignore` strict so generated or copyrighted files stay local:
 
 - Keep PRs focused and include a short summary plus what you ran to verify.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for PR titles and commits on `main` (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`).
+- Before release, require the `quality` workflow, the gallery audit, dependency/secret scans, Rust 1.85 checks, and one clean real-host install/check. Confirm generated art/music/cache/emulator targets remain untracked and the source revision in the generated manifest matches `tools/editions/emerald.mjs`.
+- To rehearse rollback, check out the previous immutable release tag, rerun `sh tools/install.sh`, and run `herdr-app check mods/herdrmon`; the updater restores the canonical package targets while retaining user music, sprites, saves, and unrelated targets. If an update is interrupted, rerun the intended known-good tag before switching layouts.
 - Merging into `main` triggers [`.github/workflows/release-please.yml`](.github/workflows/release-please.yml), which opens or updates the release PR and publishes the GitHub Release when merged.

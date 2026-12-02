@@ -4,14 +4,15 @@ Workspace discovery, git worktree grouping, GitHub PR badges, town assignment, p
 
 ## `gitStore` (`mods/herdrmon/git.js`)
 
-- **Cache hydration:** Loads `localStorage["herdrmon.git.v1"]` synchronously at startup for instant frame-0 worktree grouping (pruned to 200 entries).
+- **Cache hydration and bounds:** Loads `localStorage["herdrmon.git.v1"]` synchronously at startup for instant frame-0 worktree grouping. `retainedCacheKeys()` (`network-policy.js`) bounds stale checkout metadata to the 200-entry policy while preserving every currently referenced checkout; associated `prs`, `checkedAt`, `revRetryAt`, `branchHint`, pending sets, and repo-keyed `fetchedAt` entries are pruned with it. `pruneCache()` reports actual removals so `tick()` persists and prunes folder watchers only when needed rather than writing `localStorage` every 350 ms.
 - **Two-phase parallel scan:**
   1. Phase 1 (`probeRev`): pool of 10 running `git rev-parse --show-toplevel --path-format=absolute --git-common-dir` (local spaces prioritized ahead of remote machines), streaming `notify()` via a 50 ms debounce.
   2. Phase 2 (`probeStatus`): pool of 6 running `git status --porcelain=v2 --branch` for `branch`, `ahead`, `behind`, `dirty`.
 - **Event-driven refresh:** `watchFolder(commonDir)` triggers re-scans on local `.git` changes; `tick()` (350 ms) watches space/cwd changes, busy→idle command transitions, and machine readiness, with a 60 s visible-window fallback.
-- **Network features (`netEnabled()`):** On by default (`shared("herdrmon.net") !== false`), toggled in `Options` or `SpaceMenu`:
-  - `gh pr view --json ...` (pool of 4, falls back to `direnv exec` if `direnv` is installed), cached with TTLs (`prTtl()`).
-  - Periodic `git fetch --quiet` (pool of 3, every 10 min, skipped when window inactive or repo has a working space).
+- **Network features (`netEnabled()`):** Off unless explicitly enabled (`shared("herdrmon.net") === true`), toggled in `Options` or `SpaceMenu`:
+  - Direct `gh pr view --json ...` (pool of 4), cached with TTLs (`prTtl()`); repository `direnv` configuration is never executed.
+  - Direct periodic `git fetch --quiet` (pool of 3, every 10 min, skipped when window inactive or repo has a working space), using credential helpers without clearing them plus `credential.interactive=never`, an unavailable `core.askPass`, and SSH `BatchMode=yes` from `gitFetchArgs()`.
+- **Pure policy tests:** `tools/spaces.test.mjs` verifies default-off opt-in semantics, the shell-free fetch argument vector, preservation of credential helpers, and 1,000-key churn retaining at most 200 entries when the live set is within the limit.
 
 ## Pure Logic (`mods/herdrmon/spaces.js`)
 

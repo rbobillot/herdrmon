@@ -76,6 +76,17 @@ export default class Fly {
   }
 
   render() {
+    if (checking()) {
+      const town = this.X.towns[0];
+      return div().id("hm-fly").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
+        .child(div().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
+          .child(txt(`${this.X.region} TOWN MAP · FLY`, { size: 16, color: P.paper, shadow: P.line })))
+        .child(div().flex().items_center().gap(10).p(10)
+          .child(div().id("hm-check-fly-map").w(120).h(80).bg("#2468b8").border(2).border_color(P.line)
+            .child(div().m(24).w(16).h(16).bg(P.gold).border(2).border_color(P.paper)))
+          .child(div().id("hm-check-fly-row").flex_1().px(8).py(5).bg("#2f6dad")
+            .child(txt(town?.name ?? "LITTLEROOT", { size: 14, color: P.paper, shadow: P.line }))));
+    }
     const X = this.X, fs = focused(), anim = animOn(), { map, ps, flat, all, demoData, pinnedSet } = this.rows();
     if (this.sel >= flat.length) this.sel = Math.max(0, flat.length - 1);
 

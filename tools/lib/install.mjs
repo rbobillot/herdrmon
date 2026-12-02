@@ -1,0 +1,266 @@
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { AUDIO_EXTS } from "./music.mjs";
+
+export function parseInstallArgs(argv) {
+  const options = {
+    rebuild: false,
+    decomp: "",
+    music: "",
+    tracks: "",
+    edition: "emerald",
+    emulator: false,
+    permissions: false,
+  };
+  const value = (name, index) => {
+    const next = argv[index + 1];
+    if (!next || next.startsWith("--")) throw new Error(`${name} requires a value`);
+    return next;
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--rebuild") options.rebuild = true;
+    else if (arg === "--decomp") options.decomp = value(arg, i++);
+    else if (arg === "--music") options.music = value(arg, i++);
+    else if (arg === "--tracks") options.tracks = value(arg, i++);
+    else if (arg === "--edition") options.edition = value(arg, i++);
+    else if (arg === "--emulator") options.emulator = true;
+    else if (arg === "--permissions") options.permissions = true;
+    else throw new Error(`unknown option: ${arg}`);
+  }
+  return options;
+}
+
+export function artBuildArgs(script, edition, decomp = "") {
+  return [script, "--edition", edition, ...(decomp ? ["--decomp", decomp] : [])];
+}
+
+export function resolveInstallDest({
+  env = process.env,
+  platform = process.platform,
+  home = homedir(),
+  exists = existsSync,
+} = {}) {
+  if (env.HERDR_APP_HOME) return resolve(env.HERDR_APP_HOME);
+  const dotConfig = join(home, ".config", "herdr-app");
+  if (platform === "win32") {
+    const appData = env.APPDATA ? join(env.APPDATA, "herdr-app") : null;
+    if (appData && exists(appData)) return appData;
+    if (exists(dotConfig)) return dotConfig;
+    return appData ?? dotConfig;
+  }
+  const xdg = env.XDG_CONFIG_HOME ? join(env.XDG_CONFIG_HOME, "herdr-app") : null;
+  if (xdg && exists(xdg)) return xdg;
+  return dotConfig;
+}
+
+export function soundtrackInDataDir(dir, entries) {
+  const audio = entries
+    .filter((entry) => entry.isFile() && !entry.name.startsWith(".") && AUDIO_EXTS.has(extname(entry.name).toLowerCase()))
+    .map((entry) => join(dir, entry.name));
+  return audio.length > 1 ? dir : (audio[0] ?? "");
+}
+
+function lstatIfPresent(path) {
+  try {
+    return lstatSync(path);
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+function rejectSymlink(path, stat = lstatIfPresent(path)) {
+  if (stat?.isSymbolicLink()) throw new Error(`unsafe destination symlink: ${path}`);
+  return stat;
+}
+
+function within(root, target) {
+  const rel = relative(root, target);
+  return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
+}
+
+function assertNoSymlinkBelow(root, target) {
+  const absoluteRoot = resolve(root);
+  const absoluteTarget = resolve(target);
+  if (!within(absoluteRoot, absoluteTarget)) throw new Error(`destination escapes package root: ${target}`);
+  let current = absoluteRoot;
+  rejectSymlink(current);
+  const rel = relative(absoluteRoot, absoluteTarget);
+  for (const part of rel.split(sep).filter(Boolean)) {
+    current = join(current, part);
+    const stat = lstatIfPresent(current);
+    if (!stat) break;
+    rejectSymlink(current, stat);
+  }
+}
+
+function assertTreeHasNoSymlinks(path) {
+  const stat = rejectSymlink(path);
+  if (!stat?.isDirectory()) return;
+  for (const entry of readdirSync(path, { withFileTypes: true })) {
+    assertTreeHasNoSymlinks(join(path, entry.name));
+  }
+}
+
+function assertSourceHasNoSymlinks(path) {
+  const stat = lstatSync(path);
+  if (stat.isSymbolicLink()) throw new Error(`package source must not contain symlinks: ${path}`);
+  if (!stat.isDirectory()) return;
+  for (const entry of readdirSync(path, { withFileTypes: true })) {
+    assertSourceHasNoSymlinks(join(path, entry.name));
+  }
+}
+
+function assertDirectoryOrMissing(path) {
+  const stat = rejectSymlink(path);
+  if (stat && !stat.isDirectory()) throw new Error(`destination root must be a directory: ${path}`);
+}
+
+function preflightSyncDir(src, dst, root = dst) {
+  assertSourceHasNoSymlinks(src);
+  assertNoSymlinkBelow(root, dst);
+  assertDirectoryOrMissing(dst);
+  assertTreeHasNoSymlinks(dst);
+}
+
+function preflightCopyMerge(src, dst, root = dst) {
+  assertSourceHasNoSymlinks(src);
+  assertNoSymlinkBelow(root, dst);
+  assertDirectoryOrMissing(dst);
+  for (const entry of readdirSync(src, { withFileTypes: true })) {
+    if (entry.name !== ".DS_Store") assertTreeHasNoSymlinks(join(dst, entry.name));
+  }
+}
+
+export function preflightPackageOperations(operations) {
+  for (const operation of operations) {
+    if (operation.mode === "syncDir") preflightSyncDir(operation.src, operation.dst, operation.root);
+    else if (operation.mode === "copyMerge") preflightCopyMerge(operation.src, operation.dst, operation.root);
+    else throw new Error(`unknown package operation: ${operation.mode}`);
+  }
+}
+
+function destinationBoundary(dst) {
+  rejectSymlink(dst);
+  mkdirSync(dst, { recursive: true });
+  rejectSymlink(dst);
+  const lexical = resolve(dst);
+  const real = realpathSync(dst);
+  return { lexical, real };
+}
+
+function assertSafeWrite(boundary, target) {
+  const absolute = resolve(target);
+  if (!within(boundary.lexical, absolute)) throw new Error(`destination escapes package root: ${target}`);
+  assertNoSymlinkBelow(boundary.lexical, absolute);
+  if (absolute === boundary.lexical) {
+    if (realpathSync(absolute) !== boundary.real) throw new Error(`resolved destination escapes package root: ${target}`);
+    return;
+  }
+  let parent = dirname(absolute);
+  while (!lstatIfPresent(parent)) {
+    const next = dirname(parent);
+    if (next === parent) throw new Error(`cannot resolve destination parent: ${target}`);
+    parent = next;
+  }
+  const realParent = realpathSync(parent);
+  if (!within(boundary.real, realParent)) throw new Error(`resolved destination escapes package root: ${target}`);
+}
+
+function removeDestination(boundary, target) {
+  assertSafeWrite(boundary, target);
+  assertTreeHasNoSymlinks(target);
+  rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+}
+
+function ensureDestinationDir(boundary, target) {
+  assertSafeWrite(boundary, target);
+  const stat = rejectSymlink(target);
+  if (stat && !stat.isDirectory()) removeDestination(boundary, target);
+  mkdirSync(target, { recursive: true });
+  assertSafeWrite(boundary, target);
+  if (!within(boundary.real, realpathSync(target))) {
+    throw new Error(`resolved destination escapes package root: ${target}`);
+  }
+}
+
+function copyPackageFile(boundary, source, target) {
+  assertSafeWrite(boundary, target);
+  const stat = rejectSymlink(target);
+  if (stat) removeDestination(boundary, target);
+  copyFileSync(source, target, constants.COPYFILE_EXCL);
+}
+
+function syncDirContents(src, dst, boundary) {
+  ensureDestinationDir(boundary, dst);
+  const keep = new Set(["gpui-kit.d.ts", "jsconfig.json", ".claude"]);
+  const srcEntries = readdirSync(src, { withFileTypes: true }).filter((entry) => entry.name !== ".DS_Store");
+  const srcNames = new Set(srcEntries.map((entry) => entry.name));
+  for (const entry of readdirSync(dst, { withFileTypes: true })) {
+    if (keep.has(entry.name)) continue;
+    const source = join(src, entry.name);
+    const target = join(dst, entry.name);
+    const dstStat = rejectSymlink(target);
+    if (!srcNames.has(entry.name) || entry.name === ".DS_Store") {
+      removeDestination(boundary, target);
+      continue;
+    }
+    const srcStat = lstatSync(source);
+    if (srcStat.isSymbolicLink()) throw new Error(`package source must not contain symlinks: ${source}`);
+    if (srcStat.isDirectory()) {
+      if (dstStat && !dstStat.isDirectory()) removeDestination(boundary, target);
+      syncDirContents(source, target, boundary);
+    } else if (dstStat?.isDirectory()) {
+      removeDestination(boundary, target);
+    }
+  }
+  for (const entry of srcEntries) {
+    const source = join(src, entry.name);
+    const target = join(dst, entry.name);
+    const srcStat = lstatSync(source);
+    if (srcStat.isSymbolicLink()) throw new Error(`package source must not contain symlinks: ${source}`);
+    if (srcStat.isDirectory()) syncDirContents(source, target, boundary);
+    else copyPackageFile(boundary, source, target);
+  }
+}
+
+export function syncDir(src, dst) {
+  preflightSyncDir(src, dst);
+  const boundary = destinationBoundary(dst);
+  syncDirContents(src, dst, boundary);
+}
+
+function copyMergeContents(srcDir, dstDir, boundary) {
+  ensureDestinationDir(boundary, dstDir);
+  for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
+    if (entry.name === ".DS_Store") continue;
+    const source = join(srcDir, entry.name);
+    const target = join(dstDir, entry.name);
+    const srcStat = lstatSync(source);
+    if (srcStat.isSymbolicLink()) throw new Error(`package source must not contain symlinks: ${source}`);
+    if (srcStat.isDirectory()) copyMergeContents(source, target, boundary);
+    else copyPackageFile(boundary, source, target);
+  }
+}
+
+export function copyMerge(srcDir, dstDir) {
+  preflightCopyMerge(srcDir, dstDir);
+  const boundary = destinationBoundary(dstDir);
+  copyMergeContents(srcDir, dstDir, boundary);
+}
+
+export function permissionsReport(dest) {
+  return [
+    "Herdrmon installer/updater permissions (no changes made):",
+    "- Network/process: git fetches the pinned pret/pokeemerald source only when managed art is missing or rebuilt.",
+    "- Process: Node bakes art; optional --music probes audio; optional --emulator runs cargo build --locked --release.",
+    "- Repository writes: managed art uses .cache/<edition-source> and mods/herdrmon/art/<edition>; --emulator builds under tools/emulator/target.",
+    `- Reads/writes same-name package targets under ${dest}: mods/herdrmon, layouts/Herdrmon-Emerald.json, layouts/Herdrmon-Emerald.svg, themes/Herdrmon-Emerald.json.`,
+    `- User-data writes: --music writes an index under ${join(dest, "herdrmon", "music")}; --emulator copies its binary under ${join(dest, "herdrmon", "bin")}.`,
+    `- Preserves existing user data under ${join(dest, "herdrmon")} and unrelated mod/layout/theme names.`,
+    "- Soundtrack discovery is limited to an explicit --music path or Herdrmon's own music data directory; home Music/Downloads are not scanned.",
+    "- Runtime network remains off unless the user explicitly sets herdrmon.net=true.",
+  ].join("\n");
+}

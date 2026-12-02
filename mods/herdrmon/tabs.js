@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { ScrollHandle } from "gpui-base";
-import { closeOverlay, focused, panes, props, run, spaces } from "herdr";
+import { checking, closeOverlay, focused, panes, props, run, spaces } from "herdr";
 import { P, clip, txt, uiFont } from "./kit.js";
 import { cast, demoSpaces, tabMeta } from "./model.js";
 
@@ -23,6 +23,13 @@ export default class TabsMenu {
 
   render() {
     const X = this.X, p = props() ?? {};
+    if (checking()) {
+      return div().id("hm-tabs-menu").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
+        .child(div().px(10).py(6).bg(P.emeraldLo).border_b(2).border_color(P.line)
+          .child(txt("CHECK SPACE · TABS", { size: 14, color: P.paper, shadow: P.line })))
+        .child(div().id("hm-check-tab").m(6).px(7).py(5).rounded(5).bg("#2f6dad").border(2).border_color(P.gold)
+          .child(div().font_family(uiFont()).text_size(12.5).text_color(P.paper).child("Agent · working")));
+    }
     const fs = focused();
     const all = this.demo ? demoSpaces(X).all : spaces();
     const shown = p.spaceId ? all.find((s) => s.id === p.spaceId) : (all.find((s) => s.id === fs?.space) ?? all.find((s) => s.active));

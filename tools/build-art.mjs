@@ -3,7 +3,7 @@
 //
 //   node tools/build-art.mjs [--edition emerald] [--decomp <path>]
 //
-// Nothing from the games is stored in this repo: the art is read from the pret decompilation
+// No reusable runtime game art is stored in this repo: art is read from the pret decompilation
 // (github.com/pret/pokeemerald), fetched once into .cache/ with a sparse, blob-less clone, then
 // cut, recoloured with the game's own palettes and scaled ×4 (nearest neighbour) so Herdr can draw
 // it at ×2 and stay sharp on Retina screens. It writes a manifest.json the mod reads.
@@ -17,20 +17,56 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2), opt = (name) => { const i = argv.indexOf(`--${name}`); return i < 0 ? undefined : argv[i + 1]; };
 const EDITION = opt("edition") ?? "emerald";
 const ed = (await import(`./editions/${EDITION}.mjs`)).default;
-const SRC = opt("decomp") ?? join(REPO, ".cache", ed.decomp.name);
+const DECOMP = opt("decomp");
+const SRC = DECOMP ?? join(REPO, ".cache", ed.decomp.name);
+const MANAGED = !DECOMP;
 const OUT = join(REPO, "mods", "herdrmon", "art", EDITION);
 const K = 4; // bake scale: one art pixel = 4 image pixels = 2 logical px on screen
 
 // ---- the decompilation ------------------------------------------------------------------------
 
 function fetchDecomp() {
-  const git = (...a) => execFileSync("git", a, { cwd: SRC, stdio: ["ignore", "ignore", "inherit"] });
+  const git = (...a) => execFileSync("git", a, { cwd: SRC, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
   if (!existsSync(join(SRC, ".git"))) {
-    mkdirSync(dirname(SRC), { recursive: true });
+    if (!MANAGED) throw new Error(`--decomp is not a git checkout: ${SRC}`);
+    rmSync(SRC, { recursive: true, force: true });
+    mkdirSync(SRC, { recursive: true });
     console.log(`fetching ${ed.decomp.url} (sparse, art and map data only)…`);
-    execFileSync("git", ["clone", "-q", "--template=", "--depth", "1", "--filter=blob:none", "--sparse", ed.decomp.url, SRC], { stdio: "inherit" });
+    git("init", "--quiet");
+    git("remote", "add", "origin", ed.decomp.url);
   }
-  git("sparse-checkout", "set", "--no-cone", ...ed.decomp.paths);
+  if (MANAGED) {
+    const normalize = (url) => String(url).replace(/\.git$/, "").replace(/\/$/, "");
+    const remote = git("remote", "get-url", "origin");
+    if (normalize(remote) !== normalize(ed.decomp.url)) {
+      throw new Error(`managed ${ed.decomp.name} remote mismatch: expected ${ed.decomp.url}, got ${remote}`);
+    }
+    git(
+      "-c", "credential.interactive=never",
+      "-c", "core.askPass=herdrmon-no-interactive-askpass",
+      "-c", "core.sshCommand=ssh -o BatchMode=yes",
+      "fetch", "--depth", "1", "--filter=blob:none", "--no-tags", "origin", ed.decomp.revision,
+    );
+    const fetched = git("rev-parse", "FETCH_HEAD");
+    if (fetched !== ed.decomp.revision) {
+      throw new Error(`managed ${ed.decomp.name} fetched revision mismatch: expected ${ed.decomp.revision}, got ${fetched}`);
+    }
+    const sparseFile = join(SRC, ".git", "info", "sparse-checkout");
+    mkdirSync(dirname(sparseFile), { recursive: true });
+    writeFileSync(sparseFile, `${ed.decomp.paths.join("\n")}\n`);
+    git("config", "core.sparseCheckout", "true");
+    git("config", "core.sparseCheckoutCone", "false");
+    git("checkout", "--detach", "--force", "FETCH_HEAD");
+  }
+  const revision = git("rev-parse", "HEAD");
+  if (MANAGED && revision !== ed.decomp.revision) {
+    throw new Error(`managed ${ed.decomp.name} revision mismatch: expected ${ed.decomp.revision}, got ${revision}`);
+  }
+  const remote = (() => {
+    try { return git("remote", "get-url", "origin"); } catch { return null; }
+  })();
+  console.log(`art source: ${remote ?? SRC} @ ${revision}${MANAGED ? " (pinned)" : " (trusted --decomp override)"}`);
+  return { url: remote ?? SRC, revision, managed: MANAGED };
 }
 
 const read = (p) => readFileSync(join(SRC, p));
@@ -288,9 +324,9 @@ function bakeEffect(key, file, frameW) {
 
 // ---- main --------------------------------------------------------------------------------------
 
-fetchDecomp();
+const source = fetchDecomp();
 rmSync(OUT, { recursive: true, force: true });
-const manifest = { edition: EDITION, scale: K, walkVer: 2, towns: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
+const manifest = { edition: EDITION, source, scale: K, walkVer: 2, towns: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
 
 const layouts = JSON.parse(text("data/layouts/layouts.json")).layouts.filter((l) => l.id);
 for (const town of ed.towns) { manifest.towns[town.key] = { name: town.name, ...bakeTown(town, layouts) }; process.stdout.write("."); }

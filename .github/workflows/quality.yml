@@ -1,0 +1,107 @@
+name: quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  javascript:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Gallery and JSON audit
+        run: |
+          node tools/gallery-audit.mjs
+          node -e 'const fs=require("fs"),cp=require("child_process"); for(const f of cp.execFileSync("git",["ls-files","*.json"],{encoding:"utf8"}).trim().split(/\n/).filter(Boolean)) JSON.parse(fs.readFileSync(f,"utf8"));'
+          test -f layouts/Herdrmon-Emerald.svg
+      - name: JavaScript syntax and tests
+        run: |
+          for f in mods/herdrmon/*.js tools/*.mjs tools/lib/*.mjs tools/editions/*.mjs; do node --check "$f"; done
+          node --test tools/*.test.mjs
+      - name: Wiki freshness
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          node tools/wiki-lint.mjs
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            node tools/wiki-lint.mjs --diff --strict --base "$BASE_SHA"
+          fi
+      - name: Shell scripts
+        run: shellcheck -e SC1010 tools/install.sh tools/screenshots.sh mods/herdrmon/play.sh
+
+  installer-policy:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - run: node --test tools/install.test.mjs tools/gallery.test.mjs
+      - name: Parse Windows player
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "mods/herdrmon/play.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count) {
+            $errors | ForEach-Object { Write-Error $_ }
+            exit 1
+          }
+
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Native audio build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+      - name: Rust 1.85 toolchain
+        run: |
+          rustup toolchain install 1.85.0 --profile minimal
+          rustup component add --toolchain 1.85.0 rustfmt clippy
+      - name: Format, test, and strict Clippy
+        run: |
+          cargo +1.85.0 fmt --manifest-path tools/emulator/Cargo.toml -- --check
+          cargo +1.85.0 test --locked --manifest-path tools/emulator/Cargo.toml
+          cargo +1.85.0 clippy --locked --manifest-path tools/emulator/Cargo.toml --all-targets -- -D warnings
+      - name: Dependency audit
+        run: |
+          cargo install cargo-audit --version 0.23.0 --locked
+          cargo audit --file tools/emulator/Cargo.lock
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

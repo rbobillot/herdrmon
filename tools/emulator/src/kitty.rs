@@ -8,7 +8,7 @@
 
 use termboy_core::{FrameBuffer, Rgb};
 
-use crate::screen::{glyph, GLYPH_H, GLYPH_W};
+use crate::screen::{GLYPH_H, GLYPH_W, glyph};
 
 /// Fixed image id reused every frame so the terminal replaces the prior frame.
 const IMAGE_ID: u32 = 1;
@@ -22,7 +22,11 @@ const CHUNK: usize = 4096;
 /// Append the standard padded base64 of `data` to `out`.
 fn base64_encode(data: &[u8], out: &mut String) {
     for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         out.push(B64[(b[0] >> 2) as usize] as char);
         out.push(B64[(((b[0] & 0x03) << 4) | (b[1] >> 4)) as usize] as char);
         out.push(if chunk.len() > 1 {
@@ -30,7 +34,11 @@ fn base64_encode(data: &[u8], out: &mut String) {
         } else {
             '='
         });
-        out.push(if chunk.len() > 2 { B64[(b[2] & 0x3f) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 {
+            B64[(b[2] & 0x3f) as usize] as char
+        } else {
+            '='
+        });
     }
 }
 
@@ -95,8 +103,7 @@ pub fn encode_image(
     let compressed = miniz_oxide::deflate::compress_to_vec_zlib(rgb, 1);
     let mut b64 = String::with_capacity(compressed.len().div_ceil(3) * 4);
     base64_encode(&compressed, &mut b64);
-    let control =
-        format!("a=T,f=24,o=z,s={img_w},v={img_h},i={id},p=1,c={cols},r={rows},C=1,q=2");
+    let control = format!("a=T,f=24,o=z,s={img_w},v={img_h},i={id},p=1,c={cols},r={rows},C=1,q=2");
     push_chunked(&control, &b64, out);
 }
 
@@ -111,10 +118,16 @@ pub fn detect_kitty(env: impl Fn(&str) -> Option<String>) -> bool {
     {
         return true;
     }
-    if matches!(env("TERM_PROGRAM").as_deref(), Some("ghostty") | Some("WezTerm")) {
+    if matches!(
+        env("TERM_PROGRAM").as_deref(),
+        Some("ghostty") | Some("WezTerm")
+    ) {
         return true;
     }
-    matches!(env("TERM").as_deref(), Some("xterm-kitty") | Some("xterm-ghostty"))
+    matches!(
+        env("TERM").as_deref(),
+        Some("xterm-kitty") | Some("xterm-ghostty")
+    )
 }
 
 /// Largest centered cell rectangle that fills `term_cols`x`term_rows` while
@@ -234,7 +247,12 @@ impl KittyScreen {
     /// `rect`: nearest-upscale the thumbnail (aspect-fit, letterboxed) to the
     /// rectangle's pixel size, then transmit it at `rect`. Reuses `IMAGE_ID`, so
     /// the next game frame on resume reclaims it.
-    pub fn place_preview(&self, t: &crate::thumb::Thumb, rect: crate::pause::PreviewRect, out: &mut String) {
+    pub fn place_preview(
+        &self,
+        t: &crate::thumb::Thumb,
+        rect: crate::pause::PreviewRect,
+        out: &mut String,
+    ) {
         use std::fmt::Write;
         let (cw, ch) = self.cell_px.unwrap_or((8, 16));
         let (tw, th) = (rect.cols * cw, rect.rows * ch);
@@ -263,7 +281,15 @@ impl KittyScreen {
             }
         }
         write!(out, "\x1b[{};{}H", rect.row, rect.col).unwrap();
-        encode_image(&rgb, tw, th, IMAGE_ID, rect.cols as u16, rect.rows as u16, out);
+        encode_image(
+            &rgb,
+            tw,
+            th,
+            IMAGE_ID,
+            rect.cols as u16,
+            rect.rows as u16,
+            out,
+        );
     }
 }
 
@@ -282,18 +308,20 @@ fn draw_badge(fb: &mut FrameBuffer, msg: &str) {
     for by in 0..box_h {
         for bx in 0..box_w {
             let (px, py) = (bx as isize - pad as isize, by as isize - pad as isize);
-            let lit = px >= 0
-                && py >= 0
-                && {
-                    let (fcol, frow) = (px as usize / scale, py as usize / scale);
-                    let ci = fcol / cell;
-                    let col_in = fcol % cell;
-                    ci < chars.len()
-                        && col_in < GLYPH_W
-                        && frow < GLYPH_H
-                        && glyph(chars[ci])[frow].as_bytes()[col_in] == b'#'
-                };
-            fb.pixels[by * fb.width + bx] = if lit { Rgb(255, 255, 255) } else { Rgb(0, 0, 0) };
+            let lit = px >= 0 && py >= 0 && {
+                let (fcol, frow) = (px as usize / scale, py as usize / scale);
+                let ci = fcol / cell;
+                let col_in = fcol % cell;
+                ci < chars.len()
+                    && col_in < GLYPH_W
+                    && frow < GLYPH_H
+                    && glyph(chars[ci])[frow].as_bytes()[col_in] == b'#'
+            };
+            fb.pixels[by * fb.width + bx] = if lit {
+                Rgb(255, 255, 255)
+            } else {
+                Rgb(0, 0, 0)
+            };
         }
     }
 }
@@ -339,9 +367,17 @@ mod tests {
         assert!(out.contains("\x1b_Ga=T,f=24,o=z,s=2,v=1,i=7,p=1,c=20,r=10,C=1,q=2,m=0;"));
         assert!(out.ends_with("\x1b\\"));
         // The payload is base64(zlib(rgb)) — recover and compare to that exactly.
-        let payload = out.rsplit_once(';').unwrap().1.strip_suffix("\x1b\\").unwrap();
+        let payload = out
+            .rsplit_once(';')
+            .unwrap()
+            .1
+            .strip_suffix("\x1b\\")
+            .unwrap();
         let mut expected = String::new();
-        base64_encode(&miniz_oxide::deflate::compress_to_vec_zlib(&rgb, 1), &mut expected);
+        base64_encode(
+            &miniz_oxide::deflate::compress_to_vec_zlib(&rgb, 1),
+            &mut expected,
+        );
         assert_eq!(payload, expected);
     }
 
@@ -378,7 +414,10 @@ mod tests {
     fn fit_cells_fills_and_preserves_aspect() {
         // GBA 240x160 -> target col:row ratio 2*240/160 = 3.0
         let (c, r, oc, or) = fit_cells(240, 160, 120, 40);
-        assert!((c as f64 / r as f64 - 3.0).abs() < 0.2, "ratio off: {c}x{r}");
+        assert!(
+            (c as f64 / r as f64 - 3.0).abs() < 0.2,
+            "ratio off: {c}x{r}"
+        );
         assert!(c <= 120 && r <= 40);
         assert_eq!(oc, (120 - c) / 2);
         assert_eq!(or, (40 - r) / 2);
@@ -399,7 +438,10 @@ mod tests {
         k.set_viewport(20, 20, None); // None cell_px -> native 4x4 (no upscale)
         let mut out = String::new();
         k.render(&FrameBuffer::new(4, 4), &mut out);
-        assert!(out.starts_with("\x1b[6;1H"), "cursor not at centered offset: {out:?}");
+        assert!(
+            out.starts_with("\x1b[6;1H"),
+            "cursor not at centered offset: {out:?}"
+        );
         assert!(out.contains("\x1b_Ga=T,f=24,o=z,s=4,v=4,"));
         assert!(out.ends_with("\x1b\\"));
     }
@@ -408,8 +450,14 @@ mod tests {
     fn place_preview_emits_an_image_at_the_rect() {
         let mut k = KittyScreen::new(160, 144);
         k.set_viewport(80, 40, Some((8, 16))); // reports cell px
-        let thumb = crate::thumb::decode(&crate::thumb::encode(&FrameBuffer::new(160, 144))).unwrap();
-        let rect = crate::pause::PreviewRect { col: 30, row: 5, cols: 30, rows: 13 };
+        let thumb =
+            crate::thumb::decode(&crate::thumb::encode(&FrameBuffer::new(160, 144))).unwrap();
+        let rect = crate::pause::PreviewRect {
+            col: 30,
+            row: 5,
+            cols: 30,
+            rows: 13,
+        };
         let mut out = String::new();
         k.place_preview(&thumb, rect, &mut out);
         assert!(out.starts_with("\x1b[5;30H")); // positioned at the rect
@@ -421,7 +469,7 @@ mod tests {
     fn badge_burns_white_glyph_pixels_into_frame() {
         let mut fb = FrameBuffer::new(64, 32);
         draw_badge(&mut fb, "8"); // '8' top row is "###"
-        assert!(fb.pixels.iter().any(|p| *p == Rgb(255, 255, 255)));
+        assert!(fb.pixels.contains(&Rgb(255, 255, 255)));
         assert_eq!(fb.pixels[0], Rgb(0, 0, 0)); // corner is padding, not lit
     }
 }

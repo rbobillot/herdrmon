@@ -8,81 +8,71 @@
 //   node tools/install.mjs --tracks <file>        YouTube-chapter timestamps file for --music
 //   node tools/install.mjs --edition <key>        edition key for --music (default: emerald)
 //   node tools/install.mjs --emulator             build and install the optional GB/GBC/GBA emulator (requires Rust)
+//   node tools/install.mjs --permissions          print access and subprocess disclosures without changing anything
 //
 // Art isn't in this repo: tools/build-art.mjs bakes it locally from pret/pokeemerald.
 // User sprites live in <herdr-home>/herdrmon/sprites/, user music lives in
 // <herdr-home>/herdrmon/music/, and emulator binary/saves live in <herdr-home>/herdrmon/bin|saves/,
 // so updating Herdrmon preserves all of them.
 import { execFileSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, extname, join, resolve } from "node:path";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AUDIO_EXTS } from "./lib/music.mjs";
+import {
+  artBuildArgs,
+  copyMerge,
+  parseInstallArgs,
+  permissionsReport,
+  preflightPackageOperations,
+  resolveInstallDest,
+  soundtrackInDataDir,
+  syncDir,
+} from "./lib/install.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
-const argv = process.argv.slice(2);
-let REBUILD = false, DECOMP = "", MUSIC = "", TRACKS = "", EDITION = "emerald", EMULATOR = false;
-
-for (let i = 0; i < argv.length; i++) {
-  const a = argv[i];
-  if (a === "--rebuild") REBUILD = true;
-  else if (a === "--decomp") DECOMP = argv[++i] ?? "";
-  else if (a === "--music") MUSIC = argv[++i] ?? "";
-  else if (a === "--tracks") TRACKS = argv[++i] ?? "";
-  else if (a === "--edition") EDITION = argv[++i] ?? "emerald";
-  else if (a === "--emulator") EMULATOR = true;
-  else {
-    console.error(`unknown option: ${a}`);
-    process.exit(2);
-  }
+let options;
+try {
+  options = parseInstallArgs(process.argv.slice(2));
+} catch (error) {
+  console.error(error.message);
+  process.exit(2);
 }
+let {
+  rebuild: REBUILD,
+  decomp: DECOMP,
+  music: MUSIC,
+  tracks: TRACKS,
+  edition: EDITION,
+  emulator: EMULATOR,
+  permissions: PERMISSIONS,
+} = options;
 
-function resolveDest() {
-  if (process.env.HERDR_APP_HOME) return resolve(process.env.HERDR_APP_HOME);
-  const home = homedir();
-  if (process.platform === "win32") {
-    const appData = process.env.APPDATA ? join(process.env.APPDATA, "herdr-app") : null;
-    const dotCfg = join(home, ".config", "herdr-app");
-    if (appData && existsSync(appData)) return appData;
-    if (existsSync(dotCfg)) return dotCfg;
-    return appData ?? dotCfg;
-  }
-  const xdg = process.env.XDG_CONFIG_HOME ? join(process.env.XDG_CONFIG_HOME, "herdr-app") : null;
-  const dotCfg = join(home, ".config", "herdr-app");
-  if (xdg && existsSync(xdg)) return xdg;
-  return dotCfg;
+const DEST = resolveInstallDest();
+if (PERMISSIONS) {
+  console.log(permissionsReport(DEST));
+  process.exit(0);
 }
-
-const DEST = resolveDest();
 if (!existsSync(DEST)) {
   console.error(`Herdr home not found: ${DEST} (start the Herdr app once first)`);
   process.exit(1);
 }
 
-const manifestPath = join(REPO, "mods", "herdrmon", "art", "emerald", "manifest.js");
-const manifestTxt = existsSync(manifestPath) ? readFileSync(manifestPath, "utf8") : "";
-const needsBake = REBUILD || !manifestTxt || !manifestTxt.includes("iconShiny") || !manifestTxt.includes("iconCols") || !manifestTxt.includes("walkVer") || !manifestTxt.includes("brendan_red") || !manifestTxt.includes("fly_bird");
-if (needsBake) {
-  const args = [join(REPO, "tools", "build-art.mjs")];
-  if (DECOMP) args.push("--decomp", DECOMP);
-  execFileSync(process.execPath, args, { stdio: "inherit" });
-}
+const packageOperations = [
+  { mode: "syncDir", root: DEST, src: join(REPO, "mods", "herdrmon"), dst: join(DEST, "mods", "herdrmon") },
+  { mode: "copyMerge", root: DEST, src: join(REPO, "layouts"), dst: join(DEST, "layouts") },
+  { mode: "copyMerge", root: DEST, src: join(REPO, "themes"), dst: join(DEST, "themes") },
+];
+preflightPackageOperations(packageOperations);
 
-function findSoundtrack(dir, depth = 0, nameRe = /emerald.*soundtrack/i) {
-  if (!existsSync(dir)) return null;
-  let entries;
-  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return null; }
-  for (const d of entries) {
-    if (d.name.startsWith(".")) continue;
-    const p = join(dir, d.name);
-    if (d.isFile() && AUDIO_EXTS.has(extname(d.name).toLowerCase()) && (!nameRe || nameRe.test(d.name))) return p;
-    if (d.isDirectory() && depth < 1) {
-      const hit = findSoundtrack(p, depth + 1, nameRe);
-      if (hit) return hit;
-    }
-  }
-  return null;
+const artSpec = (await import(`./editions/${EDITION}.mjs`)).default;
+const manifestPath = join(REPO, "mods", "herdrmon", "art", EDITION, "manifest.js");
+const manifestTxt = existsSync(manifestPath) ? readFileSync(manifestPath, "utf8") : "";
+const needsBake = REBUILD || !manifestTxt || !manifestTxt.includes("iconShiny") || !manifestTxt.includes("iconCols")
+  || !manifestTxt.includes("walkVer") || !manifestTxt.includes("brendan_red")
+  || !manifestTxt.includes("fly_bird") || (!DECOMP && !manifestTxt.includes(artSpec.decomp.revision));
+if (needsBake) {
+  const args = artBuildArgs(join(REPO, "tools", "build-art.mjs"), EDITION, DECOMP);
+  execFileSync(process.execPath, args, { stdio: "inherit" });
 }
 
 const userMusicDir = join(DEST, "herdrmon", "music");
@@ -91,18 +81,11 @@ const repoMusicIndex = join(REPO, "mods", "herdrmon", "music", `${EDITION}.json`
 
 if (!MUSIC && !existsSync(destMusicIndex)) {
   if (existsSync(userMusicDir)) {
-    const audioHere = readdirSync(userMusicDir, { withFileTypes: true })
-      .filter((d) => d.isFile() && !d.name.startsWith(".") && AUDIO_EXTS.has(extname(d.name).toLowerCase()));
-    if (audioHere.length > 1) MUSIC = userMusicDir;
-    else if (audioHere.length === 1) MUSIC = join(userMusicDir, audioHere[0].name);
+    MUSIC = soundtrackInDataDir(userMusicDir, readdirSync(userMusicDir, { withFileTypes: true }));
   }
   if (!MUSIC && existsSync(repoMusicIndex)) {
     mkdirSync(userMusicDir, { recursive: true });
     cpSync(repoMusicIndex, destMusicIndex);
-  }
-  if (!MUSIC && !existsSync(destMusicIndex)) {
-    const home = homedir();
-    MUSIC = findSoundtrack(join(home, "Music")) ?? findSoundtrack(join(home, "Downloads")) ?? "";
   }
 }
 
@@ -120,35 +103,6 @@ if (MUSIC) {
   console.log(`  ${runCmd} --music <folder/>                           (folder of per-track files: mp3/m4a/wav/aiff/flac)`);
 }
 
-const syncDir = (src, dst) => {
-  mkdirSync(dst, { recursive: true });
-  const keep = new Set(["gpui-kit.d.ts", "jsconfig.json", ".claude"]);
-  const srcNames = new Set(readdirSync(src));
-  for (const d of readdirSync(dst, { withFileTypes: true })) {
-    if (keep.has(d.name)) continue;
-    const dstPath = join(dst, d.name);
-    if (!srcNames.has(d.name) || d.name === ".DS_Store") {
-      rmSync(dstPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    } else if (d.isDirectory()) {
-      syncDir(join(src, d.name), dstPath);
-    }
-  }
-  for (const d of readdirSync(src, { withFileTypes: true })) {
-    if (d.name === ".DS_Store") continue;
-    const s = join(src, d.name), t = join(dst, d.name);
-    if (d.isDirectory()) syncDir(s, t);
-    else cpSync(s, t, { force: true });
-  }
-};
-const copyMerge = (srcDir, dstDir) => {
-  mkdirSync(dstDir, { recursive: true });
-  for (const d of readdirSync(srcDir, { withFileTypes: true })) {
-    if (d.name === ".DS_Store") continue;
-    cpSync(join(srcDir, d.name), join(dstDir, d.name), { recursive: true, force: true });
-  }
-};
-
-mkdirSync(join(DEST, "mods"), { recursive: true });
 syncDir(join(REPO, "mods", "herdrmon"), join(DEST, "mods", "herdrmon"));
 copyMerge(join(REPO, "layouts"), join(DEST, "layouts"));
 copyMerge(join(REPO, "themes"), join(DEST, "themes"));
@@ -166,7 +120,7 @@ if (EMULATOR) {
     process.exit(1);
   }
   console.log("Building optional GB/GBC/GBA emulator (herdrmon-emu)...");
-  execFileSync("cargo", ["build", "--release", "--manifest-path", emuManifest], { stdio: "inherit" });
+  execFileSync("cargo", ["build", "--locked", "--release", "--manifest-path", emuManifest], { stdio: "inherit" });
   mkdirSync(destBinDir, { recursive: true });
   cpSync(builtBin, destBin, { force: true });
   if (process.platform !== "win32") chmodSync(destBin, 0o755);

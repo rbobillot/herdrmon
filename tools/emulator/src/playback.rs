@@ -23,14 +23,20 @@ impl Default for Playback {
 
 impl Playback {
     pub fn new() -> Self {
-        Self { speed: NORMAL, muted: false }
+        Self {
+            speed: NORMAL,
+            muted: false,
+        }
     }
 
     /// Construct starting at a given speed multiplier and mute state — the config
     /// defaults. An unrecognized multiplier falls back to `1x`. The `+`/`-`/`M`
     /// runtime controls behave exactly as with `new()`.
     pub fn with(multiplier: f64, muted: bool) -> Self {
-        let speed = SPEEDS.iter().position(|&s| s == multiplier).unwrap_or(NORMAL);
+        let speed = SPEEDS
+            .iter()
+            .position(|&s| s == multiplier)
+            .unwrap_or(NORMAL);
         Self { speed, muted }
     }
 

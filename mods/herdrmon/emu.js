@@ -600,6 +600,14 @@ export default class Emulator {
   render() {
     const X = this.X;
     const ui = uiFont();
+    if (checking()) {
+      return div().id("hm-emulator").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
+        .child(div().px(12).py(8).bg(P.emeraldLo).border_b(2).border_color(P.line)
+          .child(txt("POKéMON EMULATOR", { size: 16, color: P.paper, shadow: P.line })))
+        .child(div().id("hm-check-emulator").m(12).p(10).rounded(6).bg(P.seaLo).border(2).border_color(P.line)
+          .child(div().font_family(ui).text_size(uiSz(12)).text_color(P.paper)
+            .child("GB · GBC · GBA · compact check fixture")));
+    }
     const prefs = emuPrefs();
     const recent = this.demo
       ? [
