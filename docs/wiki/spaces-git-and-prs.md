@@ -2,6 +2,32 @@
 
 Workspace discovery, git worktree grouping, GitHub PR badges, town assignment, pinning, and sorting are split cleanly between pure helpers (`mods/herdrmon/spaces.js`, zero Herdr imports so `node --test` tests them directly) and the `gitStore` singleton (`mods/herdrmon/git.js`).
 
+## Utility Panels (`bar.js`, `panels.js`, layout)
+
+- `layouts/herdrmon.json` and the compatibility layout place an initially hidden `utility-panel`
+  beside `arena`. Its `utility-stack` contains Herdr's shipped `files` and `changes` mods and
+  Herdrmon's `git` role.
+- The top-bar Files/Changes/Git knobs and `herdrmon.files` / `.changes` / `.git`
+  (`ctrl-shift-1/2/3`) persist a versioned choice per space in `herdrmon.panels`. Switching spaces
+  applies that saved choice over the stack's global active/hidden state; opening from `Hidden`
+  panes restores `Split`. Closed-space entries are pruned only after machines finish loading.
+- Herdr keeps hidden mods alive. Files and Changes may continue folder/diff scanning after their
+  first open; Changes can run write operations such as `git add -A` and `git commit` when its UI
+  actions are clicked. This behavior belongs to those shipped mods, not the read-only SAVE role.
+
+## Read-only SAVE Journal (`history.js`, `history-model.js`)
+
+- `repositoryContext()` selects the active/focused space and an active-tab pane cwd (falling back
+  to the space folder), preserving `space.machine` as Herdr's remote `exec(..., { on })` target.
+- Only while the window, `utility-panel`, and `utility-git` stack child are visible,
+  `GitHistory` runs `git --no-optional-locks -c core.fsmonitor=false rev-parse --show-toplevel`
+  followed by bounded `git ... log --all -n 200 --date=iso-strict
+  --pretty=format:%x1e%H%x00%P%x00%an%x00%aI%x00%s`. It rechecks visibility and focused context
+  after each process before displaying results; it never fetches or mutates Git state.
+- `parseGitLog()` handles record/NUL delimiters without shell parsing, and `layoutCommitLanes()`
+  assigns at most eight colored graph lanes. `checking()` and `demo: true` return static rows and
+  start no timers or processes.
+
 ## `gitStore` (`mods/herdrmon/git.js`)
 
 - **Cache hydration and bounds:** Loads `localStorage["herdrmon.git.v1"]` synchronously at startup for instant frame-0 worktree grouping. `retainedCacheKeys()` (`network-policy.js`) bounds stale checkout metadata to the 200-entry policy while preserving every currently referenced checkout; associated `prs`, `checkedAt`, `revRetryAt`, `branchHint`, pending sets, and repo-keyed `fetchedAt` entries are pruned with it. `pruneCache()` reports actual removals so `tick()` persists and prunes folder watchers only when needed rather than writing `localStorage` every 350 ms.

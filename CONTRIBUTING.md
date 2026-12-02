@@ -51,7 +51,7 @@ the exact commands run and record any skipped platform/tool check explicitly.
 
 ### Runtime Invariants to Watch
 
-- **QuickJS step budget (`herdr-app check`):** `checking()` renders all 18 UI role roots synchronously in one pass. Heavy roles use compact check-only fixtures; keep every stable `hm-check-role-*` wrapper and bound new grids without changing normal rendering.
+- **QuickJS step budget (`herdr-app check`):** `checking()` renders all 19 UI role roots synchronously in one pass. Heavy roles use compact check-only fixtures; keep every stable `hm-check-role-*` wrapper and bound new grids without changing normal rendering.
 - **`checking()` guards:** Never start background `cx.timer`, `cx.spawn`, `gitStore.subscribe`, `music.loadIndex`, or `nextCommand()` loops when `checking()` is `true`.
 - **`demo: true` parity:** Roles with `demo: true` must never read or leak real spaces, paths, or terminals, and must not mutate `herdrmon.levels` or `herdrmon.recent`.
 - **Stable state & gallery paths:** Keep canonical `layouts/herdrmon.json` / `layouts/herdrmon.svg`, compatibility `layouts/Herdrmon-Emerald.json` / `layouts/Herdrmon-Emerald.svg`, `themes/Herdrmon-Emerald.json`, `mods/herdrmon/`, `RECIPE.md`, `preview.png`, and `shared.json` keys (`herdrmon.*`) backward-compatible.
@@ -69,13 +69,17 @@ Herdrmon shares one mod engine across editions:
 
 ## Screenshots & Demo Mode
 
-To refresh `preview.png` and `docs/{fly,sprites,rayquaza}.{png,gif}` safely in your running Herdr window:
+To refresh `preview.png`, `docs/panels.png`, and the other promotional PNG/GIF files safely in your running Herdr window:
 
 ```sh
 sh tools/screenshots.sh
 ```
 
-The script generates a temporary `Herdrmon-Demo.json` layout with `demo: true` across roles, stages a simulated Claude Code session, captures the screenshots (and optimizes them with ImageMagick if `magick` is installed), and restores your active layout, space, and window frame.
+The script generates a temporary `Herdrmon-Demo.json` layout with `demo: true` across roles, creates
+an isolated fixture Git repository, stages a simulated Claude Code session there, captures the
+screenshots (and optimizes them with ImageMagick if installed), and restores your active layout,
+space, per-layout block visibility, and window frame. Never point screenshot Files/Changes panels
+at a real project.
 
 ## Never Commit
 

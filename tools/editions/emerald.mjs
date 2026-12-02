@@ -7,6 +7,33 @@ const where = { brendan: `${P}/people/brendan/walking.png`, may: `${P}/people/ma
 for (const t of ed.towns) if (t.leader) where[t.leader] = `${P}/people/gym_leaders/${t.leader}.png`;
 const walkers = Object.fromEntries([...people, ...ed.towns.filter((t) => t.leader).map((t) => t.leader)].map((k) => [k, where[k] ?? `${P}/people/${k}.png`]));
 
+export function sparseMapPaths(layouts, edition = ed) {
+  const byId = new Map((layouts ?? []).map((layout) => [layout.id, layout]));
+  const paths = new Set();
+  for (const entry of [...(edition.towns ?? []), ...(edition.locations ?? [])]) {
+    const layout = byId.get(entry.layout);
+    if (!layout) throw new Error(`layout metadata not found: ${entry.layout}`);
+    for (const file of [layout.blockdata_filepath, layout.border_filepath]) {
+      if (!file) throw new Error(`layout path missing for ${entry.layout}`);
+      paths.add(`/${String(file).replace(/\/[^/]+$/, "")}/`);
+    }
+  }
+  return [...paths];
+}
+
+export function assertRequiredMapWalks(manifest, edition = ed) {
+  for (const [bucket, entries] of [["towns", edition.towns ?? []], ["locations", edition.locations ?? []]]) {
+    for (const entry of entries) {
+      const map = manifest?.[bucket]?.[entry.key];
+      if (!map) throw new Error(`baked map missing: ${bucket}.${entry.key}`);
+      if (!Array.isArray(map.walk) || map.walk.length === 0) {
+        throw new Error(`baked map walk component is empty: ${bucket}.${entry.key}`);
+      }
+    }
+  }
+  return true;
+}
+
 export default {
   ...ed,
   decomp: {
@@ -15,8 +42,7 @@ export default {
     revision: "3dfc6a03000c10c66923850a0e8b38539349a284",
     paths: [
       "/data/layouts/layouts.json",
-      ...ed.towns.map((t) => `/data/layouts/${t.layout.replace(/^LAYOUT_/, "").toLowerCase().replace(/(^|_)([a-z])/g, (_, __, c) => c.toUpperCase())}/`),
-      "/data/tilesets/primary/general/", "/data/tilesets/secondary/",
+      "/data/tilesets/primary/general/", "/data/tilesets/primary/building/", "/data/tilesets/secondary/",
       "!/data/tilesets/**/anim/",
       "/src/data/object_events/", "/src/event_object_movement.c", "/src/pokemon_icon.c",
       `/${P}/people/`, `/${P}/pokemon/`, "/graphics/object_events/palettes/",
@@ -25,6 +51,7 @@ export default {
       "/graphics/text_window/", "/graphics/field_effects/pics/",
     ],
   },
+  sparseMapPaths: (layouts) => sparseMapPaths(layouts, ed),
   walkers,
   // Bigger overworld sprites: [file, frame width, frame height].
   bigWalkers: {

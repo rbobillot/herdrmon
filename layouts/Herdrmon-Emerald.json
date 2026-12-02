@@ -191,6 +191,51 @@
                   }
                 }
               ]
+            },
+            {
+              "id": "utility-panel",
+              "type": "column",
+              "hidden": true,
+              "resizable": true,
+              "size": {
+                "px": 368
+              },
+              "min": 280,
+              "max": 900,
+              "children": [
+                {
+                  "id": "utility-stack",
+                  "type": "stack",
+                  "active": "utility-files",
+                  "children": [
+                    {
+                      "id": "utility-files",
+                      "type": "block",
+                      "content": {
+                        "mod": "files"
+                      }
+                    },
+                    {
+                      "id": "utility-changes",
+                      "type": "block",
+                      "content": {
+                        "mod": "changes"
+                      }
+                    },
+                    {
+                      "id": "utility-git",
+                      "type": "block",
+                      "content": {
+                        "mod": "herdrmon",
+                        "props": {
+                          "role": "git",
+                          "edition": "emerald"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },

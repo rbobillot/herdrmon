@@ -16,7 +16,8 @@ import { decode, encode, blank, crop, scale, flipX, keyOut, blit, readPal, recol
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2), opt = (name) => { const i = argv.indexOf(`--${name}`); return i < 0 ? undefined : argv[i + 1]; };
 const EDITION = opt("edition") ?? "emerald";
-const ed = (await import(`./editions/${EDITION}.mjs`)).default;
+const editionModule = await import(`./editions/${EDITION}.mjs`);
+const ed = editionModule.default;
 const DECOMP = opt("decomp");
 const SRC = DECOMP ?? join(REPO, ".cache", ed.decomp.name);
 const MANAGED = !DECOMP;
@@ -57,6 +58,11 @@ function fetchDecomp() {
     git("config", "core.sparseCheckout", "true");
     git("config", "core.sparseCheckoutCone", "false");
     git("checkout", "--detach", "--force", "FETCH_HEAD");
+    const layouts = JSON.parse(readFileSync(join(SRC, "data/layouts/layouts.json"), "utf8")).layouts;
+    const mapPaths = ed.sparseMapPaths?.(layouts) ?? [];
+    const finalPaths = [...new Set([...ed.decomp.paths, ...mapPaths])];
+    writeFileSync(sparseFile, `${finalPaths.join("\n")}\n`);
+    git("read-tree", "-mu", "HEAD");
   }
   const revision = git("rev-parse", "HEAD");
   if (MANAGED && revision !== ed.decomp.revision) {
@@ -113,14 +119,16 @@ function drawTile(dst, ts, entry, pals, dx, dy, opaque) {
   }
 }
 
-function bakeTown(town, layouts) {
-  const l = layouts.find((x) => x.id === town.layout);
+function bakeMap(entry, layouts, bucket) {
+  const l = layouts.find((x) => x.id === entry.layout);
+  if (!l) throw new Error(`layout metadata not found: ${entry.layout}`);
   const ts = { primary: tileset(l.primary_tileset), secondary: tileset(l.secondary_tileset) };
   const pals = Array.from({ length: 16 }, (_, i) => (i < NUM_PRIMARY_PALS ? ts.primary.pals[i] : ts.secondary.pals[i]));
   const blocks = read(l.blockdata_filepath), border = read(l.border_filepath), W = l.width, H = l.height;
   // The town sits in a field of its border blocks (trees, water), as the game draws past a map's
   // edge, so it fills a wide window: at least 64×28 blocks, 12 on each side, 6 above and below.
-  const TW = Math.max(W + 24, 64), TH = Math.max(H + 12, 28), ox = (TW - W) >> 1, oy = (TH - H) >> 1;
+  const padX = entry.padX ?? 12, padY = entry.padY ?? 6;
+  const TW = Math.max(W + padX * 2, 64), TH = Math.max(H + padY * 2, 28), ox = (TW - W) >> 1, oy = (TH - H) >> 1;
   const img = blank(TW * 16, TH * 16), rawWalk = new Map();
   for (let ty = 0; ty < TH; ty++) for (let tx = 0; tx < TW; tx++) {
     const mx = tx - ox, my = ty - oy, inside = mx >= 0 && my >= 0 && mx < W && my < H;
@@ -155,7 +163,8 @@ function bakeTown(town, layouts) {
     if (comp.length > best.length) best = comp;
   }
   const walk = best.map((k) => rawWalk.get(k));
-  return { file: save(`towns/${town.key}.png`, scale(img, K)), w: TW, h: TH, town: [ox, oy, W, H], walk };
+  if (!walk.length) throw new Error(`${entry.layout} produced an empty walk component`);
+  return { file: save(`${bucket}/${entry.key}.png`, scale(img, K)), w: TW, h: TH, town: [ox, oy, W, H], walk };
 }
 
 // ---- object events: overworld trainers and the legendaries --------------------------------------
@@ -326,11 +335,17 @@ function bakeEffect(key, file, frameW) {
 
 const source = fetchDecomp();
 rmSync(OUT, { recursive: true, force: true });
-const manifest = { edition: EDITION, source, scale: K, walkVer: 2, towns: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
+const manifest = { edition: EDITION, source, scale: K, walkVer: 2, sceneVer: 1, towns: {}, locations: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
 
 const layouts = JSON.parse(text("data/layouts/layouts.json")).layouts.filter((l) => l.id);
-for (const town of ed.towns) { manifest.towns[town.key] = { name: town.name, ...bakeTown(town, layouts) }; process.stdout.write("."); }
+for (const town of ed.towns) { manifest.towns[town.key] = { name: town.name, ...bakeMap(town, layouts, "towns") }; process.stdout.write("."); }
 console.log(` ${ed.towns.length} towns`);
+for (const location of ed.locations ?? []) {
+  manifest.locations[location.key] = { name: location.name, ...bakeMap(location, layouts, "locations") };
+  process.stdout.write(".");
+}
+console.log(` ${(ed.locations ?? []).length} locations`);
+editionModule.assertRequiredMapWalks?.(manifest, ed);
 
 const palOf = objectEventPalettes();
 for (const [key, file] of Object.entries(ed.walkers)) manifest.walkers[key] = bakeWalker(key, file, palOf);

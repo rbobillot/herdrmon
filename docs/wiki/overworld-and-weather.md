@@ -13,7 +13,7 @@ These core rules govern the overworld and are kept consistent across enhancement
 
 ## Placement & Camera
 
-- `place(list, town, seed, demo)` hashes each entity's address (`seed` uses `spaceId` for linked worktrees so worktrees stay distinct) into `town.walk` inside `town.town`, reserving verified walkable `town.walk` tiles for every agent Pokémon (and its adjacent `trainerSpot`, `wildSpot`, and BFS-collected `subSpots`) and every townsperson (and its adjacent `trainerSpot`), while keeping ≥3×2 spacing between anchors (≥4×3 in `demo`) so no Pokémon or townsperson ever collides with buildings, bushes, or signs.
+- Shared `field.js` `placeCast(list, map, seed, { demo, strict })` hashes each entity's address (`seed` uses `spaceId` for linked worktrees so worktrees stay distinct) into `map.walk` inside `map.town`, reserving verified tiles for every agent Pokémon (plus adjacent `trainerSpot`, `battleTrainerSpot`, `wildSpot`, and BFS-collected `subSpots`) and every townsperson (plus `trainerSpot`/optional `koSpot`). `placePastures()` repeats strict placement on additional pages for dense Sanctuary herds; every rendered entity tile is unique and walkable.
 - Camera centers on the focused person/target (`me`), clamping to map bounds and gliding with a `700 ms` `ease-out` transition on `left`/`top`.
 - Ground entities (and the grounded player trainer) sort by `y` so lower sprites overlap upper ones cleanly; the Fly bird renders above ground entities during flights.
 
@@ -46,6 +46,37 @@ Computed by `weather(list)` across **all** agents in every space:
 - **Drought (`working >= 3`):** Amber tint + animated `groudon` in the top-right.
 - **Rain (`blocked >= 2`, takes precedence over drought):** Blue tint + falling rain drops + animated `kyogre` in the bottom-right.
 - **Rayquaza flyover (`this.ray`):** Triggered automatically when `wasBusy && !busy && blocked === 0`, or manually via `herdrmon.rayquaza`. Overlays a dark sky (`#06101c68`) and glides `front(X, "rayquaza", 64 * D)` across the sky in `6500 ms` while queuing `"RAYQUAZA flew across the sky. The weather cleared!"`.
+
+## Activity & Interaction Scenes (`scenes.js`)
+
+- `sceneForPerson()` first accepts an explicit `herdrmon.scene` label (`town`, `route`, `gym`,
+  `center`, `lab`, `mart`, `arena`, `legends`), then maps explicit `herdrmon.activity` or specific
+  name/title words (tests/CI/review → Gym, compaction/recovery/failure → Center,
+  reading/search/research → Lab, install/setup/configure → Mart). Generic status alone stays in
+  the assigned town.
+- `herdrmon.interaction=challenge:<group>` and `arbitrate:<group>` bind actors across the regional
+  cast; two challengers plus an arbitrator select Sootopolis Legends, while three challengers
+  select Battle Arena. Sub-agent names containing reviewer/challenger or arbiter/judge provide a
+  conservative fallback. `hc label <terminal> herdrmon.scene=gym` is the supported explicit path.
+- `World.stableScene()` debounces map switches for 300 ms, selects the corresponding baked
+  `X.art.locations` map (`route` → `route117`), and gives Run/Fly collision logic a stable map key.
+  This is intentionally the generic foundation, not completion of issue #18: Gym Leader facing,
+  Center healing-machine balls, idle-house roaming, sub-agent attack rendering, and co-rendered
+  Arena/Legends participant and legendary standoffs are deferred.
+
+## Route 117 Sanctuary (`sanctuary.js`, `sanctuary-model.js`)
+
+- Uses `X.art.locations[X.sanctuaryLocation]` and `placePastures()` for real-map,
+  collision-safe pages. Filters (`all`, `blocked`, `working`) and grouping (`none`, `space`,
+  `town`) affect display only; arrival tracking and `weather(fullHerd)` always use the unfiltered
+  regional cast.
+- Supports arrow/Home/End spatial selection, Enter focus, `R` Reply, `O` Open panes, persistent
+  filter/group choices, trainer BFS and camera gliding, parent/sub-agent facing, wild battles and
+  attack effects, KO Pokémon, non-overlapping dismissible bubbles, Pokéball arrivals/departures,
+  label-driven Wingull mail, and Groudon/Kyogre/Rayquaza regional weather.
+- Speech polling uses at most four concurrent `hc read --lines 160 --json` calls only while the
+  Sanctuary overlay or active dedicated tab is visible. Demo/check paths use fixtures and never
+  call live Herdr data or start timers.
 
 ## Animation Gating (`kit.js`)
 

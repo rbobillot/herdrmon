@@ -29,6 +29,9 @@ export const KEY_GROUPS = [
     entries: [
       command("Overworld-only (hide / split panes)", "overworld"),
       command("Cycle panes (Split / Hidden / Max)", "panes"),
+      command("Files panel (BAG)", "files"),
+      command("Changes panel (POKéNAV)", "changes"),
+      command("Git history (SAVE)", "git"),
       toggle("Show / hide the overworld", "world"),
       toggle("Show / hide the left column", "party"),
       command("Cycle space sort", "sort"),

@@ -11,7 +11,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 test("gallery audit passes for the repository release candidate", () => {
   const result = auditRepository(ROOT);
   assert.equal(result.ok, true, result.errors.join("; "));
-  assert.equal(result.roles, 18);
+  assert.equal(result.roles, 19);
   assert.equal(result.preview, "layouts/herdrmon.svg");
 });
 
@@ -57,7 +57,7 @@ test("gallery audit reports malformed metadata, role coverage, recipe, licensing
     assert.ok(result.errors.some((error) => error.includes("missing required gallery path: layouts/herdrmon.svg")));
     assert.ok(result.errors.some((error) => error.includes("conflict policy must name: layouts/herdrmon.svg")));
     assert.ok(result.errors.some((error) => error.includes("preview does not exist")));
-    assert.ok(result.errors.some((error) => error.includes("expected 18 roles")));
+    assert.ok(result.errors.some((error) => error.includes("expected 19 roles")));
     assert.ok(result.errors.some((error) => error.includes("RECIPE headings")));
     assert.ok(result.errors.some((error) => error.includes("font license")));
     assert.ok(result.errors.some((error) => error.includes("must not be tracked")));

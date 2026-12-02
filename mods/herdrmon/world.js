@@ -8,7 +8,7 @@
 
 import { div, image } from "gpui-kit";
 import { checking, focused, hc, nextCommand, openOverlay, panes, playSound, run, setAgentOrder, setShared, settings, shared, spaces, window } from "herdr";
-import { D, P, STATE, txt, uiFont, uiSz, upper, clip, hash, walker, walkerSize, icon, partnerIcon, effect, flick, koStars, renderAttack, shinySparkle, textWindow, pick, front, animOn, shouldHop, blockShown, setPaneMode } from "./kit.js";
+import { D, P, STATE, txt, uiFont, uiSz, upper, clip, walker, walkerSize, icon, partnerIcon, effect, flick, koStars, renderAttack, shinySparkle, textWindow, pick, front, animOn, shouldHop, blockShown, setPaneMode } from "./kit.js";
 import { pickAttack } from "./attacks.js";
 import { colorway } from "./appearance.js";
 import { extractLastAgentMessage, extractShellCommandResult } from "./speech.js";
@@ -16,6 +16,8 @@ import { cast, demoTown, towns, weather, levels, speciesAt, shinyOdds, START_LEV
 import { isShiny } from "./shiny.js";
 import { monLabel } from "./editions/pokedex.js";
 import { gitStore } from "./git.js";
+import { bfsPath, faceToward, placeCast } from "./field.js";
+import { resolveScene } from "./scenes.js";
 
 const T = 16 * D; // one map block on screen
 const MSG_MS = 5000;
@@ -23,13 +25,6 @@ const FLY_SWOOP_MS = 850;
 const FLY_JUMP_MS = 300;
 const FLY_DEPART_MS = 500;
 const FLY_TOTAL_MS = FLY_SWOOP_MS + FLY_JUMP_MS + FLY_DEPART_MS;
-
-const keyOf = (x, y) => `${x},${y}`;
-const faceToward = (ax, ay, bx, by) => {
-  const dx = bx - ax, dy = by - ay;
-  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "right" : "left";
-  return dy >= 0 ? "down" : "up";
-};
 
 function playerLook() {
   const gender = shared("herdrmon.trainerGender") === "may" ? "may" : "brendan";
@@ -42,66 +37,6 @@ function playerLook() {
     walkShoeKey: null,
     runShoeKey: null,
   };
-}
-
-function bfsPath(walkSet, sx, sy, gx, gy, blocked = null) {
-  const start = keyOf(sx, sy), goal = keyOf(gx, gy);
-  if (start === goal) return [[sx, sy]];
-  if (!walkSet.has(start) || !walkSet.has(goal)) return null;
-  const q = [[sx, sy]], parent = new Map([[start, null]]);
-  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  for (let head = 0; head < q.length && parent.size < 4096; head++) {
-    const [x, y] = q[head];
-    for (const [dx, dy] of dirs) {
-      const nx = x + dx, ny = y + dy, k = keyOf(nx, ny);
-      if (!walkSet.has(k) || parent.has(k)) continue;
-      if (blocked && k !== goal && blocked.has(k)) continue;
-      parent.set(k, [x, y]);
-      if (k === goal) {
-        const path = [[gx, gy]];
-        let cur = [x, y];
-        while (cur) {
-          path.push(cur);
-          cur = parent.get(keyOf(cur[0], cur[1]));
-        }
-        return path.reverse();
-      }
-      q.push([nx, ny]);
-    }
-  }
-  return null;
-}
-
-const WALK_DIRS = [[-1, 0], [1, 0], [0, 1], [0, -1], [-1, 1], [1, 1], [1, -1], [-1, -1]];
-const _walkCache = new WeakMap();
-function getWalkSet(town) {
-  let s = _walkCache.get(town);
-  if (!s) {
-    s = new Set(town.walk.map(([x, y]) => keyOf(x, y)));
-    _walkCache.set(town, s);
-  }
-  return s;
-}
-
-function nearbyWalkable(walkSet, ax, ay, occupied, localUsed, maxCount) {
-  if (maxCount <= 0) return [];
-  const out = [], seen = new Set([keyOf(ax, ay)]);
-  const q = [[ax, ay, 0]];
-  for (let head = 0; head < q.length && out.length < maxCount; head++) {
-    const [x, y, dist] = q[head];
-    if (dist > 0) {
-      const k = keyOf(x, y);
-      if (!occupied.has(k) && !localUsed.has(k)) out.push([x, y]);
-    }
-    if (dist >= 3) continue;
-    for (const [dx, dy] of WALK_DIRS) {
-      const nx = x + dx, ny = y + dy, k = keyOf(nx, ny);
-      if (!walkSet.has(k) || seen.has(k)) continue;
-      seen.add(k);
-      q.push([nx, ny, dist + 1]);
-    }
-  }
-  return out;
 }
 
 export default class World {
@@ -131,6 +66,8 @@ export default class World {
     this.townsfolkSpace = null;
     this.prevTownsfolk = {}; // address -> { p, spot }
     this.townsfolkFlies = []; // { address, kind: "in" | "out", p, spot, startedAt }
+    this.sceneChoice = "town";
+    this.scenePending = null;
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
     if (!checking()) {
       // Messages expire on their own: redraw once a second only while one is up or due, and watch visibility.
@@ -374,181 +311,6 @@ export default class World {
 
   close() { this.unsub?.(); }
 
-  // Spots: every Pokémon, trainer standing tile, wild encounter tile, sub-agent tile, and townsperson
-  // gets a verified walkable tile from `town.walk` — never over buildings, bushes, or signs.
-  place(list, town, seed = "", demo = false) {
-    const [ox, oy, w, h] = town.town;
-    const walkSet = getWalkSet(town);
-    const inTown = demo
-      ? town.walk.filter(([x, y]) => x >= ox + 2 && y >= oy + 12 && x < ox + w - 3 && y <= oy + 17)
-      : town.walk.filter(([x, y]) => x >= ox + 1 && y >= oy + 2 && x < ox + w - 2 && y < oy + h - 1);
-    const spots = inTown.length ? inTown : town.walk;
-    const occupied = new Set();
-    const entityTiles = new Set();
-    const anchors = [];
-    const out = {};
-
-    const wildDirs = [
-      [2, 0], [-2, 0], [1, 0], [-1, 0],
-      [2, -1], [-2, -1], [2, 1], [-2, 1],
-      [0, -1], [0, 1],
-      [1, -1], [-1, -1], [1, 1], [-1, 1],
-    ];
-
-    const tryAgentAnchor = (s, subCount, requireSpacing, requireBothNeighbors) => {
-      const [ax, ay] = s;
-      if (occupied.has(keyOf(ax, ay))) return null;
-      if (requireSpacing && anchors.some(([x, y]) => Math.abs(x - ax) < (demo ? 4 : 3) && Math.abs(y - ay) < (demo ? 3 : 2))) return null;
-      const battleBlocked = new Set([keyOf(ax, ay)]);
-      let wildSpot = null;
-      for (const [dx, dy] of wildDirs) {
-        const wx = ax + dx, wy = ay + dy, wk = keyOf(wx, wy);
-        if (!walkSet.has(wk) || occupied.has(wk) || battleBlocked.has(wk)) continue;
-        if (Math.abs(dx) === 2 && dy === 0) {
-          const midK = keyOf(ax + dx / 2, ay);
-          if (!walkSet.has(midK) || occupied.has(midK) || battleBlocked.has(midK)) continue;
-          battleBlocked.add(midK);
-        }
-        wildSpot = { x: wx, y: wy };
-        battleBlocked.add(wk);
-        break;
-      }
-      if (requireBothNeighbors && !wildSpot) return null;
-      const wdx = wildSpot ? Math.sign(wildSpot.x - ax) : 1;
-      const h1 = wdx ? -wdx : -1, h2 = -h1;
-      // When working, stay horizontal behind the Pokémon if possible, moving above only if left/right are blocked.
-      const battleTrainerOrder = [
-        [h1, 0], [0, -1], [h1, -1], [h2, -1],
-        [h1, 1], [0, 1], [h2, 1], [h2, 0],
-      ];
-      let battleTrainerSpot = null;
-      for (const [dx, dy] of battleTrainerOrder) {
-        const tx = ax + dx, ty = ay + dy, tk = keyOf(tx, ty);
-        if (walkSet.has(tk) && !occupied.has(tk) && !battleBlocked.has(tk)) {
-          battleTrainerSpot = { x: tx, y: ty };
-          break;
-        }
-      }
-      // When not working, always prefer the same horizontal row (left or right), just like townsfolk.
-      const idleTrainerOrder = [
-        [h1, 0], [h2, 0], [0, -1], [0, 1],
-        [h1, -1], [h2, -1], [h1, 1], [h2, 1],
-      ];
-      let trainerSpot = null;
-      for (const [dx, dy] of idleTrainerOrder) {
-        const tx = ax + dx, ty = ay + dy, tk = keyOf(tx, ty);
-        if (walkSet.has(tk) && !occupied.has(tk) && keyOf(ax, ay) !== tk) {
-          trainerSpot = { x: tx, y: ty };
-          break;
-        }
-      }
-      if (!trainerSpot) trainerSpot = battleTrainerSpot;
-      if (!battleTrainerSpot) battleTrainerSpot = trainerSpot;
-      if (!trainerSpot) return null;
-      const localUsed = new Set(battleBlocked);
-      localUsed.add(keyOf(trainerSpot.x, trainerSpot.y));
-      localUsed.add(keyOf(battleTrainerSpot.x, battleTrainerSpot.y));
-      const subCoords = nearbyWalkable(walkSet, ax, ay, occupied, localUsed, subCount);
-      if (requireBothNeighbors && subCoords.length < subCount) return null;
-      return {
-        x: ax, y: ay, grass: s[2] === 1,
-        trainerSpot,
-        battleTrainerSpot,
-        wildSpot: wildSpot ?? trainerSpot,
-        subSpots: subCoords.map(([x, y]) => ({ x, y })),
-      };
-    };
-
-    const trainerDirs = [[-1, 0], [1, 0], [0, 1], [0, -1]];
-    const sorted = [...list].sort((a, b) => {
-      if (a.kind !== b.kind) return a.kind === "agent" ? -1 : 1;
-      return a.address < b.address ? -1 : 1;
-    });
-
-    for (const p of sorted) {
-      const start = hash(seed ? `${seed}:${p.address}` : p.address) % spots.length;
-      if (p.kind === "agent") {
-        const subCount = Math.min(8, p.subs?.length ?? 0);
-        let chosen = null;
-        for (const [reqSpace, reqAll] of [[true, true], [false, true], [true, false], [false, false]]) {
-          let i = start, tries = 0;
-          while (tries < spots.length) {
-            chosen = tryAgentAnchor(spots[i], subCount, reqSpace, reqAll);
-            if (chosen) break;
-            i = (i + 37) % spots.length;
-            tries++;
-          }
-          if (chosen) break;
-        }
-        if (!chosen) {
-          const s = spots[start];
-          chosen = { x: s[0], y: s[1], grass: s[2] === 1, trainerSpot: { x: s[0], y: s[1] }, battleTrainerSpot: { x: s[0], y: s[1] }, wildSpot: { x: s[0], y: s[1] }, subSpots: [] };
-        }
-        anchors.push([chosen.x, chosen.y]);
-        occupied.add(keyOf(chosen.x, chosen.y));
-        occupied.add(keyOf(chosen.trainerSpot.x, chosen.trainerSpot.y));
-        occupied.add(keyOf(chosen.battleTrainerSpot.x, chosen.battleTrainerSpot.y));
-        occupied.add(keyOf(chosen.wildSpot.x, chosen.wildSpot.y));
-        entityTiles.add(keyOf(chosen.x, chosen.y));
-        if (p.status === "working") entityTiles.add(keyOf(chosen.wildSpot.x, chosen.wildSpot.y));
-        for (const sb of chosen.subSpots) { occupied.add(keyOf(sb.x, sb.y)); entityTiles.add(keyOf(sb.x, sb.y)); }
-        out[p.address] = chosen;
-      } else {
-        const tryShellAnchor = (cand, requireSpacing, requireNeighbor) => {
-          const [sx, sy] = cand;
-          if (occupied.has(keyOf(sx, sy))) return null;
-          if (requireSpacing && anchors.some(([x, y]) => Math.abs(x - sx) < (demo ? 4 : 3) && Math.abs(y - sy) < (demo ? 3 : 2))) return null;
-          const localUsed = new Set([keyOf(sx, sy)]);
-          let trainerSpot = null;
-          for (const [dx, dy] of trainerDirs) {
-            const tx = sx + dx, ty = sy + dy, tk = keyOf(tx, ty);
-            if (walkSet.has(tk) && !occupied.has(tk) && !localUsed.has(tk)) {
-              trainerSpot = { x: tx, y: ty };
-              localUsed.add(tk);
-              break;
-            }
-          }
-          if (requireNeighbor && !trainerSpot) return null;
-          let koSpot = null;
-          if (p.ko) {
-            for (const [dx, dy] of wildDirs) {
-              const kx = sx + dx, ky = sy + dy, kk = keyOf(kx, ky);
-              if (walkSet.has(kk) && !occupied.has(kk) && !localUsed.has(kk)) {
-                koSpot = { x: kx, y: ky };
-                localUsed.add(kk);
-                break;
-              }
-            }
-            if (requireNeighbor && !koSpot) return null;
-          }
-          return { x: sx, y: sy, grass: cand[2] === 1, trainerSpot: trainerSpot ?? { x: sx, y: sy }, koSpot: koSpot ?? (p.ko ? (trainerSpot ?? { x: sx, y: sy }) : null) };
-        };
-        let chosen = null;
-        for (const [reqSpace, reqAdj] of [[true, true], [false, true], [true, false], [false, false]]) {
-          let i = start, tries = 0;
-          while (tries < spots.length) {
-            chosen = tryShellAnchor(spots[i], reqSpace, reqAdj);
-            if (chosen) break;
-            i = (i + 37) % spots.length;
-            tries++;
-          }
-          if (chosen) break;
-        }
-        if (!chosen) {
-          const s = spots[start];
-          chosen = { x: s[0], y: s[1], grass: s[2] === 1, trainerSpot: { x: s[0], y: s[1] }, koSpot: p.ko ? { x: s[0], y: s[1] } : null };
-        }
-        anchors.push([chosen.x, chosen.y]);
-        occupied.add(keyOf(chosen.x, chosen.y));
-        occupied.add(keyOf(chosen.trainerSpot.x, chosen.trainerSpot.y));
-        entityTiles.add(keyOf(chosen.x, chosen.y));
-        if (chosen.koSpot) { occupied.add(keyOf(chosen.koSpot.x, chosen.koSpot.y)); entityTiles.add(keyOf(chosen.koSpot.x, chosen.koSpot.y)); }
-        out[p.address] = chosen;
-      }
-    }
-    return { out, walkSet, entityTiles };
-  }
-
   // Computes current interpolated player trainer state & handles same-town Run vs cross-town Fly transitions.
   syncPlayer(spaceId, townKey, walkSet, entityTiles, target, targetSpot, anim, now, cx) {
     if (!target || !targetSpot) {
@@ -568,11 +330,11 @@ export default class World {
 
     // Advance current running / flying position before evaluating any target change.
     const cur = this.playerPos(now);
-    const sameSpace = this.player.spaceId === spaceId;
-    const targetChanged = this.player.tx !== tx || this.player.ty !== ty || this.player.targetAddr !== target.address || !sameSpace;
+    const sameMap = this.player.spaceId === spaceId && this.player.townKey === townKey;
+    const targetChanged = this.player.tx !== tx || this.player.ty !== ty || this.player.targetAddr !== target.address || !sameMap;
 
     if (targetChanged) {
-      if (!sameSpace) {
+      if (!sameMap) {
         this.player = { spaceId, townKey, targetAddr: target.address, mode: "fly", x: tx, y: ty, tx, ty, face: "left", endFace, path: null, stepMs: 125, startedAt: now };
         this.ensureAnimTicker(cx);
       } else {
@@ -678,6 +440,23 @@ export default class World {
     return this.townsfolkFlies;
   }
 
+  stableScene(next, cx) {
+    if (this.demo || next.id === this.sceneChoice) {
+      this.scenePending = null;
+      return next.id;
+    }
+    if (this.scenePending !== next.id) {
+      this.scenePending = next.id;
+      cx.timer.after(300, (c) => {
+        if (this.scenePending !== next.id) return;
+        this.sceneChoice = next.id;
+        this.scenePending = null;
+        c.notify();
+      });
+    }
+    return this.sceneChoice;
+  }
+
   render(cx) {
     const X = this.X;
     if (checking()) {
@@ -690,32 +469,40 @@ export default class World {
     const fs = focused(), allSpaces = this.demo ? [] : spaces(), ps = this.demo ? [] : panes();
     const spaceId = this.demo ? "demo" : fs?.space ?? allSpaces.find((s) => s.active)?.id;
     const list = cast(X, { space: spaceId, demo: this.demo });
+    const regionList = this.demo ? list : cast(X);
     this.observe(list, cx);
     if (!this.demo) setAgentOrder(list.filter((p) => p.kind === "agent").map((p) => p.address));
     const townInfo = this.demo ? demoTown(X) : (towns(X, allSpaces, gitStore.snapshot(), ps)[spaceId] ?? X.towns[0]);
-    const town = X.art.towns[townInfo.key];
+    const focusedAddress = list.find((person) => person.focused)?.address ?? fs?.terminal ?? null;
+    const resolved = resolveScene(regionList, { focusedAddress });
+    const sceneId = this.stableScene(resolved, cx);
+    const locationKey = sceneId === "route" ? "route117" : sceneId;
+    const locationInfo = sceneId === "town" ? null : X.locations?.find((location) => location.key === locationKey);
+    const sceneMap = locationInfo ? X.art.locations?.[locationInfo.key] : null;
+    const town = sceneMap ?? X.art.towns[townInfo.key];
+    const mapKey = sceneMap ? locationInfo.key : townInfo.key;
     const placed = this.demo
-      ? (this._demoPlaced ??= this.place(list, town, "", true))
-      : this.place(list, town, townInfo.linked ? spaceId : "", false);
+      ? (this._demoPlaced ??= placeCast(list, town, "", { demo: true }))
+      : placeCast(list, town, townInfo.linked ? spaceId : "");
     const { out: spots, walkSet, entityTiles } = placed;
     const z = Number(settings().zoom ?? 1) || 1;
     const vw = this.size.width / z, vh = this.size.height / z, mw = town.w * T, mh = town.h * T;
 
-    const w = weather(list), now = Date.now(), rayAnim = animOn("world"), anim = rayAnim && !this.ray;
+    const w = weather(regionList), now = Date.now(), rayAnim = animOn("world"), anim = rayAnim && !this.ray;
     const target = list.find((p) => p.focused) ?? list.find((p) => p.kind === "agent") ?? list[0] ?? null;
     const look = target ? playerLook() : null;
     const rawTargetSpot = target ? spots[target.address] : null;
     const targetSpot = target && rawTargetSpot && target.kind === "agent" && target.status === "working"
       ? { ...rawTargetSpot, trainerSpot: rawTargetSpot.battleTrainerSpot ?? rawTargetSpot.trainerSpot }
       : rawTargetSpot;
-    const playerState = this.syncPlayer(spaceId, townInfo.key, walkSet, entityTiles, target, targetSpot, anim, now, cx);
-    const townsfolkFlies = this.syncTownsfolkFlies(spaceId, list, spots, rayAnim, now, cx);
+    const playerState = this.syncPlayer(spaceId, mapKey, walkSet, entityTiles, target, targetSpot, anim, now, cx);
+    const townsfolkFlies = this.syncTownsfolkFlies(`${spaceId}:${mapKey}`, list, spots, rayAnim, now, cx);
     const flyingInAddrs = new Set(townsfolkFlies.filter((f) => f.kind === "in").map((f) => f.address));
 
     // Camera: on the focused person (or target), else the middle of the town; never past the map's edge.
     const me = target;
     const [ox, oy, tw, th] = town.town;
-    const at = this.demo ? { x: 33, y: 20 } : me ? spots[me.address] : { x: ox + tw / 2, y: oy + th / 2 };
+    const at = this.demo ? { x: 33, y: 20 } : (me && spots[me.address]) ? spots[me.address] : { x: ox + tw / 2, y: oy + th / 2 };
     const camX = mw <= vw ? Math.round((mw - vw) / 2) : Math.round(Math.max(0, Math.min(mw - vw, at.x * T - vw / 2)));
     const camY = mh <= vh ? Math.round((mh - vh) / 2) : Math.round(Math.max(0, Math.min(mh - vh, at.y * T - vh / 2)));
     const msg = this.msgs.find((m) => m.from <= now && m.until > now);
@@ -808,6 +595,8 @@ export default class World {
     return div().id("hm-world").relative().size_full().overflow_hidden().bg(P.night)
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
       .child(anim ? mapEl.transition("left", { duration: 700, easing: "ease-out" }).transition("top", { duration: 700, easing: "ease-out" }) : mapEl)
+      .when(!!sceneMap, (e) => e.child(div().absolute().left(10).top(10).px(8).py(4).bg("#000000b0").border(2).border_color(P.gold)
+        .child(txt(locationInfo.name, { size: 13, color: P.paper, shadow: P.line }))))
       .when(w.kind === "drought", (e) => e.children(this.drought(vw, vh, anim)))
       .when(w.kind === "rain", (e) => e.children(this.rain(vw, vh, anim)))
       .when(!!this.ray, (e) => e.children(this.rayquaza(vw, vh, rayAnim)))

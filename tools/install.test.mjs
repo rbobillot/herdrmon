@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   artBuildArgs,
+  artManifestCurrent,
   copyMerge,
   copySelectedFiles,
   layoutFilesForInstall,
@@ -60,6 +61,21 @@ test("installer arguments preserve updater defaults and validate valued flags", 
     artBuildArgs("/repo/tools/build-art.mjs", "ruby", "/src/pokeruby"),
     ["/repo/tools/build-art.mjs", "--edition", "ruby", "--decomp", "/src/pokeruby"],
   );
+});
+
+test("art schema validation requires every declared scene map and the managed revision", () => {
+  const edition = {
+    decomp: { revision: "pinned-revision" },
+    locations: [{ key: "route117" }, { key: "gym" }],
+  };
+  const schema = [
+    "iconShiny", "iconCols", "walkVer", "brendan_red", '"sceneVer":1', '"locations":',
+    "fly_bird", '"file":"locations/route117.png"', '"file":"locations/gym.png"', "pinned-revision",
+  ].join(" ");
+  assert.equal(artManifestCurrent(schema, edition), true);
+  assert.equal(artManifestCurrent(schema.replace('"file":"locations/gym.png"', ""), edition), false);
+  assert.equal(artManifestCurrent(schema.replace("pinned-revision", ""), edition), false);
+  assert.equal(artManifestCurrent(schema.replace("pinned-revision", ""), edition, { requireRevision: false }), true);
 });
 
 test("destination resolution covers explicit, XDG, macOS/Linux, and Windows homes", () => {

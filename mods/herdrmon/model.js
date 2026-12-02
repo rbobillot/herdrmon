@@ -71,6 +71,14 @@ export const lineOf = (X, program, app) => {
 };
 
 const cleanTitle = (s) => String(s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+const sceneLabels = (raw) => {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [key, value] of Object.entries(raw)) {
+    if (key.startsWith("herdrmon.") && typeof value === "string") out[key] = value.slice(0, 128);
+  }
+  return out;
+};
 
 export function tabMeta(t, i, list = [], ps = []) {
   const people = list.filter((p) => p.tab === t.id);
@@ -156,11 +164,13 @@ export function cast(X, { space = null, demo = false } = {}) {
     const level = lv[a.address] ?? START_LEVEL;
     const partner = partnerOf(X, a.program, a.app, level, ov);
     const pane = paneById[a.pane];
+    const terminal = termByAddr[a.address];
     people.push({
       kind: "agent", address: a.address, pane: a.pane, space: a.space, tab: a.tab,
       tabNamed: Boolean(tabs[a.tab]?.named), tabName: label(tabs[a.tab], a.pane_name, a.title, pane?.cwd),
       paneName: a.pane_name ?? pane?.name ?? null, title: a.title || pane?.title || "", cwd: pane?.cwd ?? null,
       status: a.status, focused: a.focused, name: a.pane_name ?? a.program?.name ?? "Agent", program: a.program,
+      labels: sceneLabels(terminal?.labels), parent: null,
       trainer: pick(X.trainers, a.address), level, ...partner, shiny: !partner.customFile && isShiny(a.address, odds), subs: [],
     });
   }
@@ -168,7 +178,16 @@ export function cast(X, { space = null, demo = false } = {}) {
   for (const t of ts) {
     const parent = t.parent && byAddress[t.parent];
     if (!parent) continue;
-    parent.subs.push({ address: t.address, status: t.status ?? "idle", species: pick(X.party, t.address), shiny: isShiny(t.address, odds), name: t.name ?? "" });
+    parent.subs.push({
+      address: t.address,
+      parent: parent.address,
+      status: t.status ?? "idle",
+      species: pick(X.party, t.address),
+      shiny: isShiny(t.address, odds),
+      name: t.name ?? "",
+      title: t.name ?? "",
+      labels: sceneLabels(t.labels),
+    });
   }
   for (const p of ps) {
     if (!p.terminal || p.status) continue; // agents are above; mod panes have no one
@@ -206,6 +225,7 @@ export function cast(X, { space = null, demo = false } = {}) {
       tabNamed: Boolean(tabs[p.tab]?.named), tabName: label(tabs[p.tab], p.name, p.program?.shell ? "" : p.title, p.cwd),
       paneName: p.name ?? null, title: p.title ?? "", cwd: p.cwd ?? null, shellBin,
       status: busy ? "working" : "idle", focused: p.focused, name: p.name ?? p.program?.name ?? "shell", program: p.program,
+      labels: sceneLabels(term?.labels), parent: null,
       trainer: (busy && jobOf(X, p.program)) || pick(X.townsfolk, p.terminal), subs: [], ko,
     });
   }
@@ -234,9 +254,10 @@ function demoCast(X) {
       kind, address: `demo${i}`, pane: `p${i}`, space: "demo", tab: `t${i}`, tabNamed: true, tabName: tab,
       paneName: null, title: tab, cwd: "/demo/herdrmon", shellBin: "zsh",
       status, focused: i === 0, name: program.name, program,
+      labels: {}, parent: null,
       trainer: kind === "agent" ? X.trainers[i % X.trainers.length] : jobOf(X, program) ?? X.townsfolk[i % X.townsfolk.length],
       partnerKey: key, customFile: null, customName: null, line, level, species, displaySpecies: monLabel(species), shiny: kind === "agent" && i === 3,
-      subs: subs.map((s, j) => ({ address: `demo${i}-${j}`, status: s, species: X.party[(i * 7 + j * 5) % X.party.length], shiny: false, name: "" })),
+      subs: subs.map((s, j) => ({ address: `demo${i}-${j}`, parent: `demo${i}`, status: s, species: X.party[(i * 7 + j * 5) % X.party.length], shiny: false, name: "", title: "", labels: {} })),
     };
   };
   return [

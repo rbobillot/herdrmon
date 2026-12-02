@@ -12,6 +12,16 @@
 | Sub-agent (`t.parent`) | Party Pokémon | Up to 8 shown on verified walkable neighbor tiles around the agent Pokémon in `World`; species picked from `X.party` via `hash(t.address)`. |
 | Plain shell | Townsperson | Dressed by `jobOf()` (`X.jobs` regexes matching `program.key` / `name`: hiker, scientist, artist, fisherman, sailor, cameraman, nurse) or hashed from `X.townsfolk`; turns to face `Brendan` / `May` when visited. When an agent crashes back to a shell (detected via `revive.agent` label on `terminals()` or live `working`/`blocked → shell` transition in `_lastAgents`), `cast()` attaches `ko` (the fainted partner Pokémon, level, and shiny flag) to the shell entry. |
 
+## Activity Metadata
+
+`cast()` indexes `terminals()` by address and copies only string-valued `herdrmon.*` labels (capped
+at 128 characters) onto agent, sub-agent, and shell entries. It also preserves explicit tab/pane
+names and cleaned terminal titles (`tabName`, `paneName`, `title`) so `scenes.js` can prefer
+`herdrmon.scene`, `herdrmon.activity`, and `herdrmon.interaction` while using names/titles as a
+specific-word fallback. Set an explicit location with
+`hc label <terminal> herdrmon.scene=gym`; generic status values alone do not move an agent out of
+its assigned town.
+
 ## Levels & Evolutions
 
 - `START_LEVEL = 5`, persisted per terminal address in `shared("herdrmon.levels")`.
