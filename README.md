@@ -85,8 +85,10 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 - **Party sidebar & top bar:** `TEAM` (with split-pane tab grouping), `TOWNSFOLK`, and `SPACES`
   (git state, PR Gym badges, pinned spaces, sorting by Manual/Recent/Name/Status, drag-reorder,
   context menu); top bar tabs with `Tabs (N) ▾` overflow and the **Herdrmon ▾** settings menu.
-- **Town Map / Fly (`ctrl-shift-f`) & soundtrack:** jump across towns on an interactive Hoenn
-  map, and play tracks from your own Emerald soundtrack MP3 inside **Herdrmon ▾**.
+- **Town Map / Fly (`ctrl-shift-f`), Sanctuary (`ctrl-shift-v`) & soundtrack:** jump across towns on an interactive Hoenn
+  map, click `N working` to open the **Pokémon Sanctuary** meadow showing every live agent across
+  all spaces (or pin it as a dedicated `Pokemons` space), and play tracks from your own Emerald
+  soundtrack MP3 inside **Herdrmon ▾**.
 
 ![Full demo: Split mode, Overworld-only speech bubbles & Reply…, Options, Sprites, Town Map, and Rayquaza](docs/demo.gif)
 
@@ -116,7 +118,7 @@ layouts (`ctrl-shift-l` twice) so Herdr reloads the updated mod.
 | Left column, `SPACES` | `Fly` / `+ New` / row / PR chip / `▸`/`▾` / pin | opens Fly, creates space, selects space, opens PR, folds worktrees, unpins; right-click opens space menu; drag reorders in Manual sort |
 | Left column header | `Fly` / `+ New` (when empty) | opens Fly or creates a new space |
 | Left column sections | `TEAM` / `TOWNSFOLK` / `SPACES` | collapses or expands section |
-| Top bar | map-name sign / tabs / `Tabs (N) ▾` / **N need(s) you!** | opens Fly, switches/creates tabs, focuses first blocked agent |
+| Top bar | map-name sign / tabs / `Tabs (N) ▾` / **N need(s) you!** / **N working** | opens Fly, switches/creates tabs, focuses first blocked agent, opens Pokémon Sanctuary |
 | Top bar | **Herdrmon ▾** | Soundtrack controls & `Tracks ›`, `Trainer` (`Brendan` / `May`), `Trainer color` (`Green` / `Red` / `Blue`), `Agent sprites…`, `Fonts…`, `Animations`, `Panes` (`Hidden` / `Split` / `Max`), `Sound effects`, `PRs & git fetch`, `Sort spaces`, `Window frame` (1–20), `Key bindings…` |
 | Top bar | **Settings** | opens Herdr settings (`app.settings`) |
 | Pane header | `▸` `▾` `□` `✕` | split right, split down, zoom, close |
@@ -134,6 +136,7 @@ Run via `herdr-app do herdrmon.<command>`, or merge [`KEYS.json`](KEYS.json) int
 | `ctrl-shift-y` | `herdrmon.theme` | play shown town's theme |
 | `ctrl-shift-up` / `ctrl-shift-down` | `herdrmon.volume_up` / `herdrmon.volume_down` | raise / lower volume (`ctrl-shift-0` for `herdrmon.mute`) |
 | `ctrl-shift-f` | `herdrmon.fly` | open Hoenn Town Map (Fly) |
+| `ctrl-shift-v` | `herdrmon.sanctuary` | open Pokémon Sanctuary (`herdrmon.sanctuary_space` toggles `Pokemons` space) |
 | `ctrl-shift-l` | `herdrmon.tabs` | open current space's tabs list |
 | `ctrl-shift-w` | `herdrmon.blocked` | jump to next waiting (`blocked`) agent |
 | `ctrl-shift-e` | `herdrmon.reply` | open quick-reply popup for focused agent/shell |

@@ -21,6 +21,8 @@
 | `herdrmon.trainerColor` | `"green" \| "red" \| "blue"` (default `"green"`) | Overworld trainer outfit color choice in `Options`. |
 | `herdrmon.worldPx` | `number` (default `340`) | Saved `"world"` block height restored when exiting overworld-only mode (`kit.js`). |
 | `herdrmon.shellRuns` | `{ [address]: { cmd, sentAt, baseline, tagged } }` | Active/recent townsperson shell commands launched from `Reply…` (`reply.js`), tracked in `World.pollShells()`. |
+| `herdrmon.sanctuaryBack` | `string` (space ID) | Last active space remembered before switching to the pinned `"Pokemons"` Sanctuary space (`sanctuary.js`). |
+| `herdrmon.sanctuaryBusy` | `number` (epoch ms) | Short debounce/creation lock preventing duplicate `"Pokemons"` spaces across roles (`sanctuary.js`). |
 | `herdrmon.fontRegion` | `string` (default `"Silkscreen"`) | Font family for `PartyHead` region header (`HOENN`). |
 | `herdrmon.fontRegionSize` | `number` (default `15`, range `8..28`) | Font size for `PartyHead` region header (`HOENN`). |
 | `herdrmon.fontPixel` | `string` (default `"Pixelify Sans"`) | Pixel display font for `txt()` and `HP` badges. |

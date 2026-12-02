@@ -24,6 +24,7 @@ import FontsDialog from "./fonts.js";
 import Options from "./options.js";
 import TabsMenu from "./tabs.js";
 import Reply from "./reply.js";
+import Sanctuary from "./sanctuary.js";
 
 class Frame {
   init(pr, X) { this.X = X; this.side = pr.side ?? "top"; }
@@ -40,7 +41,7 @@ class Frame {
   }
 }
 
-const ROLES = { bar: Bar, "party-head": PartyHead, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks, keys: Keys, fly: Fly, "space-menu": SpaceMenu, sprites: Sprites, fonts: FontsDialog, options: Options, tabs: TabsMenu, reply: Reply };
+const ROLES = { bar: Bar, "party-head": PartyHead, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks, keys: Keys, fly: Fly, "space-menu": SpaceMenu, sprites: Sprites, fonts: FontsDialog, options: Options, tabs: TabsMenu, reply: Reply, sanctuary: Sanctuary };
 
 export default class Herdrmon extends View {
   init(p, cx) {

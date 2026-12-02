@@ -133,6 +133,20 @@ test("sortBlocks keeps pinned first and sorts by manual, recent, name, and statu
   assert.deepEqual(byStatus.map((b) => b[0].w.id), ["c", "b", "a"]);
 });
 
+test("sortBlocks keeps Pokemons sanctuary space above pinned and unpinned spaces", () => {
+  const blocks = [
+    [{ i: 0, w: { id: "s1", name: "alpha", named: true, machine: null, status: "blocked", tabs: [] } }],
+    [{ i: 1, w: { id: "s2", name: "zeta", named: true, machine: null, status: "idle", tabs: [] } }],
+    [{ i: 2, w: { id: "pk", name: "Pokemons", named: true, machine: null, status: "idle", tabs: [] } }],
+  ];
+  assert.equal(S.isSanctuarySpace(blocks[2][0]), true);
+  assert.equal(S.sanctuarySpace(blocks.map((b) => b[0].w))?.id, "pk");
+  for (const sort of ["manual", "recent", "name", "status"]) {
+    const out = S.sortBlocks(blocks, { sort, pinned: ["s2"] });
+    assert.deepEqual(out.map((b) => b[0].w.id), ["pk", "s2", "s1"]);
+  }
+});
+
 test("isShiny is deterministic, respects odds bounds, and hits roughly 1/N", () => {
   assert.equal(SHINY_ODDS, 128);
   assert.equal(isShiny("agent-1", 0), false);

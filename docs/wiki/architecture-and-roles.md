@@ -2,7 +2,7 @@
 
 Herdrmon is a single Herdr mod (`mods/herdrmon/main.js`) paired with one layout (`layouts/Herdrmon-Emerald.json`) and one theme (`themes/Herdrmon-Emerald.json`). Every UI surface is a role class instantiated by `Herdrmon` based on `props.role` (defaulting to `PaneHead` when `props.pane` is set).
 
-When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiates **all 15 roles at once** with `{ demo: true }` so static analysis and rendering checks exercise every view.
+When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiates **all 16 roles at once** with `{ demo: true }` so static analysis and rendering checks exercise every view.
 
 ## Layout Grid (`layouts/Herdrmon-Emerald.json`)
 
@@ -19,7 +19,7 @@ When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiate
 
 | Role (`props.role`) | File | Kind | Purpose |
 |---|---|---|---|
-| `bar` | `bar.js` | Block | Map sign (opens Fly), responsive `tabsStrip` + `Tabs (N) ▾` overflow, weather text, pulsing `N needs you!` chip, working count, missing-soundtrack chip, clock, `Herdrmon ▾` menu, `Settings` (leaves OS window management to the system). |
+| `bar` | `bar.js` | Block | Map sign (opens Fly), responsive `tabsStrip` + `Tabs (N) ▾` overflow, weather text, pulsing `N needs you!` chip, clickable `N working` pill (opens `Sanctuary`), missing-soundtrack chip, clock, `Herdrmon ▾` menu, `Settings` (leaves OS window management to the system). |
 | `party-head` | `party.js` (`PartyHead`) | Block | Centered `HOENN` header (`Silkscreen` 15 px by default, customizable family & size) with macOS non-fullscreen traffic-light clearance (`platform === "macos" && titlebar === "none" && !fullscreen`); shows `Fly` and `+ New` buttons when `spaces().length === 0`. |
 | `party` | `party.js` (`Party`) | Block | Collapsible `TEAM` (compact agent cards using overworld status animations instead of status tags: `heart` / `exclamation` bubbles, `zZz`, and type-based attack animations from `attacks.js`, plus split-pane `tabGroup`), `TOWNSFOLK` (shells, with fainted `KO` Pokémon indicator after an agent crash), and `SPACES` (worktree tree, PR badges, pins, animated `spaceStatus()` sprites, sort indicator, `Fly` / `+ New`, keyboard nav, drag-reorder in `Manual` sort, right-click menu). |
 | `world` | `world.js` | Block | Town map viewport, standalone agent Pokémon + sub-agents + wild Pokémon on verified walkable tiles (facing opponent when working, else facing trainer), single player trainer (`Brendan`/`May`, `Green`/`Red`/`Blue` outfit, same-town BFS running, cross-town Gen 3 Fly), townsfolk (with KO'd Pokémon beside them after an agent crash), level-up & evolution observer, emotes, weather, Rayquaza flyover, message box, and overworld-only speech bubbles (`speech.js`, with `Reply…` and `Open panes ▸` buttons inside bubbles). |
@@ -33,7 +33,8 @@ When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiate
 | `space-menu` | `menu.js` | Popup | Right-click context menu for spaces/ghosts: pin/unpin, collapse/expand worktrees, open PR, new/open/remove worktree, rename, `PRs & git fetch` toggle, two-click close. |
 | `tabs` | `tabs.js` | Popup | `Tabs (N) ▾` overflow list with active/status indicators, running agent/shell details, `+ New`, and close `×`. |
 | `reply` | `reply.js` | Popup | Quick-reply popup opened from a bubble's `Reply…` button in `Hidden` panes mode: shows optional `lastSaid` context, `InputState` message box, `Cancel`, and `Send` (runs `hc send`, adding `--force` when `status === "blocked"`). |
-| `keys` | `keys.js` | Popup | Displays current bindings for all 28 `herdrmon.*` / layout actions read live from `keys()`. |
+| `sanctuary` | `sanctuary.js` | Dialog / Tab | Pokémon Sanctuary / Daycare meadow showing all live agents across every space (sorted `blocked` first) with Pokéball arrivals/departures, sub-agents, Wingull mail flights, `agent.focus` clicks, and a `⧉ Space` / `↩ Back` button that creates/pins the `"Pokemons"` space. |
+| `keys` | `keys.js` | Popup | Displays current bindings for all 29 `herdrmon.*` / layout actions read live from `keys()`. |
 
 ## Shared UI Kit (`mods/herdrmon/kit.js`)
 
