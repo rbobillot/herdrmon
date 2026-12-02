@@ -87,8 +87,10 @@ test("Herdrmon settings and keys expose concise, meaningful groups", async () =>
   assert.match(keysSource, /KEY_GROUPS/);
   assert.match(keysSource, /EMULATOR_KEY_GROUPS/);
   assert.match(barSource, /role: "keys"[\s\S]*kind: "dialog"[\s\S]*width: 900[\s\S]*height: 640/);
+  assert.match(optionsSource, /text_color\(active \? P\.line : P\.paper\)/);
   assert.match(partySource, /actionBtn\("hm-sp-fly"/);
   assert.match(partySource, /actionBtn\("hm-sp-new"/);
+  assert.match(partySource, /actionBtn[\s\S]*text_color\(P\.line\)/);
 });
 
 test("parseRevParse detects main checkout vs linked worktree", () => {
