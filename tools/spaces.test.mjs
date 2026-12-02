@@ -16,6 +16,7 @@ import { transformWikiPage } from "../tools/wiki-sync.mjs";
 import { GIT_CACHE_LIMIT, gitFetchArgs, networkEnabled, retainedCacheKeys } from "../mods/herdrmon/network-policy.js";
 
 const appearanceModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "appearance.js");
+const settingsModelModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "settings-model.js");
 
 test("game colorways keep legacy sprite keys while exposing version names and distinct chrome", async () => {
   assert.equal(fs.existsSync(appearanceModule), true, "appearance.js must define testable visual preferences");
@@ -53,6 +54,41 @@ test("typography defaults use Silkscreen and scale pixel/UI text from stable des
   assert.equal(layout.ui_font, "Silkscreen");
   assert.equal(layout.background, "#303030");
   assert.equal(layout.children.find((child) => child.id === "party")?.background, "#303030");
+});
+
+test("Herdrmon has a canonical layout identity and preserves the Emerald compatibility source", () => {
+  const root = path.join(import.meta.dirname, "..");
+  const canonical = JSON.parse(fs.readFileSync(path.join(root, "layouts", "herdrmon.json"), "utf8"));
+  const legacy = JSON.parse(fs.readFileSync(path.join(root, "layouts", "Herdrmon-Emerald.json"), "utf8"));
+  assert.equal(canonical.preview, "layouts/herdrmon.svg");
+  assert.deepEqual({ ...canonical, preview: undefined }, { ...legacy, preview: undefined });
+  assert.equal(fs.existsSync(path.join(root, "layouts", "herdrmon.svg")), true);
+  const keyScopes = JSON.parse(fs.readFileSync(path.join(root, "KEYS.json"), "utf8"));
+  assert.deepEqual(keyScopes["layout:herdrmon"], keyScopes["layout:Herdrmon-Emerald"]);
+});
+
+test("Herdrmon settings and keys expose concise, meaningful groups", async () => {
+  const root = path.join(import.meta.dirname, "..");
+  assert.equal(fs.existsSync(settingsModelModule), true, "settings-model.js must define testable settings navigation");
+  const model = await import(pathToFileURL(settingsModelModule));
+  assert.deepEqual(model.OPTION_SECTIONS.map(({ id }) => id), ["look", "work", "sound", "tools"]);
+  assert.deepEqual(model.OPTION_SECTIONS.map(({ label }) => label), ["LOOK", "WORK", "SOUND", "TOOLS"]);
+  assert.equal(new Set(model.OPTION_SECTIONS.map(({ species }) => species)).size, model.OPTION_SECTIONS.length);
+  assert.deepEqual(model.KEY_GROUPS.map(({ id }) => id), ["navigation", "world", "music", "settings"]);
+  assert.equal(model.KEY_GROUPS.every(({ entries }) => entries.length >= 5), true);
+  assert.deepEqual(model.EMULATOR_KEY_GROUPS.map(({ id }) => id), ["movement", "actions", "system"]);
+
+  const optionsSource = fs.readFileSync(path.join(root, "mods", "herdrmon", "options.js"), "utf8");
+  const keysSource = fs.readFileSync(path.join(root, "mods", "herdrmon", "keys.js"), "utf8");
+  const barSource = fs.readFileSync(path.join(root, "mods", "herdrmon", "bar.js"), "utf8");
+  const partySource = fs.readFileSync(path.join(root, "mods", "herdrmon", "party.js"), "utf8");
+  assert.match(optionsSource, /"HERDRMON SETTINGS"/);
+  assert.match(optionsSource, /OPTION_SECTIONS/);
+  assert.match(keysSource, /KEY_GROUPS/);
+  assert.match(keysSource, /EMULATOR_KEY_GROUPS/);
+  assert.match(barSource, /role: "keys"[\s\S]*kind: "dialog"[\s\S]*width: 900[\s\S]*height: 640/);
+  assert.match(partySource, /actionBtn\("hm-sp-fly"/);
+  assert.match(partySource, /actionBtn\("hm-sp-new"/);
 });
 
 test("parseRevParse detects main checkout vs linked worktree", () => {

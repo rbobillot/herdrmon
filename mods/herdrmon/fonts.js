@@ -30,7 +30,7 @@ export default class FontsDialog {
     this.query = "";
     this.error = null;
     this.busy = false;
-    this.layoutName = shared("layout") || "Herdrmon-Emerald";
+    this.layoutName = shared("layout") || "herdrmon";
     this.termFont = DEFAULT_TERM_FONT;
     this.termSize = DEFAULT_TERM_SIZE;
     this.leftScroll = ScrollHandle.new();
@@ -54,7 +54,7 @@ export default class FontsDialog {
   }
 
   layoutPath() {
-    const name = shared("layout") || this.layoutName || "Herdrmon-Emerald";
+    const name = shared("layout") || this.layoutName || "herdrmon";
     return `${appHome()}/layouts/${name}.json`;
   }
 

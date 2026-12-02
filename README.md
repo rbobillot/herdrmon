@@ -26,7 +26,7 @@ git clone https://github.com/rbobillot/herdrmon
 cd herdrmon
 node tools/install.mjs  # bakes the art (first time), copies layout, theme and mod into Herdr (or: tools/install.sh)
 herdr-app check mods/herdrmon
-herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'
+herdr-app do layout.switch '{"name":"herdrmon"}'
 ```
 
 On macOS, `cmd-shift-l` cycles layouts. You can also use Herdr's layout picker or
@@ -46,7 +46,7 @@ for updates; levels, towns, pins, custom sprites, and music live in `shared.json
 **With a Herdr agent:**
 
 ```text
-Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the same layout, theme and mod: run node tools/install.mjs again to overwrite them instead of adding renamed copies. Then switch to another layout and back, so the new mod loads.
+Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the same layout, theme and mod: run node tools/install.mjs again to overwrite them instead of adding renamed copies. If my keys.json has the old layout:Herdrmon-Emerald section but not layout:herdrmon, merge the canonical section from KEYS.json without replacing unrelated bindings. Then switch to another layout and back, so the new mod loads.
 ```
 
 **Or by hand:** `git pull && node tools/install.mjs` (add `--rebuild` to re-bake art), then switch
@@ -54,19 +54,19 @@ to `main` and back so Herdr reloads the updated mod:
 
 ```sh
 herdr-app do layout.switch '{"name":"main"}' &&
-  herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'
+  herdr-app do layout.switch '{"name":"herdrmon"}'
 ```
 
 <details>
 <summary>Uninstall &amp; permissions summary</summary>
 
-- **Remove:** delete `layouts/Herdrmon-Emerald.json`, `layouts/Herdrmon-Emerald.svg`, `themes/Herdrmon-Emerald.json`, and `mods/herdrmon/` from `~/.config/herdr-app/` (or `%APPDATA%\herdr-app\` on Windows), plus `herdrmon/bin/` and `herdrmon/saves/` if you installed the optional emulator.
+- **Remove:** delete `layouts/herdrmon.json`, `layouts/herdrmon.svg`, the compatibility files `layouts/Herdrmon-Emerald.json` and `layouts/Herdrmon-Emerald.svg`, `themes/Herdrmon-Emerald.json`, and `mods/herdrmon/` from `~/.config/herdr-app/` (or `%APPDATA%\herdr-app\` on Windows), plus `herdrmon/bin/` and `herdrmon/saves/` if you installed the optional emulator.
 
 | Capability | When and scope |
 |---|---|
 | Network | The installer fetches the pinned `github.com/pret/pokeemerald` source when managed art is absent/rebuilt. Runtime network is off by default; explicit `herdrmon.net=true` enables `gh pr view` and periodic non-interactive `git fetch` in detected local repositories. |
 | Filesystem reads | Package files; Herdr terminal/space metadata; local repository metadata; an explicit `--decomp`, `--music`, or selected ROM/sprite path. In `Hidden` panes mode, speech polling reads up to 160 terminal lines per agent and shell-result polling reads up to 80 lines per tracked shell command. Soundtrack discovery otherwise stays inside `<herdr-home>/herdrmon/music/`. |
-| Filesystem writes | Same-name package targets `mods/herdrmon/`, `layouts/Herdrmon-Emerald.json`, `layouts/Herdrmon-Emerald.svg`, and `themes/Herdrmon-Emerald.json`; generated `.cache/` and `mods/herdrmon/art/`; optional Cargo output under `tools/emulator/target/`; soundtrack indexes, sprites, saves, and the emulator binary under `<herdr-home>/herdrmon/`. Destination symlinks in package target trees are rejected; unrelated layout/mod/theme names are retained. |
+| Filesystem writes | Same-name package targets `mods/herdrmon/`, canonical `layouts/herdrmon.json` / `layouts/herdrmon.svg`, and `themes/Herdrmon-Emerald.json`; existing compatibility `layouts/Herdrmon-Emerald.json` / `layouts/Herdrmon-Emerald.svg` are updated only when already installed, so fresh installs expose one layout. Generated `.cache/` and `mods/herdrmon/art/`; optional Cargo output under `tools/emulator/target/`; soundtrack indexes, sprites, saves, and the emulator binary live under `<herdr-home>/herdrmon/`. Destination symlinks in package target trees are rejected; unrelated layout/mod/theme names are retained. |
 | Programs | Local `git` (`rev-parse`, `status`, optional fetch), opt-in `gh`, Node art/music tools, `hc`, platform audio players, and optional locked Cargo build / `herdrmon-emu`. No automatic `direnv` execution. |
 | Herdr operations | The mod uses `exec`, `hc`, and documented `herdr-app do` commands for local status, playback, replies, panes/spaces, and layout switching. The updater prints—rather than automatically runs—the switch command, so headless installs remain supported. |
 | Retention | Progress/configuration is in `shared.json`; git metadata cache is bounded; user music, sprites, ROM saves, and emulator binary remain under `<herdr-home>/herdrmon/` across updates. Sending `Reply…` to a shell records up to the preceding 40 terminal lines as `baseline` in shared `herdrmon.shellRuns`; completed entries currently age out only on later sends. `herdrmon.emuRecent` retains up to 10 absolute paths to recently launched ROMs. |
@@ -149,14 +149,15 @@ herdr-app do layout.switch '{"name":"main"}' &&
 | Left column header | `Fly` / `+ New` (when empty) | opens Fly or creates a new space |
 | Left column sections | `TEAM` / `TOWNSFOLK` / `SPACES` | collapses or expands section |
 | Top bar | map-name sign / tabs / `Tabs (N) ▾` / **N need(s) you!** / **N working** | opens Fly, switches/creates tabs, focuses first blocked agent, opens Pokémon Sanctuary |
-| Top bar | **Herdrmon ▾** | Soundtrack controls & `Tracks ›`, `Trainer` (Brendan / May sprite buttons), `Game color` (`Emerald` / `Ruby` / `Sapphire`, applied to trainer + chrome), `Agent sprites…`, `Fonts…`, `Animations`, `Panes` (`Hidden` / `Split` / `Max`), `Sound effects`, `PRs & git fetch`, `Sort spaces`, `Window frame` (1–20), `Play ROM…`, `Key bindings…` |
+| Top bar | **Herdrmon ▾** | opens **HERDRMON SETTINGS**, grouped into sprite-guided `LOOK` (trainer, Game color, sprites, fonts, frame), `WORK` (panes, sorting, animations, network), `SOUND` (soundtrack and effects), and `TOOLS` (emulator and keys) |
 | Top bar | **Settings** | opens Herdr settings (`app.settings`) |
 | Pane header | `▸` `▾` `□` `✕` | split right, split down, zoom, close |
 
 ### Commands & Keys
 
 Run via `herdr-app do herdrmon.<command>`, or merge [`KEYS.json`](KEYS.json) into
-`~/.config/herdr-app/keys.json` (scoped to `layout:Herdrmon-Emerald`):
+`~/.config/herdr-app/keys.json` (scoped to canonical `layout:herdrmon`; the
+`layout:Herdrmon-Emerald` compatibility scope carries the same bindings):
 
 | Key | Command | Does |
 |---|---|---|
@@ -184,7 +185,7 @@ Run via `herdr-app do herdrmon.<command>`, or merge [`KEYS.json`](KEYS.json) int
 | `ctrl-shift-o` | `herdrmon.frame` | cycle window frame (1–20) |
 | `ctrl-shift-r` | `herdrmon.rayquaza` | summon Rayquaza's flyover |
 | `ctrl-shift-i` | `herdrmon.emulator` | open GB / GBC / GBA emulator launcher (`play_rom:<path>`, `emu_mute`, `emu_save`, `emu_load`, `emu_stop`) |
-| `ctrl-shift-k` | `herdrmon.keys` | open key bindings popup |
+| `ctrl-shift-k` | `herdrmon.keys` | open the centered, category-grouped key bindings dialog |
 
 Herdr's default layout-cycle shortcut is `cmd-shift-l` on macOS. On Linux and Windows it is
 `ctrl-shift-l`, but merging this optional keymap overrides that chord while Herdrmon is active:

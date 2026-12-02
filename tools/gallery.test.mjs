@@ -12,7 +12,7 @@ test("gallery audit passes for the repository release candidate", () => {
   const result = auditRepository(ROOT);
   assert.equal(result.ok, true, result.errors.join("; "));
   assert.equal(result.roles, 18);
-  assert.equal(result.preview, "layouts/Herdrmon-Emerald.svg");
+  assert.equal(result.preview, "layouts/herdrmon.svg");
 });
 
 test("canonical MIT validation accepts a CRLF checkout", () => {
@@ -44,6 +44,7 @@ test("gallery audit reports malformed metadata, role coverage, recipe, licensing
     fs.mkdirSync(path.join(root, "layouts"), { recursive: true });
     fs.mkdirSync(path.join(root, "themes"), { recursive: true });
     fs.mkdirSync(path.join(root, "mods", "herdrmon"), { recursive: true });
+    fs.writeFileSync(path.join(root, "layouts", "herdrmon.json"), "{\"preview\":\"layouts/missing.svg\"}");
     fs.writeFileSync(path.join(root, "layouts", "Herdrmon-Emerald.json"), "{\"preview\":\"layouts/missing.svg\"}");
     fs.writeFileSync(path.join(root, "themes", "Herdrmon-Emerald.json"), "{broken");
     fs.writeFileSync(path.join(root, "mods", "herdrmon", "main.js"), "const ROLES = { bar: Bar };");
@@ -53,8 +54,8 @@ test("gallery audit reports malformed metadata, role coverage, recipe, licensing
     const result = auditRepository(root, { trackedFiles: ["mods/herdrmon/art/emerald/manifest.js"] });
     assert.equal(result.ok, false);
     assert.ok(result.errors.some((error) => error.includes("invalid JSON")));
-    assert.ok(result.errors.some((error) => error.includes("missing required gallery path: layouts/Herdrmon-Emerald.svg")));
-    assert.ok(result.errors.some((error) => error.includes("conflict policy must name: layouts/Herdrmon-Emerald.svg")));
+    assert.ok(result.errors.some((error) => error.includes("missing required gallery path: layouts/herdrmon.svg")));
+    assert.ok(result.errors.some((error) => error.includes("conflict policy must name: layouts/herdrmon.svg")));
     assert.ok(result.errors.some((error) => error.includes("preview does not exist")));
     assert.ok(result.errors.some((error) => error.includes("expected 18 roles")));
     assert.ok(result.errors.some((error) => error.includes("RECIPE headings")));

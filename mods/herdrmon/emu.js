@@ -387,7 +387,7 @@ export function openEmulatorLauncher(X, { demo = false } = {}) {
 }
 
 export function openEmuKeys(X) {
-  openOverlay({ mod: "herdrmon", props: { role: "keys", edition: X.key, scope: "emu" }, kind: "popup", width: 380, height: 470 });
+  openOverlay({ mod: "herdrmon", props: { role: "keys", edition: X.key, scope: "emu" }, kind: "dialog", width: 660, height: 560 });
 }
 
 export function renderEmuControls(X, cur, { demo = false, inTab = false, pane = null, zoomed = false, onFocus = null } = {}) {
@@ -699,7 +699,7 @@ export default class Emulator {
                   .child(pill("hm-emu-sm", prefs.muted ? "On" : "Off", (_e, c) => { setEmuPrefs({ muted: !prefs.muted }); c.notify(); }, { active: !!prefs.muted }))))
               // Controls summary
               .child(div().flex().flex_col().gap(3).p(10).rounded(6).bg(P.seaLo).border(2).border_color(P.line)
-                .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.gold).child("CONTROLS (also in Keys popup)"))
+                .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.gold).child("CONTROLS (also in Keys dialog)"))
                 .children(controls.map(([label, keysText]) => div().flex().items_center().justify_between()
                   .child(div().font_family(ui).text_size(uiSz(11)).text_color("#d4e8fc").child(label))
                   .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.gold).child(keysText))))));

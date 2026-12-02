@@ -10,6 +10,8 @@ export const REQUIRED_ROLES = [
 ];
 
 const REQUIRED_PATHS = [
+  "layouts/herdrmon.json",
+  "layouts/herdrmon.svg",
   "layouts/Herdrmon-Emerald.json",
   "layouts/Herdrmon-Emerald.svg",
   "themes/Herdrmon-Emerald.json",
@@ -23,6 +25,8 @@ const REQUIRED_PATHS = [
 const RECIPE_HEADINGS = ["# Herdrmon", "## What you see", "## How it behaves", "## Built from", "## Watch out", "## Done when"];
 const FIRST_INSTALL_TARGETS = [
   "mods/herdrmon",
+  "layouts/herdrmon.json",
+  "layouts/herdrmon.svg",
   "layouts/Herdrmon-Emerald.json",
   "layouts/Herdrmon-Emerald.svg",
   "themes/Herdrmon-Emerald.json",
@@ -48,7 +52,7 @@ export function auditRepository(root, { trackedFiles } = {}) {
   }
 
   let layout = null;
-  for (const path of ["layouts/Herdrmon-Emerald.json", "themes/Herdrmon-Emerald.json"]) {
+  for (const path of ["layouts/herdrmon.json", "themes/Herdrmon-Emerald.json"]) {
     try {
       const parsed = JSON.parse(readFileSync(join(root, path), "utf8"));
       if (path.startsWith("layouts/")) layout = parsed;

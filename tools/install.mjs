@@ -21,6 +21,8 @@ import { fileURLToPath } from "node:url";
 import {
   artBuildArgs,
   copyMerge,
+  copySelectedFiles,
+  layoutFilesForInstall,
   parseInstallArgs,
   permissionsReport,
   preflightPackageOperations,
@@ -57,9 +59,11 @@ if (!existsSync(DEST)) {
   process.exit(1);
 }
 
+const DEST_LAYOUTS = join(DEST, "layouts");
+const LAYOUT_FILES = layoutFilesForInstall(DEST_LAYOUTS);
 const packageOperations = [
   { mode: "syncDir", root: DEST, src: join(REPO, "mods", "herdrmon"), dst: join(DEST, "mods", "herdrmon") },
-  { mode: "copyMerge", root: DEST, src: join(REPO, "layouts"), dst: join(DEST, "layouts") },
+  { mode: "copyMerge", root: DEST, src: join(REPO, "layouts"), dst: DEST_LAYOUTS },
   { mode: "copyMerge", root: DEST, src: join(REPO, "themes"), dst: join(DEST, "themes") },
 ];
 preflightPackageOperations(packageOperations);
@@ -104,7 +108,7 @@ if (MUSIC) {
 }
 
 syncDir(join(REPO, "mods", "herdrmon"), join(DEST, "mods", "herdrmon"));
-copyMerge(join(REPO, "layouts"), join(DEST, "layouts"));
+copySelectedFiles(join(REPO, "layouts"), DEST_LAYOUTS, LAYOUT_FILES);
 copyMerge(join(REPO, "themes"), join(DEST, "themes"));
 
 if (EMULATOR) {
@@ -128,5 +132,8 @@ if (EMULATOR) {
 }
 
 console.log(`Herdrmon installed in ${DEST}`);
-console.log(`Switch to it: herdr-app do layout.switch '{"name":"Herdrmon-Emerald"}'`);
+console.log(`Switch to it: herdr-app do layout.switch '{"name":"herdrmon"}'`);
+if (LAYOUT_FILES.length > 2) {
+  console.log("Existing Herdrmon-Emerald compatibility files were updated. If you merged an older KEYS.json, merge its new layout:herdrmon section before switching.");
+}
 console.log("Cycle layouts later with Herdr's configured shortcut (cmd-shift-l by default on macOS).");

@@ -22,6 +22,13 @@ const miniBtn = (id, label, onClick, { active = false, tip = null } = {}) => div
   .when(!!tip, (e) => e.tooltip(tip))
   .on_click(onClick)
   .child(div().font_family(uiFont()).text_size(uiSz(10.5)).text_color(P.paper).child(label));
+const actionBtn = (id, label, onClick, { tip = null } = {}) => div().id(id).flex_none().px(8).py(2)
+  .bg(P.pick).border(2).border_color(P.pickLo).rounded(4).cursor_pointer()
+  .hover((s) => s.bg("#f88830").border_color(P.gold))
+  .on_mouse_down("left", stop)
+  .when(!!tip, (e) => e.tooltip(tip))
+  .on_click(onClick)
+  .child(div().font_family(uiFont()).font_semibold().text_size(uiSz(11.5)).text_color(P.paper).child(label));
 
 export class PartyHead {
   init(pr, X) { this.X = X; this.demo = !!pr.demo; }
@@ -264,8 +271,8 @@ export default class Party {
           .child(svg("mods/herdrmon/icons/folder.svg").size(13).flex_none().text_color(P.gold))
           .child(txt("SPACES", { size: 15, color: P.paper, shadow: P.line })))
         .child(div().flex().items_center().gap(3)
-          .child(miniBtn("hm-sp-fly", "Fly", (_e, cx) => { cx.stop_propagation(); if (!this.demo) this.openFly(); }, { tip: "Town Map (Fly) — jump to a space" }))
-          .child(miniBtn("hm-sp-new", "+ New", (_e, cx) => { cx.stop_propagation(); if (!this.demo) run("space.new", {}); }, { tip: "New space" }))))
+          .child(actionBtn("hm-sp-fly", "Fly", (_e, cx) => { cx.stop_propagation(); if (!this.demo) this.openFly(); }, { tip: "Town Map (Fly) — jump to a space" }))
+          .child(actionBtn("hm-sp-new", "+ New", (_e, cx) => { cx.stop_propagation(); if (!this.demo) run("space.new", {}); }, { tip: "New space" }))))
       .child(small(`${this.X.region} · ${count} space${count === 1 ? "" : "s"}${sortMode !== "manual" ? ` · ${sortLabel}` : ""}`, "#a8c0d8", 11));
   }
 

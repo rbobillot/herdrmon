@@ -8,7 +8,7 @@
 #   tools/screenshots.sh <dir>      write them into <dir> instead (to compare before replacing)
 #
 # What it does, and puts back afterwards:
-#   1. writes layouts/Herdrmon-Demo.json into the Herdr home: Herdrmon-Emerald with `demo: true` on
+#   1. writes layouts/Herdrmon-Demo.json into the Herdr home: herdrmon with `demo: true` on
 #      bar, party-head, party, pane and world, built from the real layout so it follows its changes;
 #   2. opens a throwaway space "herdrmon" on this repo, tab "fix login" (the demo's focused agent),
 #      whose shell shows a simulated Claude Code session;
@@ -84,7 +84,7 @@ const fs = require("fs"), [src, dst] = process.argv.slice(1), l = JSON.parse(fs.
   }
   (n.children || []).forEach(walk);
 })(l);
-fs.writeFileSync(dst, JSON.stringify(l, null, 2));' "$REPO/layouts/Herdrmon-Emerald.json" "$DEMO"
+fs.writeFileSync(dst, JSON.stringify(l, null, 2));' "$REPO/layouts/herdrmon.json" "$DEMO"
 
 made=$(herdr-app do space.new "{\"name\":\"herdrmon\",\"folder\":\"$REPO\",\"tab\":\"fix login\"}")
 demo_space=$(echo "$made" | sed -n 's/.*"space": "\([^"]*\)".*/\1/p')

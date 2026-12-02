@@ -130,8 +130,8 @@ export default class Bar {
 
   openOptions() {
     const b = this.optionsBounds;
-    const at = b ? { x: Math.max(8, Math.round(b.x + b.width - 380)), y: Math.round(b.y + b.height + 4) } : undefined;
-    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 380, height: 516, ...(at ? { at } : {}) });
+    const at = b ? { x: Math.max(8, Math.round(b.x + b.width - 440)), y: Math.round(b.y + b.height + 4) } : undefined;
+    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 440, height: 420, ...(at ? { at } : {}) });
   }
 
   openTabs(spaceId) {
@@ -140,7 +140,7 @@ export default class Bar {
     openOverlay({ mod: "herdrmon", props: { role: "tabs", edition: this.X.key, spaceId, demo: this.demo }, kind: "popup", width: 340, height: 380, ...(at ? { at } : {}) });
   }
 
-  keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "popup", width: 380, height: 540 }); }
+  keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "dialog", width: 900, height: 640 }); }
 
   openSanctuary() { openOverlay({ mod: "herdrmon", props: { role: "sanctuary", edition: this.X.key, demo: this.demo }, kind: "dialog", width: 900, height: 580 }); }
 
