@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.19.0](https://github.com/rbobillot/herdrmon/compare/v0.18.1...v0.19.0) (2026-12-03)
+
+
+### Features
+
+* **scenes:** complete issue 18 choreography ([6463842](https://github.com/rbobillot/herdrmon/commit/6463842d0f9238d2087301c2d2da2eeaa6b3e788))
+* **scenes:** complete issue 18 choreography ([db3b0aa](https://github.com/rbobillot/herdrmon/commit/db3b0aa005f11f3cd6358487fd72a3b2b946f096))
+
 ## [0.18.1](https://github.com/rbobillot/herdrmon/compare/v0.18.0...v0.18.1) (2026-12-02)
 
 
