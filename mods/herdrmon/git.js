@@ -7,9 +7,13 @@ import { checking, exec, machines, panes, shared, spaces, watchFolder, window } 
 import * as S from "./spaces.js";
 import { gitFetchArgs, networkEnabled, retainedCacheKeys } from "./network-policy.js";
 
-const CACHE_KEY = "herdrmon.git.v1";
+const CACHE_KEY = "herdrmon.git.v2";
+const LEGACY_CACHE_KEY = "herdrmon.git.v1";
+const CACHE_VERSION = 2;
 const STATUS_FALLBACK_MS = 60 * 1000;
 const FETCH_EVERY_MS = 10 * 60 * 1000;
+const RUNNING_TIMEOUT_MS = 90 * 1000;
+const NET_TIMEOUT_MS = 5 * 60 * 1000;
 
 export const netEnabled = () => networkEnabled(shared("herdrmon.net"));
 
@@ -27,39 +31,86 @@ async function pool(items, limit, fn) {
 class GitStore {
   constructor() {
     this.git = {};        // whereKey -> { top, repo, name, linked, branch, ahead, behind, dirty } | null
-    this.prs = {};        // whereKey -> { branch, at, pr }
+    this.aliases = {};    // observed [machine,cwd/folder] key -> canonical [machine,checkout root] key
+    this.prs = {};        // [repo,branch] -> { branch, at, pr }
     this.checkedAt = {};  // whereKey -> ms (Phase 2 status timestamp)
     this.fetchedAt = {};  // repoKey -> ms
     this.revRetryAt = {}; // whereKey -> ms (backoff on transient probeRev failure)
-    this.watching = new Map(); // commonDir -> owner cx
-    this.subs = new Set();
+    this.statusRetryAt = {}; // whereKey -> ms (backoff on transient status failure)
+    this.revCheckedAt = {}; // whereKey -> ms, including confirmed non-repositories
+    this.watching = new Map(); // commonDir -> { watch }
+    this.tokens = new Set(); // active subscriber tokens (never retain init cx)
     this.at = {};         // spaceId -> whereKey
     this.busy = {};       // paneId -> boolean
     this.ready = {};      // machine -> boolean
     this.pendingRev = new Set();
     this.pendingStat = new Set();
     this.branchHint = {}; // whereKey -> branch from spaces()
-    this.started = false;
     this.running = false;
+    this.runningSince = 0;
     this.netRunning = false;
-    this.timerCx = null;
-    this.runCx = null;
-    this.netCx = null;
+    this.netRunningSince = 0;
     this.scanGen = 0;
     this.netGen = 0;
-    this.notifyPending = false;
+    this.ver = 0;
+    this.lastTickAt = 0;
     this.cacheLoaded = false;
     this.loadCache();
   }
 
+  canonicalKey(key) {
+    let current = key;
+    for (let i = 0; i < 4 && this.aliases[current] && this.aliases[current] !== current; i++) {
+      current = this.aliases[current];
+    }
+    return current;
+  }
+
+  recordFor(key) {
+    const canonical = this.canonicalKey(key);
+    return this.git[canonical] ?? this.git[key] ?? null;
+  }
+
+  hasRecord(key) {
+    const canonical = this.canonicalKey(key);
+    return canonical in this.git || key in this.git;
+  }
+
+  prKeyFor(g) {
+    return g?.repo && g?.branch ? JSON.stringify([g.repo, g.branch]) : null;
+  }
+
   loadCache() {
     try {
-      const raw = typeof localStorage !== "undefined" ? localStorage.getItem(CACHE_KEY) : null;
+      const raw = typeof localStorage !== "undefined"
+        ? (localStorage.getItem(CACHE_KEY) ?? localStorage.getItem(LEGACY_CACHE_KEY))
+        : null;
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        for (const [k, v] of Object.entries(parsed)) {
-          if (!(k in this.git)) this.git[k] = v;
+        const git = parsed.version === CACHE_VERSION && parsed.git && typeof parsed.git === "object"
+          ? parsed.git
+          : parsed;
+        for (const [k, v] of Object.entries(git)) {
+          if (k === "version" || k === "git" || k === "aliases" || k === "prs") continue;
+          const prev = this.git[k];
+          if (!(k in this.git) || Number(v?.checkedAt ?? 0) > Number(prev?.checkedAt ?? 0)) {
+            this.git[k] = v;
+            if (v?.checkedAt) this.checkedAt[k] = v.checkedAt;
+          }
+        }
+        if (parsed.version === CACHE_VERSION) {
+          if (parsed.aliases && typeof parsed.aliases === "object" && !Array.isArray(parsed.aliases)) {
+            for (const [alias, canonical] of Object.entries(parsed.aliases)) {
+              if (!(alias in this.aliases)) this.aliases[alias] = canonical;
+            }
+          }
+          if (parsed.prs && typeof parsed.prs === "object" && !Array.isArray(parsed.prs)) {
+            for (const [k, v] of Object.entries(parsed.prs)) {
+              const prev = this.prs[k];
+              if (!prev || Number(v?.at ?? 0) > Number(prev?.at ?? 0)) this.prs[k] = v;
+            }
+          }
         }
         this.cacheLoaded = true;
       }
@@ -69,17 +120,31 @@ class GitStore {
   saveCache() {
     try {
       if (typeof localStorage === "undefined") return;
-      const live = new Set(Object.values(this.at));
+      const liveAliases = new Set(Object.values(this.at));
+      const live = new Set([...liveAliases].map((key) => this.canonicalKey(key)));
       const entries = Object.entries(this.git);
       const keep = retainedCacheKeys(entries.map(([key]) => key), live);
       const kept = entries.filter(([key]) => keep.has(key));
-      localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(kept)));
+      const aliasKeep = retainedCacheKeys(Object.keys(this.aliases), liveAliases);
+      const aliases = Object.fromEntries(Object.entries(this.aliases)
+        .filter(([alias, canonical]) => aliasKeep.has(alias) && keep.has(this.canonicalKey(canonical))));
+      const prKeys = new Set(kept.map(([, g]) => this.prKeyFor(g)).filter(Boolean));
+      const prs = Object.fromEntries(Object.entries(this.prs).filter(([key]) => prKeys.has(key)));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        version: CACHE_VERSION,
+        git: Object.fromEntries(kept),
+        aliases,
+        prs,
+      }));
     } catch { /* ignore */ }
   }
 
   pruneCache(liveKeys) {
-    const keep = retainedCacheKeys(Object.keys(this.git), liveKeys);
-    const keepMetadata = new Set([...keep, ...liveKeys]);
+    const liveAliases = new Set(liveKeys);
+    const liveCanonical = new Set([...liveAliases].map((key) => this.canonicalKey(key)));
+    const keep = retainedCacheKeys(Object.keys(this.git), liveCanonical);
+    const aliasKeep = retainedCacheKeys(Object.keys(this.aliases), liveAliases);
+    const keepMetadata = new Set([...keep, ...liveAliases]);
     let removed = false;
     for (const key of Object.keys(this.git)) {
       if (!keep.has(key)) {
@@ -87,12 +152,25 @@ class GitStore {
         removed = true;
       }
     }
-    for (const record of [this.prs, this.checkedAt, this.revRetryAt, this.branchHint]) {
+    for (const [alias, canonical] of Object.entries(this.aliases)) {
+      if (!aliasKeep.has(alias) || !keep.has(this.canonicalKey(canonical))) {
+        delete this.aliases[alias];
+        removed = true;
+      }
+    }
+    for (const record of [this.checkedAt, this.revRetryAt, this.statusRetryAt, this.revCheckedAt, this.branchHint]) {
       for (const key of Object.keys(record)) {
         if (!keepMetadata.has(key)) {
           delete record[key];
           removed = true;
         }
+      }
+    }
+    const prKeys = new Set(Object.values(this.git).map((g) => this.prKeyFor(g)).filter(Boolean));
+    for (const key of Object.keys(this.prs)) {
+      if (!prKeys.has(key)) {
+        delete this.prs[key];
+        removed = true;
       }
     }
     for (const key of this.pendingRev) if (!keepMetadata.has(key)) removed = this.pendingRev.delete(key) || removed;
@@ -110,85 +188,70 @@ class GitStore {
 
   subscribe(cx) {
     if (!cx) return () => {};
-    if (!this.cacheLoaded) this.loadCache();
-    this.subs.add(cx);
-    this.ensureStarted();
-    this.tick();
+    this.loadCache();
+    const token = { ver: this.ver, savedVer: this.ver };
+    this.tokens.add(token);
+    const step = (liveCx) => {
+      if (!this.tokens.has(token) || checking()) return;
+      this.tick(liveCx);
+      if (this.ver !== token.savedVer) {
+        token.savedVer = this.ver;
+        this.saveCache();
+      }
+      if (this.ver !== token.ver) {
+        token.ver = this.ver;
+        liveCx.notify();
+      }
+    };
+    if (cx.timer?.after) cx.timer.after(1, step);
+    if (cx.timer?.every) cx.timer.every(350, step);
     return () => {
-      this.subs.delete(cx);
-      for (const [dir, owner] of this.watching) {
-        if (owner === cx) this.watching.delete(dir);
-      }
-      if (this.timerCx === cx) {
-        this.timerCx = null;
-        this.started = false;
-      }
-      if (this.runCx === cx) {
-        this.runCx = null;
+      this.tokens.delete(token);
+      if (this.tokens.size === 0) {
         this.running = false;
-        this.scanGen++;
-      }
-      if (this.netCx === cx) {
-        this.netCx = null;
         this.netRunning = false;
+        this.scanGen++;
         this.netGen++;
-      }
-      if (this.subs.size > 0) {
-        if (!this.started) this.ensureStarted();
-        if (!this.running && (this.pendingRev.size || this.pendingStat.size)) {
-          this.schedule(new Set(), new Set());
-        }
-        for (const g of Object.values(this.git)) {
-          if (!g) continue;
-          const [on, common] = JSON.parse(g.repo);
-          if (!on) this.watch(common);
-        }
+        this.cancelAllWatches();
       }
     };
   }
 
-  notify() {
-    for (const cx of [...this.subs]) {
-      try { cx.notify(); } catch { this.subs.delete(cx); }
-    }
-  }
-
-  ensureStarted() {
-    if (checking()) return;
-    if (this.started && this.timerCx && this.subs.has(this.timerCx)) return;
-    const cx = [...this.subs][0];
-    if (!cx?.timer) return;
-    this.started = true;
-    this.timerCx = cx;
-    // Fast watch tick: detects new spaces, cwd changes, or finished commands immediately.
-    cx.timer.every(350, () => {
-      if (this.timerCx !== cx || !this.subs.has(cx)) return;
-      this.tick();
-    });
-  }
-
   snapshot() {
     if (!this.cacheLoaded && !checking()) this.loadCache();
-    return this.git;
+    const view = { ...this.git };
+    for (const alias of Object.keys(this.aliases)) {
+      const canonical = this.canonicalKey(alias);
+      if (canonical in this.git) view[alias] = this.git[canonical];
+    }
+    return view;
   }
 
-  prFor(whereKey) { return netEnabled() ? this.prs[whereKey]?.pr ?? null : null; }
+  prFor(whereKey) {
+    if (!netEnabled()) return null;
+    const key = this.prKeyFor(this.recordFor(whereKey));
+    return key ? this.prs[key]?.pr ?? null : null;
+  }
 
   gitFor(space, paneList) {
-    return this.git[S.whereOf(space, paneList)] ?? null;
+    return this.recordFor(S.whereOf(space, paneList));
   }
 
-  tick() {
+  tick(cx) {
     if (checking()) return;
-    if (this.running && (!this.runCx || !this.subs.has(this.runCx))) {
+    const now = Date.now();
+    if (this.lastTickAt && now - this.lastTickAt < 180) return;
+    this.lastTickAt = now;
+    if (this.running && now - this.runningSince > RUNNING_TIMEOUT_MS) {
       this.running = false;
-      this.runCx = null;
+      this.scanGen++;
     }
-    if (this.netRunning && (!this.netCx || !this.subs.has(this.netCx))) {
+    if (this.netRunning && now - this.netRunningSince > NET_TIMEOUT_MS) {
       this.netRunning = false;
-      this.netCx = null;
+      this.netGen++;
     }
-    const now = Date.now(), sp = spaces(), ps = panes();
+    const sp = spaces(), ps = panes();
+    let aliasChanged = false;
     const at = {}, keys = new Set();
     for (const s of sp) {
       const k = S.whereOf(s, ps);
@@ -196,17 +259,38 @@ class GitStore {
       const [, cwd] = JSON.parse(k);
       if (cwd) {
         keys.add(k);
+        const folderKey = s.folder ? JSON.stringify([s.machine ?? null, s.folder]) : null;
+        if (folderKey && !this.revCheckedAt[k]) {
+          if (!this.aliases[k] && this.aliases[folderKey]) {
+            this.aliases[k] = this.aliases[folderKey];
+            aliasChanged = true;
+          } else if (!this.aliases[folderKey] && this.aliases[k]) {
+            this.aliases[folderKey] = this.aliases[k];
+            aliasChanged = true;
+          }
+        }
         if (s.branch) this.branchHint[k] = s.branch;
       }
     }
 
     const revDue = new Set(), statDue = new Set();
     for (const k of keys) {
-      if (!(k in this.git)) {
-        if ((this.revRetryAt[k] ?? 0) <= now) revDue.add(k);
-      } else if (this.git[k] && !(k in this.checkedAt)) {
-        statDue.add(k);
-      }
+      const canonical = this.canonicalKey(k);
+      const g = this.recordFor(k);
+      // Cached aliases/nulls remain useful for frame-0 rendering, but every observed cwd must
+      // be rev-parsed once per process: it may now be a nested repository or no repo at all.
+      const due = S.gitProbeDue({
+        hasRecord: this.hasRecord(k),
+        record: g,
+        revCheckedAt: this.revCheckedAt[k] ?? 0,
+        statusCheckedAt: this.checkedAt[canonical] ?? g?.checkedAt ?? 0,
+        revRetryAt: this.revRetryAt[k] ?? 0,
+        statusRetryAt: this.statusRetryAt[k] ?? 0,
+        now,
+        fallbackMs: STATUS_FALLBACK_MS,
+      });
+      if (due.revDue) revDue.add(k);
+      else if (due.statusDue) statDue.add(k);
     }
     for (const [id, k] of Object.entries(at)) {
       if (this.at[id] && this.at[id] !== k && keys.has(k)) {
@@ -216,9 +300,10 @@ class GitStore {
       }
     }
     this.at = at;
-    if (this.pruneCache(keys)) {
+    if (this.pruneCache(keys) || aliasChanged) {
       this.saveCache();
       this.pruneWatches();
+      if (aliasChanged) this.ver++;
     }
 
     const spaceOf = {};
@@ -244,226 +329,301 @@ class GitStore {
 
     if (window()?.visible !== false) {
       for (const k of keys) {
-        if (this.git[k] && now - (this.checkedAt[k] ?? 0) > STATUS_FALLBACK_MS) statDue.add(k);
+        const canonical = this.canonicalKey(k);
+        const g = this.recordFor(k);
+        if (g
+          && now - (this.checkedAt[canonical] ?? g.checkedAt ?? 0) > STATUS_FALLBACK_MS
+          && (this.statusRetryAt[k] ?? 0) <= now) statDue.add(k);
       }
     }
 
-    if (revDue.size || statDue.size) this.schedule(revDue, statDue);
-    else if (netEnabled()) this.scheduleNet();
+    if (revDue.size || statDue.size || (!this.running && (this.pendingRev.size || this.pendingStat.size))) {
+      this.schedule(revDue, statDue, cx);
+    } else if (netEnabled() && window()?.visible !== false) {
+      this.scheduleNet(cx);
+    }
   }
 
   sameRepoKeys(key, keys) {
-    const repo = this.git[key]?.repo;
-    return [key, ...(repo ? [...keys].filter((k) => this.git[k]?.repo === repo) : [])];
+    const repo = this.recordFor(key)?.repo;
+    return [key, ...(repo ? [...keys].filter((k) => this.recordFor(k)?.repo === repo) : [])];
   }
 
-  schedule(revKeys, statKeys) {
+  schedule(revKeys, statKeys, cx) {
     for (const k of revKeys) this.pendingRev.add(k);
     for (const k of statKeys) this.pendingStat.add(k);
-    if (this.running && this.runCx && this.subs.has(this.runCx)) return;
-    const cx = [...this.subs][0];
-    if (!cx?.spawn) return;
+    if ((this.running && Date.now() - this.runningSince < RUNNING_TIMEOUT_MS) || !cx?.spawn) return;
     this.running = true;
-    this.runCx = cx;
+    this.runningSince = Date.now();
     const gen = ++this.scanGen;
-    cx.spawn(async () => {
+    cx.spawn(async (scx) => {
+      const flush = (targetCx) => {
+        this.ver++;
+        this.saveCache();
+        try { targetCx?.notify?.(); } catch {}
+      };
       try {
-        while (this.scanGen === gen && (this.pendingRev.size || this.pendingStat.size)) {
+        while (this.scanGen === gen && this.tokens.size > 0 && (this.pendingRev.size || this.pendingStat.size)) {
           // Phase 1: ultra-fast parallel rev-parse (local first, streaming notify) -> groups worktrees right away.
-          while (this.scanGen === gen && this.pendingRev.size) {
-            this.notifyPending = false;
+          while (this.scanGen === gen && this.tokens.size > 0 && this.pendingRev.size) {
+            let pendingNotify = false;
             const batch = [...this.pendingRev].sort((a, b) => (JSON.parse(a)[0] ? 1 : 0) - (JSON.parse(b)[0] ? 1 : 0));
             this.pendingRev.clear();
             let dirty = false;
             const bump = () => {
-              if (!dirty || this.notifyPending) return;
-              const host = [...this.subs][0];
-              if (!host?.timer?.after) return;
-              this.notifyPending = true;
-              host.timer.after(50, () => {
-                this.notifyPending = false;
+              if (!dirty || pendingNotify || !scx?.timer?.after) return;
+              pendingNotify = true;
+              scx.timer.after(60, (tcx) => {
+                pendingNotify = false;
                 if (this.scanGen === gen && dirty) {
                   dirty = false;
-                  this.saveCache();
-                  this.notify();
+                  flush(tcx);
                 }
               });
             };
             await pool(batch, 10, async (k) => {
               if (this.scanGen !== gen) return;
-              if (await this.probeRev(k)) { dirty = true; bump(); }
-              if (this.git[k]) this.pendingStat.add(k);
+              const rev = await this.probeRev(k, scx);
+              if (rev.changed) { dirty = true; bump(); }
+              if (rev.ok && this.recordFor(k)) this.pendingStat.add(k);
             });
             if (dirty && this.scanGen === gen) {
               dirty = false;
-              this.saveCache();
-              this.notify();
+              flush(scx);
             }
           }
-          // Phase 2: parallel status for dirty / ahead / behind.
-          while (this.scanGen === gen && this.pendingStat.size) {
+          // Phase 2: parallel status for dirty / ahead / behind (also streamed so slow/remote repos never stall UI).
+          while (this.scanGen === gen && this.tokens.size > 0 && this.pendingStat.size) {
+            let pendingNotify = false;
             const batch = [...this.pendingStat].sort((a, b) => (JSON.parse(a)[0] ? 1 : 0) - (JSON.parse(b)[0] ? 1 : 0));
             this.pendingStat.clear();
             let changed = false;
+            const bump = () => {
+              if (!changed || pendingNotify || !scx?.timer?.after) return;
+              pendingNotify = true;
+              scx.timer.after(60, (tcx) => {
+                pendingNotify = false;
+                if (this.scanGen === gen && changed) {
+                  changed = false;
+                  flush(tcx);
+                }
+              });
+            };
             await pool(batch, 6, async (k) => {
               if (this.scanGen !== gen) return;
-              if (await this.probeStatus(k)) changed = true;
+              if (await this.probeStatus(k)) {
+                changed = true;
+                this.runningSince = Date.now();
+                bump();
+              }
             });
-            if (changed && this.scanGen === gen) { this.saveCache(); this.notify(); }
+            if (changed && this.scanGen === gen) {
+              changed = false;
+              flush(scx);
+            }
           }
         }
-        if (this.scanGen === gen) {
-          this.pruneWatches();
-          if (netEnabled()) await this.runNet();
-        }
+        if (this.scanGen === gen) this.pruneWatches();
       } finally {
         if (this.scanGen === gen) {
-          this.notifyPending = false;
           this.running = false;
-          this.runCx = null;
+        }
+        if (this.tokens.size > 0 && netEnabled() && window()?.visible !== false) {
+          this.scheduleNet(scx);
         }
       }
     });
   }
 
-  scheduleNet() {
-    if (this.running || (this.netRunning && this.netCx && this.subs.has(this.netCx))) return;
+  scheduleNet(cx) {
     const now = Date.now();
-    const needsPr = Object.entries(this.git).some(([k, g]) => {
-      const [on] = JSON.parse(k);
+    if ((this.netRunning && now - this.netRunningSince < NET_TIMEOUT_MS) || !cx?.spawn) return;
+    const needsPr = Object.entries(this.git).some(([, g]) => {
+      const [on] = g ? JSON.parse(g.repo) : [null];
       if (!g || on || S.isTrunk(g.branch)) return false;
-      const seen = this.prs[k];
-      return !seen || seen.branch !== g.branch || now - seen.at >= S.prTtl(seen.pr);
+      const seen = this.prs[this.prKeyFor(g)];
+      return !seen || now - seen.at >= S.prTtl(seen.pr);
     });
     const needsFetch = Object.values(this.git).some((g) => g && !JSON.parse(g.repo)[0] && now - (this.fetchedAt[g.repo] ?? 0) >= FETCH_EVERY_MS);
     if (!needsPr && !needsFetch) return;
-    const cx = [...this.subs][0];
-    if (!cx?.spawn) return;
     this.netRunning = true;
-    this.netCx = cx;
+    this.netRunningSince = now;
     const gen = ++this.netGen;
-    cx.spawn(async () => {
-      try { await this.runNet(); } finally {
+    cx.spawn(async (scx) => {
+      try { await this.runNet(scx); } finally {
         if (this.netGen === gen) {
           this.netRunning = false;
-          this.netCx = null;
         }
       }
     });
   }
 
-  async probeRev(key) {
+  async probeRev(key, cx) {
     const [on, cwd] = JSON.parse(key);
     try {
       const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "rev-parse", "--show-toplevel", "--path-format=absolute", "--git-common-dir"], { cwd, on, timeout: 4000 });
       if (r.code !== 0) {
-        const had = this.git[key] !== null;
+        const changed = Object.prototype.hasOwnProperty.call(this.aliases, key)
+          || !this.hasRecord(key) || this.recordFor(key) !== null;
         if (/not a git repository/i.test(r.stderr)) {
+          delete this.aliases[key];
           this.git[key] = null;
+          this.revCheckedAt[key] = Date.now();
           delete this.revRetryAt[key];
-          return had && this.git[key] === null;
+          return { ok: true, changed };
         }
         this.revRetryAt[key] = Date.now() + 15000;
-        return false;
+        return { ok: false, changed: false };
       }
       delete this.revRetryAt[key];
       const parsed = S.parseRevParse(r.stdout, this.branchHint[key]);
-      if (!parsed) return false;
+      if (!parsed) {
+        this.revRetryAt[key] = Date.now() + 15000;
+        return { ok: false, changed: false };
+      }
+      this.revCheckedAt[key] = Date.now();
       const repo = JSON.stringify([on, parsed.common]);
-      const prev = this.git[key];
+      const canonical = JSON.stringify([on, parsed.top]);
+      const prev = this.recordFor(key);
       const next = {
         name: parsed.name,
         top: parsed.top,
         repo,
         linked: parsed.linked,
         branch: prev?.branch ?? parsed.branch ?? null,
+        upstream: prev?.upstream ?? null,
         ahead: prev?.ahead ?? 0,
         behind: prev?.behind ?? 0,
         dirty: prev?.dirty ?? 0,
+        staged: prev?.staged ?? 0,
+        modified: prev?.modified ?? 0,
+        untracked: prev?.untracked ?? 0,
+        conflicts: prev?.conflicts ?? 0,
+        checkedAt: prev?.checkedAt ?? 0,
       };
       const same = prev && prev.repo === next.repo && prev.top === next.top && prev.linked === next.linked && prev.branch === next.branch;
-      this.git[key] = next;
-      if (!on) this.watch(parsed.common);
-      return !same;
+      this.aliases[key] = canonical;
+      this.git[canonical] = next;
+      if (key !== canonical) delete this.git[key];
+      if (this.checkedAt[key]) {
+        this.checkedAt[canonical] = this.checkedAt[key];
+        delete this.checkedAt[key];
+      }
+      if (!on) this.watch(parsed.common, cx);
+      return { ok: true, changed: !same || key !== canonical };
     } catch {
       this.revRetryAt[key] = Date.now() + 15000;
-      return false;
+      return { ok: false, changed: false };
     }
   }
 
   async probeStatus(key) {
+    if ((this.statusRetryAt[key] ?? 0) > Date.now()) return false;
     const [on, cwd] = JSON.parse(key);
-    const cur = this.git[key];
+    const canonical = this.canonicalKey(key);
+    const cur = this.recordFor(key);
     if (!cur) return false;
-    this.checkedAt[key] = Date.now();
     try {
       const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch"], { cwd, on, timeout: 6000 });
-      if (r.code !== 0) return false;
+      if (r.code !== 0) {
+        this.statusRetryAt[key] = Date.now() + 15000;
+        return false;
+      }
       const st = S.parseStatus(r.stdout);
       const branch = st.branch || cur.branch;
-      const same = cur.branch === branch && cur.ahead === st.ahead && cur.behind === st.behind && cur.dirty === st.dirty;
-      if (!same) this.git[key] = { ...cur, branch, ahead: st.ahead, behind: st.behind, dirty: st.dirty };
-      return !same;
+      const checkedAt = Date.now();
+      delete this.statusRetryAt[key];
+      this.checkedAt[canonical] = checkedAt;
+      this.git[canonical] = {
+        ...cur,
+        ...st,
+        branch,
+        checkedAt,
+      };
+      return true;
     } catch {
+      this.statusRetryAt[key] = Date.now() + 15000;
       return false;
     }
   }
 
-  watch(commonDir) {
-    if (this.watching.has(commonDir)) return;
-    const cx = [...this.subs][0];
-    if (!cx?.spawn) return;
-    this.watching.set(commonDir, cx);
-    cx.spawn(async () => {
+  watch(commonDir, cx) {
+    if (this.watching.has(commonDir) || !cx?.spawn) return;
+    const pending = watchFolder(commonDir);
+    const entry = { watch: pending };
+    this.watching.set(commonDir, entry);
+    cx.spawn(async (scx) => {
+      let current = pending;
       try {
-        while (this.watching.get(commonDir) === cx && this.subs.has(cx)) {
-          await watchFolder(commonDir);
-          if (this.watching.get(commonDir) !== cx || !this.subs.has(cx)) break;
+        while (this.watching.get(commonDir) === entry && this.tokens.size > 0) {
+          await current;
+          if (this.watching.get(commonDir) !== entry || this.tokens.size === 0) break;
           const mine = JSON.stringify([null, commonDir]);
           const hits = Object.keys(this.git).filter((k) => this.git[k]?.repo === mine);
-          if (hits.length) this.schedule(new Set(), new Set(hits));
+          if (hits.length) this.schedule(new Set(), new Set(hits), scx);
+          current = watchFolder(commonDir);
+          entry.watch = current;
         }
-      } catch {
-        if (this.watching.get(commonDir) === cx) this.watching.delete(commonDir);
+      } catch { /* ignore watch errors */ }
+      if (this.watching.get(commonDir) === entry) {
+        this.watching.delete(commonDir);
       }
     });
   }
 
   pruneWatches() {
     const used = new Set(Object.values(this.git).filter(Boolean).map((g) => JSON.parse(g.repo)).filter(([on]) => !on).map(([, d]) => d));
-    for (const d of this.watching.keys()) if (!used.has(d)) this.watching.delete(d);
+    for (const [d, entry] of this.watching.entries()) {
+      if (!used.has(d)) {
+        this.watching.delete(d);
+        try { entry?.watch?.cancel?.(); } catch {}
+      }
+    }
   }
 
-  async runNet() {
+  cancelAllWatches() {
+    for (const [d, entry] of this.watching.entries()) {
+      this.watching.delete(d);
+      try { entry?.watch?.cancel?.(); } catch {}
+    }
+  }
+
+  async runNet(cx) {
     if (!netEnabled()) return;
     const now = Date.now();
     // 1. PRs via gh (parallel pool of 4, local repos with non-trunk branches).
-    const prKeys = Object.entries(this.git).filter(([k, g]) => {
-      const [on] = JSON.parse(k);
-      if (!g || on || S.isTrunk(g.branch)) return false;
-      const seen = this.prs[k];
-      return !seen || seen.branch !== g.branch || now - seen.at >= S.prTtl(seen.pr);
-    });
+    const due = new Map();
+    for (const [k, g] of Object.entries(this.git)) {
+      const [on] = g ? JSON.parse(g.repo) : [null];
+      if (!g || on || S.isTrunk(g.branch)) continue;
+      const prKey = this.prKeyFor(g);
+      const seen = this.prs[prKey];
+      if (!seen || now - seen.at >= S.prTtl(seen.pr)) due.set(prKey, [k, g]);
+    }
+    const prKeys = [...due.entries()];
     if (prKeys.length) {
       let changed = false;
-      await pool(prKeys, 4, async ([k, g]) => {
-        if (!netEnabled()) return;
+      await pool(prKeys, 4, async ([prKey, [k, g]]) => {
+        if (!netEnabled() || this.tokens.size === 0) return;
         const [, cwd] = JSON.parse(k);
-        const seen = this.prs[k];
-        this.prs[k] = { branch: g.branch, at: Date.now(), pr: seen?.branch === g.branch ? seen.pr : null };
+        const seen = this.prs[prKey];
         const view = ["pr", "view", "--json", S.PR_FIELDS];
         const r = await exec("gh", view, { cwd, timeout: 10000 }).catch(() => null);
-        const pr = r && r.code === 0 ? S.parsePr(r.stdout) : null;
-        if (JSON.stringify(this.prs[k].pr) !== JSON.stringify(pr)) changed = true;
-        this.prs[k].pr = pr;
+        const pr = r?.code === 0 ? S.parsePr(r.stdout) : S.noPr(r?.stderr) ? null : seen?.pr ?? null;
+        if (JSON.stringify(seen?.pr ?? null) !== JSON.stringify(pr)) changed = true;
+        this.prs[prKey] = { branch: g.branch, at: Date.now(), pr };
       });
-      if (changed) this.notify();
+      this.saveCache();
+      if (changed) {
+        this.ver++;
+        try { cx?.notify?.(); } catch {}
+      }
     }
 
     // 2. Periodic git fetch (quiet, non-interactive, while window active and repo not busy).
-    if (window()?.active) {
+    if (window()?.active && this.tokens.size > 0) {
       const ps = panes();
-      const busy = new Set(spaces().filter((s) => s.status === "working").map((s) => this.git[S.whereOf(s, ps)]?.repo).filter(Boolean));
+      const busy = new Set(spaces().filter((s) => s.status === "working").map((s) => this.recordFor(S.whereOf(s, ps))?.repo).filter(Boolean));
       const seen = new Set();
       const toFetch = [];
       for (const g of Object.values(this.git)) {
@@ -475,7 +635,7 @@ class GitStore {
       }
       if (toFetch.length) {
         await pool(toFetch, 3, async (g) => {
-          if (!netEnabled()) return;
+          if (!netEnabled() || this.tokens.size === 0) return;
           await exec("git", gitFetchArgs(), { cwd: g.top, timeout: 45000 }).catch(() => null);
         });
       }

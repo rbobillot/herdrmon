@@ -51,7 +51,7 @@ the exact commands run and record any skipped platform/tool check explicitly.
 
 ### Runtime Invariants to Watch
 
-- **QuickJS step budget (`herdr-app check`):** `checking()` renders all 19 UI role roots synchronously in one pass. Heavy roles use compact check-only fixtures; keep every stable `hm-check-role-*` wrapper and bound new grids without changing normal rendering.
+- **QuickJS step budget (`herdr-app check`):** `checking()` renders all 18 UI role roots synchronously in one pass. Heavy roles use compact check-only fixtures; keep every stable `hm-check-role-*` wrapper and bound new grids without changing normal rendering.
 - **`checking()` guards:** Never start background `cx.timer`, `cx.spawn`, `gitStore.subscribe`, `music.loadIndex`, or `nextCommand()` loops when `checking()` is `true`.
 - **`demo: true` parity:** Roles with `demo: true` must never read or leak real spaces, paths, or terminals, and must not mutate `herdrmon.levels` or `herdrmon.recent`.
 - **Stable state & gallery paths:** Keep canonical `layouts/herdrmon.json` / `layouts/herdrmon.svg`, compatibility `layouts/Herdrmon-Emerald.json` / `layouts/Herdrmon-Emerald.svg`, `themes/Herdrmon-Emerald.json`, `mods/herdrmon/`, `RECIPE.md`, `preview.png`, and `shared.json` keys (`herdrmon.*`) backward-compatible.

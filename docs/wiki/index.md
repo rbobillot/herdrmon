@@ -4,11 +4,11 @@ A cross-linked knowledge base for `herdrmon` contributors and coding agents. Kep
 
 ## Pages
 
-- [Architecture & UI Roles](architecture-and-roles.md) — Canonical layout grid and hidden utility stack, compatibility alias, grouped settings/keys, mod entrypoint (`main.js`), all 19 UI roles, compact check fixtures, and `kit.js` primitives.
+- [Architecture & UI Roles](architecture-and-roles.md) — Canonical layout grid and two-panel utility stack, compatibility alias, responsive tabs, grouped settings/keys, mod entrypoint (`main.js`), all 18 UI roles, compact check fixtures, and `kit.js` primitives.
 - [Model & Cast](model-and-cast.md) — `model.js` casting (standalone agent/sub-agent Pokémon, player trainer `Brendan`/`May`, townsfolk), terminal scene-label propagation, partner lines/evolutions, shiny rolls, jobs, and deterministic activity-scene demo fixtures.
-- [Spaces, Git & PRs](spaces-git-and-prs.md) — `spaces.js`, `gitStore`, worktrees, Gym PR badges, pinning/sorting/Fly, plus per-space Files/Changes/SAVE utility panels and visible-only read-only history.
-- [Overworld & Weather](overworld-and-weather.md) — shared `field.js` collision-safe placement/BFS, pure scene resolution/choreography, eight baked location maps, independent sub-agent encounters, scripted interiors, grouped face-offs, weather, and Route 117 Sanctuary.
-- [Art & Music Pipeline](art-and-music-pipeline.md) — metadata-derived sparse map baking with asserted walk grids and compiled scene anchors/zones, music indexing/playback, install, and privacy-safe fixture screenshots.
+- [Spaces, Git & PRs](spaces-git-and-prs.md) — `spaces.js`, versioned stale-while-revalidate `gitStore`, semantic status chips, worktrees, Gym PR badges, pinning/sorting/Fly, plus default-off Files/Changes controls and per-space panel state.
+- [Overworld & Weather](overworld-and-weather.md) — shared `field.js` collision-safe placement/BFS, doorway entrance choreography, terrain-aware Legends staging, pure scene resolution, eight baked location maps, independent sub-agent encounters, grouped face-offs, weather, and Route 117 Sanctuary.
+- [Art & Music Pipeline](art-and-music-pipeline.md) — metadata-derived sparse map baking with asserted land/water terrain and compiled scene anchors/zones, music indexing/playback, install, and privacy-safe fixture screenshots.
 - [State & Invariants](state-and-invariants.md) — persistent panel/Sanctuary state, keep-alive scan and visible-execution rules, opt-in network/cache bounds, check/demo privacy, updater invariants, and verification.
 
 ## Maintenance

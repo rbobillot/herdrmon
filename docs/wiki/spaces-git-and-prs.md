@@ -6,35 +6,42 @@ Workspace discovery, git worktree grouping, GitHub PR badges, town assignment, p
 
 - `layouts/herdrmon.json` and the compatibility layout place an initially hidden `utility-panel`
   beside `arena`. Its `utility-stack` contains Herdr's shipped `files` and `changes` mods and
-  Herdrmon's `git` role.
-- The top-bar Files/Changes/Git knobs and `herdrmon.files` / `.changes` / `.git`
-  (`ctrl-shift-1/2/3`) persist a versioned choice per space in `herdrmon.panels`. Switching spaces
+  no Herdrmon history role.
+- The `herdrmon.files` / `.changes` commands (`ctrl-shift-1/2`) persist a versioned choice per
+  space in `herdrmon.panels`. Matching top-bar controls are independently enabled through
+  `herdrmon.panelShortcuts`; both default off and compact or hide as available width shrinks.
+  Switching spaces
   applies that saved choice over the stack's global active/hidden state; opening from `Hidden`
   panes restores `Split`. Closed-space entries are pruned only after machines finish loading.
 - Herdr keeps hidden mods alive. Files and Changes may continue folder/diff scanning after their
   first open; Changes can run write operations such as `git add -A` and `git commit` when its UI
-  actions are clicked. This behavior belongs to those shipped mods, not the read-only SAVE role.
-
-## Read-only SAVE Journal (`history.js`, `history-model.js`)
-
-- `repositoryContext()` selects the active/focused space and an active-tab pane cwd (falling back
-  to the space folder), preserving `space.machine` as Herdr's remote `exec(..., { on })` target.
-- Only while the window, `utility-panel`, and `utility-git` stack child are visible,
-  `GitHistory` runs `git --no-optional-locks -c core.fsmonitor=false rev-parse --show-toplevel`
-  followed by bounded `git ... log --all -n 200 --date=iso-strict
-  --pretty=format:%x1e%H%x00%P%x00%an%x00%aI%x00%s`. It rechecks visibility and focused context
-  after each process before displaying results; it never fetches or mutates Git state.
-- `parseGitLog()` handles record/NUL delimiters without shell parsing, and `layoutCommitLanes()`
-  assigns at most eight colored graph lanes. `checking()` and `demo: true` return static rows and
-  start no timers or processes.
+  actions are clicked.
 
 ## `gitStore` (`mods/herdrmon/git.js`)
 
-- **Cache hydration and bounds:** Loads `localStorage["herdrmon.git.v1"]` synchronously at startup for instant frame-0 worktree grouping. `retainedCacheKeys()` (`network-policy.js`) bounds stale checkout metadata to the 200-entry policy while preserving every currently referenced checkout; associated `prs`, `checkedAt`, `revRetryAt`, `branchHint`, pending sets, and repo-keyed `fetchedAt` entries are pruned with it. `pruneCache()` reports actual removals so `tick()` persists and prunes folder watchers only when needed rather than writing `localStorage` every 350 ms.
-- **Two-phase parallel scan:**
-  1. Phase 1 (`probeRev`): pool of 10 running `git rev-parse --show-toplevel --path-format=absolute --git-common-dir` (local spaces prioritized ahead of remote machines), streaming `notify()` via a 50 ms debounce.
-  2. Phase 2 (`probeStatus`): pool of 6 running `git status --porcelain=v2 --branch` for `branch`, `ahead`, `behind`, `dirty`.
-- **Event-driven refresh:** `watchFolder(commonDir)` triggers re-scans on local `.git` changes; `tick()` (350 ms) watches space/cwd changes, busy→idle command transitions, and machine readiness, with a 60 s visible-window fallback.
+- **Cache hydration and bounds:** Loads and merges the versioned `localStorage["herdrmon.git.v2"]`
+  (falling back to the legacy v1 shape, keeping the newest `checkedAt` / `at` per key across views)
+  for frame-0, stale-while-revalidate worktree, status, and PR rendering. It persists canonical
+  checkout aliases plus PR snapshots keyed by repository + branch. `retainedCacheKeys()`
+  (`network-policy.js`) bounds stale checkout metadata to the 200-entry policy while preserving
+  every currently referenced checkout; associated `prs`, `checkedAt`, `revRetryAt`, `branchHint`,
+  pending sets, and repo-keyed `fetchedAt` entries are pruned with it. `pruneCache()` reports actual
+  removals so `tick()` persists and cancels unused folder watchers only when needed rather than
+  writing `localStorage` every 350 ms.
+- **Live-context subscriptions (`subscribe`, `tick`):** Subscribers register lightweight tokens
+  rather than retaining `init` `cx` handles; each subscriber's 350 ms timer passes its live callback
+  `cx` to `tick(cx)` and syncs on `gitStore.ver` changes.
+- **Two-phase parallel scan (decoupled from network):**
+  1. Phase 1 (`probeRev`): pool of 10 running `git rev-parse --show-toplevel --path-format=absolute --git-common-dir` (local spaces prioritized ahead of remote machines), streaming updates via a 60 ms debounce.
+  2. Phase 2 (`probeStatus`): pool of 6 running `git status --porcelain=v2 --branch` for `branch`, `ahead`, `behind`, `dirty`, streaming updates via a 60 ms debounce so slow or remote repos never stall fast local checkouts.
+  - `runNet()` runs independently under `netRunning` after local scans finish so `gh pr view` or `git fetch` timeouts never block local `rev-parse` / `status` refreshes.
+- **Event-driven refresh:** Cached aliases and non-repository results are display hints only: every
+  observed cwd is rev-parsed once per process, and cached `null` results are retried every 60 s so
+  nested/new repositories cannot inherit a parent checkout indefinitely. `watchFolder(commonDir)`
+  triggers re-scans on local `.git` changes and cancels unused `FolderWatch` handles in
+  `pruneWatches()` / unsubscribe; `tick()` (350 ms) watches space/cwd changes, busy→idle command
+  transitions, and machine readiness, with a 60 s visible-window status fallback and 15 s backoff
+  after transient probe failures.
 - **Network features (`netEnabled()`):** Off unless explicitly enabled (`shared("herdrmon.net") === true`), toggled in `Options` or `SpaceMenu`:
   - Direct `gh pr view --json ...` (pool of 4), cached with TTLs (`prTtl()`); repository `direnv` configuration is never executed.
   - Direct periodic `git fetch --quiet` (pool of 3, every 10 min, skipped when window inactive or repo has a working space), using credential helpers without clearing them plus `credential.interactive=never`, an unavailable `core.askPass`, and SSH `BatchMode=yes` from `gitFetchArgs()`.
@@ -52,6 +59,17 @@ Workspace discovery, git worktree grouping, GitHub PR badges, town assignment, p
   - Pin keys: `w:${w.id}` for spaces, `g:${r.g.repo}` for ghost repo groups (`shared("herdrmon.pinned")`).
   - The dedicated `"Pokemons"` Sanctuary space (`isSanctuarySpace()`) always sorts at the very top of `SPACES` above pinned and unpinned blocks regardless of sort mode; pinned blocks sort next, then remaining blocks sort by `manual` (original index), `recent` (`activeId` → `herdrmon.recent` → `tabs[].changed_at`), `name` (also sorts children alphabetically and updates `├─` / `└─`), or `status` (`blocked > working > done > idle`).
 - **Town assignment (`assignTowns`):** Assigns Hoenn towns in first-seen order (`shared("herdrmon.towns")`), inherits main repo town for linked worktrees (`Route 101–134`), and prunes closed spaces once all machines finish loading (`m.layout !== "loading"`).
+- **Git status presentation (`gitState`, `Party.spaceRow`):** Returns `null` when `!known`, `!g`,
+  or `!g.checkedAt` so non-Git spaces and unprobed rows never render placeholder or `"Not a Git
+  repository"` chips. Once probed, parses porcelain-v2 staged, modified, untracked, conflict,
+  upstream, ahead, and behind counts into compact colored semantic chips: green `✓` clean, sky-blue
+  `↑N` ahead-only, amber `●N` dirty or behind/diverged arrows, and red `!N` conflicts. Stale cached
+  records past 90 s keep their real colored chip (at softer opacity with `(refreshing…)` in the
+  tooltip) instead of collapsing to a grey placeholder. `Party.spaceRow()` uses `placeText()` for unusual repo/branch context, renders a plain
+  left-side SVG chevron (`chevron-right.svg` / `chevron-down.svg`) disclosure icon (no button chrome or worktree count, matching `TEAM` /
+  `SPACES` headers), toggles worktrees on single-click when the parent row is already focused (`resolveSpaceClick()`), groups PR badges, Git chips, and agent status in a unified right-side cluster
+  with scroll-gutter clearance, and exposes full repository, branch, change-count, upstream,
+  worktree count, and refresh-age hover details.
 
 ## Related Pages
 

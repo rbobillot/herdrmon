@@ -3,11 +3,12 @@
 
 import { div, svg } from "gpui-kit";
 import { Input, InputState, ScrollHandle } from "gpui-base";
-import { checking, closeOverlay, focused, panes, props, run, shared, spaces } from "herdr";
+import { checking, closeOverlay, focused, panes, props, run, setShared, shared, spaces } from "herdr";
 import { P, animOn, clip, spaceStatus, txt, uiFont, uiSz, upper } from "./kit.js";
-import { demoSpaces, towns } from "./model.js";
+import { cast, demoSpaces, effectiveSpaces, towns } from "./model.js";
 import { gitStore } from "./git.js";
-import { HOENN_MAP, filterBlocks, gymBadge, nestSpaces, pinKeyOf, placeText, repoColor, sortBlocks, toBlocks, whereOf } from "./spaces.js";
+import { resolveScene } from "./scenes.js";
+import { HOENN_MAP, filterBlocks, flyDestinations, gymBadge, nestSpaces, pinKeyOf, placeText, repoColor, sortBlocks, toBlocks, whereOf } from "./spaces.js";
 
 const CELL = 20;
 
@@ -43,7 +44,7 @@ export default class Fly {
   rows() {
     const X = this.X;
     const demoData = this.demo ? demoSpaces(X) : null;
-    const all = this.demo ? demoData.all : spaces();
+    const all = this.demo ? demoData.all : effectiveSpaces();
     const ps = this.demo ? [] : panes();
     const git = this.demo ? demoData.git : gitStore.snapshot();
     const map = this.demo ? demoData.map : towns(X, all, git, ps);
@@ -52,7 +53,8 @@ export default class Fly {
     const sortMode = this.demo ? "manual" : (shared("herdrmon.sort") ?? "manual");
     const pinnedSet = new Set(this.demo ? [] : (Array.isArray(shared("herdrmon.pinned")) ? shared("herdrmon.pinned") : []));
     const recentMap = this.demo ? {} : (shared("herdrmon.recent") ?? {});
-    const activeId = this.demo ? demoData.all[0]?.id : (focused()?.space ?? all.find((s) => s.active)?.id ?? null);
+    const fs = focused();
+    const activeId = this.demo ? demoData.all[0]?.id : (fs?.space ?? all.find((s) => s.active)?.id ?? null);
     let blocks = sortBlocks(toBlocks(nested), { sort: sortMode, pinned: pinnedSet, recent: recentMap, activeId });
     if (this.townFilter) {
       blocks = blocks.filter((b) => b.some((r) => !r.ghost && map[r.w.id]?.key === this.townFilter));
@@ -60,19 +62,41 @@ export default class Fly {
     const prOf = (r) => (r.g ? (this.demo ? demoData.prFor(r.w.folder) : gitStore.prFor(whereOf(r.w, ps))) : null);
     blocks = filterBlocks(blocks, this.query, (w) => map[w.id], prOf);
     const flat = blocks.flat().filter((r) => !r.ghost);
-    return { map, ps, flat, all, demoData, pinnedSet };
+    const regionList = this.demo ? demoData.all : cast(X);
+    const resolved = resolveScene(regionList, { focusedAddress: fs?.terminal ?? regionList.find((p) => p.focused)?.address ?? null });
+    const legendsActive = resolved.id === "legends";
+    const flyDest = this.demo ? null : shared("herdrmon.flyDestination");
+    const visitingSootopolis = flyDest?.kind === "sootopolis" && (!flyDest.spaceId || flyDest.spaceId === activeId);
+    const destinations = flyDestinations({ query: this.query, townFilter: this.townFilter, legendsActive, visitingSootopolis });
+    const navItems = [...destinations, ...flat];
+    return { map, ps, flat, destinations, navItems, all, demoData, pinnedSet, legendsActive, visitingSootopolis };
   }
 
   flyTo(spaceId) {
     if (!spaceId) return;
-    if (!this.demo) run("space.select", { id: spaceId });
+    if (!this.demo) {
+      if (shared("herdrmon.flyDestination")) setShared("herdrmon.flyDestination", null);
+      run("space.select", { id: spaceId });
+    }
+    closeOverlay(props()?.overlay);
+  }
+
+  flyToSootopolis() {
+    const all = this.demo ? demoSpaces(this.X).all : effectiveSpaces();
+    const fs = focused();
+    const spaceId = this.demo ? (all[0]?.id ?? "demo") : (fs?.space ?? all.find((s) => s.active)?.id ?? null);
+    if (!this.demo) {
+      setShared("herdrmon.flyDestination", { kind: "sootopolis", spaceId, at: Date.now() });
+    }
     closeOverlay(props()?.overlay);
   }
 
   flySelected() {
-    const { flat } = this.rows();
-    const target = flat[this.sel] ?? flat[0];
-    if (target) this.flyTo(target.w.id);
+    const { navItems } = this.rows();
+    const target = navItems[this.sel] ?? navItems[0];
+    if (!target) return;
+    if (target.kind === "destination") this.flyToSootopolis();
+    else this.flyTo(target.w.id);
   }
 
   render() {
@@ -87,8 +111,8 @@ export default class Fly {
           .child(div().id("hm-check-fly-row").flex_1().px(8).py(5).bg("#2f6dad")
             .child(txt(town?.name ?? "LITTLEROOT", { size: 14, color: P.paper, shadow: P.line }))));
     }
-    const X = this.X, fs = focused(), anim = animOn(), { map, ps, flat, all, demoData, pinnedSet } = this.rows();
-    if (this.sel >= flat.length) this.sel = Math.max(0, flat.length - 1);
+    const X = this.X, fs = focused(), anim = animOn(), { map, ps, flat, destinations, navItems, all, demoData, pinnedSet, legendsActive, visitingSootopolis } = this.rows();
+    if (this.sel >= navItems.length) this.sel = Math.max(0, navItems.length - 1);
 
     // Group spaces per town key for the Hoenn map pins.
     const byTown = {};
@@ -98,6 +122,7 @@ export default class Fly {
       (byTown[t.key] ??= []).push(s);
     }
 
+    const sootopolisPos = HOENN_MAP.destinations.sootopolis;
     const mapW = HOENN_MAP.cols * CELL, mapH = HOENN_MAP.rows * CELL;
     const mapBox = div().relative().w(mapW).h(mapH).bg("#2468b8").border(2).border_color(P.line).overflow_hidden()
       // Landmasses
@@ -117,9 +142,9 @@ export default class Fly {
         const hasBlocked = here.some((s) => s.status === "blocked");
         const hasWorking = here.some((s) => s.status === "working");
         const picked = this.townFilter === t.key;
-        const fill = !here.length ? "#8890a0" : hasBlocked ? P.blocked : hasActive ? P.gold : hasWorking ? P.working : "#e04838";
+        const fill = !here.length ? "#8890a0" : hasBlocked ? P.blocked : hasActive && !visitingSootopolis ? P.gold : hasWorking ? P.working : "#e04838";
         return div().id(`hm-fly-pin-${t.key}`).absolute().left(pos.x * CELL + 2).top(pos.y * CELL + 2).w(CELL - 4).h(CELL - 4)
-          .bg(fill).border(2).border_color(picked || hasActive ? P.paper : P.line).rounded(2)
+          .bg(fill).border(2).border_color(picked || (hasActive && !visitingSootopolis) ? P.paper : P.line).rounded(2)
           .when(here.length > 0, (e) => e.cursor_pointer().hover((s) => s.border_color(P.gold)).on_click((_e, cx) => {
             if (here.length === 1) return this.flyTo(here[0].id);
             this.townFilter = this.townFilter === t.key ? null : t.key;
@@ -130,11 +155,36 @@ export default class Fly {
           .when(here.length > 1, (e) => e.child(div().size_full().flex().items_center().justify_center()
             .font_family(uiFont()).text_size(uiSz(9)).text_color(P.line).child(String(here.length))))
           .when(hasBlocked, (e) => e.child(div().absolute().right(-4).top(-5).w(8).h(8).rounded(4).bg(P.blocked).border(1).border_color(P.paper)));
-      }).filter(Boolean));
+      }).filter(Boolean))
+      // Sootopolis City destination pin (always reachable regardless of space assignment)
+      .child(div().id("hm-fly-pin-sootopolis").absolute().left(sootopolisPos.x * CELL + 2).top(sootopolisPos.y * CELL + 2).w(CELL - 4).h(CELL - 4)
+        .bg(legendsActive ? P.blocked : visitingSootopolis ? P.gold : "#48c8a8")
+        .border(2).border_color(this.townFilter === "sootopolis" || visitingSootopolis || legendsActive ? P.paper : P.line).rounded(2)
+        .cursor_pointer().hover((s) => s.border_color(P.gold))
+        .on_click(() => this.flyToSootopolis())
+        .tooltip(legendsActive ? "SOOTOPOLIS CITY · Legends arbitration active" : "SOOTOPOLIS CITY · Fly to Sootopolis"));
 
     const ui = uiFont();
     const prToneColor = { merged: "#c084fc", closed: P.blocked, draft: "#9aa4b2", pass: P.working, pending: P.gold, fail: P.blocked, open: "#78c0f8", gold: P.gold, dim: "#9aa4b2" };
-    const townObj = this.townFilter ? X.towns.find((t) => t.key === this.townFilter) : null;
+    const townObj = this.townFilter === "sootopolis"
+      ? { name: sootopolisPos.name }
+      : (this.townFilter ? X.towns.find((t) => t.key === this.townFilter) : null);
+    const destRowEl = (dest, i) => {
+      const selected = i === this.sel;
+      return div().id(`hm-fly-row-${dest.key}`).flex().items_center().gap(6).px(8).py(5).cursor_pointer()
+        .bg(selected ? P.seaHi : dest.active ? "#2f6dad" : P.sea)
+        .border_l(3).border_color(selected ? P.gold : "#48c8a8")
+        .hover((s) => s.bg(P.seaHi))
+        .on_click(() => this.flyToSootopolis())
+        .child(div().w(14).font_family(ui).text_size(uiSz(11)).text_color("#48c8a8").child("★"))
+        .child(div().flex_1().min_w(0).flex().flex_col().gap(1)
+          .child(div().flex().items_center().gap(6).min_w(0)
+            .child(txt(dest.name, { size: 14, color: P.paper, shadow: P.line }))
+            .child(div().px(4).rounded(3).bg(P.line).font_family(ui).text_size(uiSz(10))
+              .text_color(legendsActive ? P.blocked : "#48c8a8")
+              .child(legendsActive ? "LEGENDS" : "DESTINATION")))
+          .child(div().font_family(ui).text_size(uiSz(11)).text_color("#a8c0d8").truncate().child(dest.subtitle)));
+    };
     const rowEl = (r, i) => {
       const { w, g, tree, route } = r;
       const t = map[w.id];
@@ -160,13 +210,18 @@ export default class Fly {
         .when(!!w.status, (e) => e.child(spaceStatus(X, w.status, `hm-flst-${w.id}`, anim)));
     };
 
+    const listRows = [
+      ...destinations.map((d, i) => destRowEl(d, i)),
+      ...flat.map((r, i) => rowEl(r, destinations.length + i)),
+    ];
+
     return div().id("hm-fly").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
       .track_focus(this.focus)
       .on_key_down((e, cx) => {
         if (e.key === "escape") { cx.stop_propagation(); return closeOverlay(props()?.overlay); }
-        if (!flat.length) return;
-        if (e.key === "down") { this.sel = (this.sel + 1) % flat.length; this.scroll.scroll_to_item(this.sel); cx.stop_propagation(); cx.notify(); }
-        else if (e.key === "up") { this.sel = (this.sel + flat.length - 1) % flat.length; this.scroll.scroll_to_item(this.sel); cx.stop_propagation(); cx.notify(); }
+        if (!navItems.length) return;
+        if (e.key === "down") { this.sel = (this.sel + 1) % navItems.length; this.scroll.scroll_to_item(this.sel); cx.stop_propagation(); cx.notify(); }
+        else if (e.key === "up") { this.sel = (this.sel + navItems.length - 1) % navItems.length; this.scroll.scroll_to_item(this.sel); cx.stop_propagation(); cx.notify(); }
         else if (e.key === "enter") { cx.stop_propagation(); this.flySelected(); }
       })
       .child(div().flex().items_center().justify_between().px(10).py(6).bg(P.versionLo).border_b(2).border_color(P.line)
@@ -177,14 +232,14 @@ export default class Fly {
         .child(div().flex_1().min_w(0).flex().flex_col().gap(6)
           .child(txt("PICK A TOWN", { size: 14, color: P.gold, shadow: P.line }))
           .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).whitespace_normal()
-            .child("Click a glowing town to fly there, or filter spaces below (↑ ↓ Enter Esc)."))
+            .child("Click a glowing town or Sootopolis to fly there, or filter below (↑ ↓ Enter Esc)."))
           .when(!!townObj, (e) => e.child(div().id("hm-fly-clear").px(6).py(2).bg(P.pick).rounded(3).cursor_pointer()
             .on_click((_e, cx) => { this.townFilter = null; cx.notify(); })
             .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(`Showing ${townObj.name} ✕`))))
           .child(Input.new(this.input).h(28).px(8).rounded(4).border(2).border_color(P.line).bg(P.paper).text_size(uiSz(12)).text_color(P.ink))))
       .child(div().id("hm-fly-list").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll)
-        .children(flat.length
-          ? flat.map(rowEl)
+        .children(listRows.length
+          ? listRows
           : [div().p(16).font_family(ui).text_size(uiSz(12)).text_color("#d4e8fc").child("No matching spaces.")]));
   }
 }

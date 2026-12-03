@@ -85,6 +85,9 @@ const save = (name, img) => { const f = join(OUT, name); mkdirSync(dirname(f), {
 // ---- towns: real maps, rendered from tilesets, metatiles and block data ----------------------
 
 const WALK_BEHAVIORS = new Set([0, 2, 7, 10, 33, 116, 117, 118, 119, 120]);
+// Water remains non-walkable for ordinary placement. Exported ground/water terrain lets scripted
+// scenes use deliberate landmarks (including blocked rock) without weakening ordinary placement.
+const WATER_BEHAVIORS = new Set([16, 17, 18, 19, 20, 21, 23, 24, 25, 26]);
 const NUM_PRIMARY_TILES = 512, NUM_PRIMARY_METATILES = 512, NUM_PRIMARY_PALS = 6;
 
 function tilesetDir(symbol) {
@@ -132,7 +135,7 @@ function bakeMap(entry, layouts, bucket) {
   const TW = compact ? W : Math.max(W + padX * 2, 64);
   const TH = compact ? H : Math.max(H + padY * 2, 28);
   const ox = compact ? 0 : (TW - W) >> 1, oy = compact ? 0 : (TH - H) >> 1;
-  const img = blank(TW * 16, TH * 16), rawWalk = new Map();
+  const img = blank(TW * 16, TH * 16), rawWalk = new Map(), ground = [], water = [];
   for (let ty = 0; ty < TH; ty++) for (let tx = 0; tx < TW; tx++) {
     const mx = tx - ox, my = ty - oy, inside = mx >= 0 && my >= 0 && mx < W && my < H;
     const v = inside ? blocks.readUInt16LE((my * W + mx) * 2) : border.readUInt16LE((((my & 1) * 2) + (mx & 1)) * 2);
@@ -145,6 +148,8 @@ function bakeMap(entry, layouts, bucket) {
     // Walkable ground: exclude normal-layer foreground overhangs (roofs, tree tops, signs) unless bridge (120).
     const b = set.behaviors[mid], ltype = set.layerTypes[mid];
     const hasL1 = ((m[4] | m[5] | m[6] | m[7]) & 0x3ff) !== 0;
+    if (inside && WATER_BEHAVIORS.has(b)) water.push([tx, ty]);
+    else if (inside && (collision !== 0 || !(ltype === 0 && hasL1))) ground.push([tx, ty]);
     if (collision === 0 && WALK_BEHAVIORS.has(b) && !(ltype === 0 && hasL1 && b !== 120)) {
       rawWalk.set(`${tx},${ty}`, [tx, ty, b === 2 ? 1 : 0]);
     }
@@ -168,6 +173,8 @@ function bakeMap(entry, layouts, bucket) {
   const walk = best.map((k) => rawWalk.get(k));
   if (!walk.length) throw new Error(`${entry.layout} produced an empty walk component`);
   const map = { file: save(`${bucket}/${entry.key}.png`, scale(img, K)), w: TW, h: TH, town: [ox, oy, W, H], walk };
+  if (ground.length) map.ground = ground;
+  if (water.length) map.water = water;
   if (entry.scene) map.scene = compileSceneGeometry(map, entry.scene);
   return map;
 }
@@ -340,7 +347,7 @@ function bakeEffect(key, file, frameW) {
 
 const source = fetchDecomp();
 rmSync(OUT, { recursive: true, force: true });
-const manifest = { edition: EDITION, source, scale: K, walkVer: 2, sceneVer: 3, towns: {}, locations: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
+const manifest = { edition: EDITION, source, scale: K, walkVer: 2, sceneVer: 5, towns: {}, locations: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
 
 const layouts = JSON.parse(text("data/layouts/layouts.json")).layouts.filter((l) => l.id);
 for (const town of ed.towns) { manifest.towns[town.key] = { name: town.name, ...bakeMap(town, layouts, "towns") }; process.stdout.write("."); }

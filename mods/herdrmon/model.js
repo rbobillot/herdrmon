@@ -13,8 +13,12 @@ import { SHINY_ODDS, isShiny } from "./shiny.js";
 import { assignTowns, whereOf } from "./spaces.js";
 import { monLabel } from "./editions/pokedex.js";
 import { demoCacheKey, demoSceneCast } from "./demo-scenes.js";
+import { createBlockedSeenTracker } from "./blocked-seen.js";
 
 export const START_LEVEL = 5;
+const blockedSeen = createBlockedSeenTracker();
+export const ackBlockedAgent = (agent) => blockedSeen.ack(agent);
+export const effectiveSpaces = (spaceList = spaces()) => blockedSeen.effectiveSpaces(spaceList, agents());
 export const shinyOdds = () => {
   const v = Number(shared("herdrmon.shinyOdds"));
   return Number.isFinite(v) && v >= 0 ? v : SHINY_ODDS;
@@ -152,6 +156,7 @@ export function cast(X, { space = null, demo = false, demoScene = null } = {}) {
   const lv = levels(), ov = customPartners(), odds = shinyOdds(), tabSpace = {}, tabs = {}, all = spaces(), paneById = {}, termByAddr = {};
   for (const s of all) for (const t of s.tabs) { tabSpace[t.id] = s; tabs[t.id] = t; }
   const ps = panes(), ts = terminals(), allAgents = agents();
+  blockedSeen.sync(allAgents);
   for (const p of ps) paneById[p.pane] = p;
   for (const t of ts) termByAddr[t.address] = t;
   const now = Date.now();
@@ -173,7 +178,7 @@ export function cast(X, { space = null, demo = false, demoScene = null } = {}) {
       kind: "agent", address: a.address, pane: a.pane, space: a.space, tab: a.tab,
       tabNamed: Boolean(tabs[a.tab]?.named), tabName: label(tabs[a.tab], a.pane_name, a.title, pane?.cwd),
       paneName: a.pane_name ?? pane?.name ?? null, title: a.title || pane?.title || "", cwd: pane?.cwd ?? null,
-      status: a.status, focused: a.focused, name: a.pane_name ?? a.program?.name ?? "Agent", program: a.program,
+      status: blockedSeen.effectiveAgentStatus(a), focused: a.focused, name: a.pane_name ?? a.program?.name ?? "Agent", program: a.program,
       labels: sceneLabels(terminal?.labels), parent: null,
       trainer: pick(X.trainers, a.address), level, ...partner, shiny: !partner.customFile && isShiny(a.address, odds), subs: [],
     });

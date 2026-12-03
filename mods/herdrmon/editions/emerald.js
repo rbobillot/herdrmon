@@ -45,8 +45,8 @@ export default {
         choreography: true,
         allowEncounters: false,
         // Local map coordinates: Roxanne's pinned object and the adjacent platform floor.
-        anchors: { leader: [5, 2], player: [5, 3], partner: [4, 3] },
-        unique: ["leader", "player", "partner"],
+        anchors: { leader: [5, 2], player: [5, 3], partner: [4, 3], entrance: [5, 18] },
+        unique: ["leader", "player", "partner", "entrance"],
       },
     },
     {
@@ -61,8 +61,8 @@ export default {
         allowEncounters: false,
         // Actors derive from the first floor tile in front of the counter; Nurse Joy is offset
         // visually back to her pinned post while keeping her logical base collision-safe.
-        anchors: { nurse: [7, 4], partner: [6, 5], player: [8, 5], machineBase: [7, 4] },
-        unique: ["nurse", "partner", "player"],
+        anchors: { nurse: [7, 4], partner: [6, 5], player: [8, 5], machineBase: [7, 4], entrance: [7, 7] },
+        unique: ["nurse", "partner", "player", "entrance"],
         visualOffsets: { nurse: [0, -64] },
         effects: {
           machineBalls: {
@@ -84,7 +84,8 @@ export default {
         kind: "house",
         choreography: true,
         allowEncounters: false,
-        anchors: { player: [4, 6] },
+        anchors: { player: [4, 6], entrance: [5, 7] },
+        unique: ["player", "entrance"],
         zones: {
           rest: { rect: [0, 2, 3, 6], min: 5 },
           roam: { rect: [3, 2, 7, 6], min: 30 },
@@ -97,7 +98,7 @@ export default {
       layout: "LAYOUT_LITTLEROOT_TOWN_PROFESSOR_BIRCHS_LAB",
       compact: true,
       interior: true,
-      scene: { kind: "lab", allowEncounters: false },
+      scene: { kind: "lab", allowEncounters: false, anchors: { entrance: [6, 11] } },
     },
     {
       key: "mart",
@@ -105,7 +106,7 @@ export default {
       layout: "LAYOUT_MART",
       compact: true,
       interior: true,
-      scene: { kind: "mart", allowEncounters: false },
+      scene: { kind: "mart", allowEncounters: false, anchors: { entrance: [5, 7] } },
     },
     {
       key: "arena",
@@ -117,6 +118,7 @@ export default {
         kind: "arena",
         choreography: true,
         allowEncounters: false,
+        anchors: { entrance: [8, 10] },
         zones: {
           player: { rect: [0, 3, 2, 8], min: 16 },
           focused: { rect: [2, 3, 5, 8], min: 40 },
@@ -134,10 +136,18 @@ export default {
         kind: "legends",
         choreography: true,
         allowEncounters: false,
-        // Wider verified northern walk run; the large sprite footprints do not overlap here.
-        anchors: { groudon: [23, 6], rayquaza: [28, 6], kyogre: [34, 6], observer: [32, 5] },
+        // Canonical Emerald object-event staging from SootopolisCity/map.json. Kyogre's event
+        // base (34,44) is a blocked 2×2 shadow, so collision validation uses the water immediately
+        // above it and a two-tile visual offset to preserve its exact on-screen position.
+        terrainAnchors: {
+          groudon: { terrain: "ground", at: [28, 44] },
+          observer: { terrain: "water", at: [31, 40] },
+          rayquaza: { terrain: "air", at: [31, 41] },
+          kyogre: { terrain: "water", at: [34, 42] },
+        },
         unique: ["groudon", "rayquaza", "kyogre", "observer"],
-        footprints: { groudon: [2, 2], rayquaza: [4, 4], kyogre: [2, 2], observer: [1, 2] },
+        footprints: { groudon: [2, 2], rayquaza: [4, 4], kyogre: [2, 2] },
+        visualOffsets: { kyogre: [0, 64] },
       },
     },
   ],

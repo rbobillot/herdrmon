@@ -3,9 +3,9 @@
 
 export const OPTION_SECTIONS = [
   { id: "look", label: "LOOK", species: "kecleon", description: "Trainer, color, sprites, fonts, and frame" },
-  { id: "work", label: "WORK", species: "machop", description: "Panes, sorting, motion, and network" },
+  { id: "work", label: "WORK", species: "machop", description: "Panes, sorting, top bar, motion, and network" },
   { id: "sound", label: "SOUND", species: "whismur", description: "Music and game sound effects" },
-  { id: "tools", label: "TOOLS", species: "porygon", description: "Emulator and key bindings" },
+  { id: "tools", label: "TOOLS", species: "porygon", description: "Sootopolis demo, emulator, and keys" },
 ];
 
 const command = (label, target) => ({ label, target, kind: "command" });
@@ -31,7 +31,6 @@ export const KEY_GROUPS = [
       command("Cycle panes (Split / Hidden / Max)", "panes"),
       command("Files panel (BAG)", "files"),
       command("Changes panel (POKéNAV)", "changes"),
-      command("Git history (SAVE)", "git"),
       toggle("Show / hide the overworld", "world"),
       toggle("Show / hide the left column", "party"),
       command("Cycle space sort", "sort"),
