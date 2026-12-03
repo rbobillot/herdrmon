@@ -20,6 +20,7 @@ const settingsModelModule = path.join(import.meta.dirname, "..", "mods", "herdrm
 const panelsModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "panels.js");
 const historyModelModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "history-model.js");
 const scenesModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "scenes.js");
+const demoScenesModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "demo-scenes.js");
 const fieldModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "field.js");
 const sceneChoreographyModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "scene-choreography.js");
 const sanctuaryModelModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "sanctuary-model.js");
@@ -168,6 +169,54 @@ test("scene resolver keeps ordinary work in town and handles explicit scenes and
     { spaceId: "a", mapKey: "gym", interior: true },
     { spaceId: "a", mapKey: "gym", interior: true },
   ), "same");
+});
+
+test("demo scene fixtures exercise every production scene without aliasing the town cast", async () => {
+  const [S, D] = await Promise.all([
+    import(pathToFileURL(scenesModule)),
+    import(pathToFileURL(demoScenesModule)),
+  ]);
+  const base = [
+    {
+      kind: "agent",
+      address: "demo0",
+      space: "demo",
+      focused: true,
+      status: "working",
+      title: "fix login",
+      tabName: "fix login",
+      labels: {},
+      subs: [
+        { address: "demo0-0", parent: "demo0", status: "working", labels: {} },
+        { address: "demo0-1", parent: "demo0", status: "working", labels: {} },
+        { address: "demo0-2", parent: "demo0", status: "idle", labels: {} },
+      ],
+    },
+    ...["demo1", "demo2", "demo3"].map((address) => ({
+      kind: "agent", address, space: "demo", focused: false, status: "idle",
+      title: "ordinary coding", tabName: "ordinary coding", labels: {}, subs: [],
+    })),
+  ];
+
+  for (const id of D.DEMO_SCENE_IDS) {
+    const fixture = D.demoSceneCast(base, id);
+    assert.notStrictEqual(fixture, base);
+    const resolved = S.resolveScene(fixture, { focusedAddress: "demo0" });
+    assert.equal(resolved.id, id);
+    if (id === "arena") {
+      assert.equal(resolved.challengers.some(({ rootAddress }) => rootAddress !== resolved.focusedRoot), true);
+    }
+  }
+  assert.strictEqual(D.demoSceneCast(base, "unknown"), base);
+  assert.equal(base[0].labels["herdrmon.scene"], undefined);
+  assert.equal(base[1].labels["herdrmon.interaction"], undefined);
+  assert.equal(base[0].subs[0].status, "working");
+  assert.equal(base[0].subs[2].status, "idle");
+  assert.notEqual(D.demoCacheKey("emerald", "gym"), D.demoCacheKey("emerald", "center"));
+  assert.equal(D.demoCacheKey("emerald", "unknown"), "emerald:town");
+  const modelSource = fs.readFileSync(path.join(import.meta.dirname, "..", "mods", "herdrmon", "model.js"), "utf8");
+  assert.match(modelSource, /const key = demoCacheKey\(X\.key, demoScene\)/);
+  assert.match(modelSource, /_demoCastCache\[key\]/);
 });
 
 test("shared placement keeps entities unique and uses additional real-map pasture pages when dense", async () => {
@@ -506,6 +555,7 @@ test("Emerald declares eight scene maps and derives exact sparse paths from upst
   const locations = runtime.default.locations;
   assert.deepEqual(locations.map((location) => location.key), ["route117", "gym", "center", "house", "lab", "mart", "arena", "legends"]);
   assert.deepEqual(locations.filter((location) => location.interior).map((location) => location.key), ["gym", "center", "house", "lab", "mart", "arena"]);
+  assert.deepEqual(locations.filter((location) => location.compact).map((location) => location.key), ["gym", "center", "house", "lab", "mart", "arena", "legends"]);
   const layouts = [...runtime.default.towns, ...locations].map((entry, i) => ({
     id: entry.layout,
     blockdata_filepath: `data/layouts/Exact_${i}/map.bin`,
@@ -574,6 +624,12 @@ test("Git history and Sanctuary background work have explicit privacy and visibi
   assert.match(screenshots, /config core\.hooksPath \/dev\/null/);
   assert.match(screenshots, /space\.new .*\$FIXTURE_DIR/);
   assert.doesNotMatch(screenshots, /space\.new .*\$REPO/);
+  assert.match(screenshots, /p\.demoScene = scene/);
+  assert.match(screenshots, /docs\/scenes\.gif/);
+  assert.match(screenshots, /LAYOUT_BACKUP_DIR/);
+  assert.match(screenshots, /session\.sh/);
+  assert.doesNotMatch(screenshots, /hc send "\$term" 'clear/);
+  assert.doesNotMatch(screenshots, /hc label/);
 });
 
 test("Herdrmon settings and keys expose concise, meaningful groups", async () => {

@@ -69,17 +69,19 @@ Herdrmon shares one mod engine across editions:
 
 ## Screenshots & Demo Mode
 
-To refresh `preview.png`, `docs/panels.png`, and the other promotional PNG/GIF files safely in your running Herdr window:
+To refresh `preview.png`, `docs/panels.png`, `docs/scenes.gif`, and the other promotional PNG/GIF
+files safely in your running Herdr window:
 
 ```sh
 sh tools/screenshots.sh
 ```
 
-The script generates a temporary `Herdrmon-Demo.json` layout with `demo: true` across roles, creates
-an isolated fixture Git repository, stages a simulated Claude Code session there, captures the
-screenshots (and optimizes them with ImageMagick if installed), and restores your active layout,
-space, per-layout block visibility, and window frame. Never point screenshot Files/Changes panels
-at a real project.
+The script generates temporary `Herdrmon-Demo*.json` layouts with `demo: true` across roles and
+static Gym/Center/House/Arena/Legends scene props, creates an isolated fixture Git repository,
+stages a simulated Claude Code session there, captures the PNGs, and builds/optimizes the GIFs
+when ImageMagick is installed. It restores your active layout, space, per-layout block visibility,
+window frame, and any pre-existing same-name demo layouts. It never writes scene labels to live or
+fixture terminals. Never point screenshot Files/Changes panels at a real project.
 
 ## Never Commit
 

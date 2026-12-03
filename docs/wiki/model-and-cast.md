@@ -46,7 +46,16 @@ without changing the locally observed cast or persisted levels.
 
 ## Demo Fixtures (`demo: true`)
 
-- `demoCast(X)` and `demoSpaces(X)` are memoized per edition (`_demoCastCache`, `_demoSpacesCache`) and provide realistic worktrees, PR states, split panes, statuses, and one shiny demo agent (`demo3`) without exposing any user spaces.
+- `demoCast(X)` and `demoSpaces(X)` provide realistic worktrees, PR states, split panes, statuses,
+  and one shiny demo agent (`demo3`) without exposing any user spaces.
+- `demo-scenes.js` validates the optional static `world` prop `demoScene` (`gym`, `center`,
+  `house`, `arena`, or `legends`) and clones the base cast with the minimum production
+  labels/statuses needed by `resolveScene()`. Arena uses three grouped challengers across
+  focused/opposing roots plus an optional arbitrator; Legends uses two challengers plus one
+  arbitrator.
+- `_demoCastCache` is keyed by edition and normalized scene, so switching temporary screenshot
+  layouts cannot alias the normal town fixture or another scene. Unknown values fall back to town.
+  Scene variants never read or write terminal labels.
 
 ## Related Pages
 

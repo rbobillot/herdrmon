@@ -19,6 +19,7 @@ import { gitStore } from "./git.js";
 import { bfsPath, faceToward, placeCast } from "./field.js";
 import { resolveScene, sceneTransitionMode } from "./scenes.js";
 import { planScene, sceneFrame } from "./scene-choreography.js";
+import { normalizeDemoScene } from "./demo-scenes.js";
 
 const T = 16 * D; // one map block on screen
 const MSG_MS = 5000;
@@ -44,6 +45,7 @@ export default class World {
   init(pr, X, cx) {
     this.X = X;
     this.demo = !!pr.demo;
+    this.demoScene = this.demo ? normalizeDemoScene(pr.demoScene) : null;
     this.size = { width: 1200, height: 320 };
     this.prev = {};      // address → last status, to see tasks finish
     this.prevKind = {};  // address → last kind ("agent" | "shell"), to spot crashes
@@ -109,7 +111,7 @@ export default class World {
           else if (c === "reply") {
             const fs = focused(), allSpaces = this.demo ? [] : spaces();
             const spaceId = this.demo ? "demo" : fs?.space ?? allSpaces.find((s) => s.active)?.id;
-            const list = cast(this.X, { space: spaceId, demo: this.demo });
+            const list = cast(this.X, { space: spaceId, demo: this.demo, demoScene: this.demoScene });
             const target = list.find((p) => p.focused) ?? list.find((p) => p.kind === "agent") ?? list[0] ?? null;
             if (target) { this.replyAnchor = null; this.openReply(target, cx); cx.notify(); }
           }
@@ -490,7 +492,7 @@ export default class World {
     }
     const fs = focused(), allSpaces = this.demo ? [] : spaces(), ps = this.demo ? [] : panes();
     const spaceId = this.demo ? "demo" : fs?.space ?? allSpaces.find((s) => s.active)?.id;
-    const localList = cast(X, { space: spaceId, demo: this.demo });
+    const localList = cast(X, { space: spaceId, demo: this.demo, demoScene: this.demoScene });
     const regionList = this.demo ? localList : cast(X);
     this.observe(localList, cx);
     if (!this.demo) setAgentOrder(localList.filter((p) => p.kind === "agent").map((p) => p.address));

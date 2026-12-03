@@ -126,10 +126,12 @@ function bakeMap(entry, layouts, bucket) {
   const ts = { primary: tileset(l.primary_tileset), secondary: tileset(l.secondary_tileset) };
   const pals = Array.from({ length: 16 }, (_, i) => (i < NUM_PRIMARY_PALS ? ts.primary.pals[i] : ts.secondary.pals[i]));
   const blocks = read(l.blockdata_filepath), border = read(l.border_filepath), W = l.width, H = l.height;
-  // The town sits in a field of its border blocks (trees, water), as the game draws past a map's
-  // edge, so it fills a wide window: at least 64×28 blocks, 12 on each side, 6 above and below.
-  const padX = entry.padX ?? 12, padY = entry.padY ?? 6;
-  const TW = Math.max(W + padX * 2, 64), TH = Math.max(H + padY * 2, 28), ox = (TW - W) >> 1, oy = (TH - H) >> 1;
+  // Towns sit in a field of border blocks so they fill a wide window. Small activity interiors
+  // stay compact: large transparent padding can make their useful pixels disappear in GPUI.
+  const padX = entry.padX ?? 12, padY = entry.padY ?? 6, compact = entry.compact === true;
+  const TW = compact ? W : Math.max(W + padX * 2, 64);
+  const TH = compact ? H : Math.max(H + padY * 2, 28);
+  const ox = compact ? 0 : (TW - W) >> 1, oy = compact ? 0 : (TH - H) >> 1;
   const img = blank(TW * 16, TH * 16), rawWalk = new Map();
   for (let ty = 0; ty < TH; ty++) for (let tx = 0; tx < TW; tx++) {
     const mx = tx - ox, my = ty - oy, inside = mx >= 0 && my >= 0 && mx < W && my < H;
@@ -338,7 +340,7 @@ function bakeEffect(key, file, frameW) {
 
 const source = fetchDecomp();
 rmSync(OUT, { recursive: true, force: true });
-const manifest = { edition: EDITION, source, scale: K, walkVer: 2, sceneVer: 2, towns: {}, locations: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
+const manifest = { edition: EDITION, source, scale: K, walkVer: 2, sceneVer: 3, towns: {}, locations: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
 
 const layouts = JSON.parse(text("data/layouts/layouts.json")).layouts.filter((l) => l.id);
 for (const town of ed.towns) { manifest.towns[town.key] = { name: town.name, ...bakeMap(town, layouts, "towns") }; process.stdout.write("."); }

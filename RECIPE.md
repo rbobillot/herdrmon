@@ -220,7 +220,7 @@ Top to bottom:
   metatiles and map layout (plus its walkable grid and town rectangle), overworld sheets, party
   icons and battle sprites recoloured with the game's palettes, the 20 text window frames, field
   effects (`!`, heart, sparkle, tall grass), 12 towns plus eight location maps with asserted
-  non-empty walk components and compiled scene anchors/zones (`sceneVer: 2`), and `manifest.js`
+  non-empty walk components and compiled scene anchors/zones (`sceneVer: 3`), and `manifest.js`
   listing them.
   `tools/editions/emerald.mjs` derives sparse map directories from upstream `layouts.json` metadata
   and includes the primary building tileset used by interiors.
@@ -298,8 +298,10 @@ Top to bottom:
 - `kit.js` defines the party screen's status tags (`PAR`, `SLP`, `LV↑`) and an HP bar, but no role
   draws them yet: states are shown as the coloured status chip.
 - `props.demo: true` on `bar`, `party`, `world`, and `git` replaces live data with fixed fixtures;
-  `tools/screenshots.sh` creates an isolated temporary Git repository, stages the demo in the
-  running window, retakes screenshots, then restores the layout, selected space, and frame.
+  an optional static `world.props.demoScene` selects Gym, Center, House, Arena, or Legends without
+  reading or relabelling terminals. `tools/screenshots.sh` creates an isolated temporary Git
+  repository, stages the demo in the running window, retakes screenshots, then restores the
+  layout, selected space, and frame.
 
 ## Done when
 
