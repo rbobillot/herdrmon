@@ -20,7 +20,11 @@ names and cleaned terminal titles (`tabName`, `paneName`, `title`) so `scenes.js
 `herdrmon.scene`, `herdrmon.activity`, and `herdrmon.interaction` while using names/titles as a
 specific-word fallback. Set an explicit location with
 `hc label <terminal> herdrmon.scene=gym`; generic status values alone do not move an agent out of
-its assigned town.
+its assigned town. `herdrmon.activity=idle|rest|sleep` explicitly selects the baked Rest House,
+while an ordinary idle status or a title containing only `idle` remains in town. Scene participant
+binding preserves each actor's terminal address, parent/root address, source (`agent` or `sub`),
+interaction role, group, and space so Arena/Legends can co-render identities from the regional cast
+without changing the locally observed cast or persisted levels.
 
 ## Levels & Evolutions
 

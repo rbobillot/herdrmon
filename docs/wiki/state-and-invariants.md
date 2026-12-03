@@ -67,10 +67,19 @@
   never feed arrival tracking or region-wide weather.
 - **Scene signal conservatism:** Generic status (`working`, `done`, `blocked`, `idle`) remains in
   town. Only explicit `herdrmon.*` labels or specific activity words select a location; terminal
-  labels are read from `terminals()[].labels` and capped in `model.js`.
+  labels are read from `terminals()[].labels` and capped in `model.js`. Explicit
+  `herdrmon.activity=idle|rest|sleep` selects House, but title-only `idle` does not. Exact
+  interaction cardinality and focused-root ownership prevent stale or ambiguous groups from
+  selecting Arena/Legends.
+- **Scene animation and collision contract:** Every actor/effect base comes from generated
+  `map.walk`; required choreography fails closed instead of duplicating or dropping participants.
+  Center/House/Legends redraw through the existing `420 ms` timer only while visible and
+  `animOn("world")`; disabled, hidden, demo, and check paths use static frames and start no scene
+  loop. All scripted interiors/interactions suppress ordinary encounters, while each working
+  town/route sub-agent owns a distinct reserved wild target.
 - **Updater contract:** `tools/install.mjs` is a re-runnable same-name v0.15.0-compatible updater, not the gallery agent's first-install conflict policy. It replaces only `mods/herdrmon/`, canonical `layouts/herdrmon.json` / `.svg`, and `themes/Herdrmon-Emerald.json`; compatibility `layouts/Herdrmon-Emerald.json` / `.svg` are updated only when either is already installed, so fresh installs expose one layout. It removes stale mod package files, preserves unrelated targets and `<herdr-home>/herdrmon/{music,sprites,saves,bin}`, and prints rather than executes `layout.switch` for headless use. A complete preflight rejects destination-root/target-tree symlinks before any package mutation; recursive writes remain within their resolved package roots. Implicit soundtrack discovery is confined to Herdrmon's own music directory.
 - **Layout identity and cycle keys:** New installs switch to canonical `herdrmon`; the old `Herdrmon-Emerald` layout remains as a compatibility alias so existing installs and v0.15.0 rollback paths keep working. Herdr's default cycle key is `cmd-shift-l` on macOS and `ctrl-shift-l` on Linux/Windows. Merging optional `KEYS.json` deliberately overrides `ctrl-shift-l` in both Herdrmon scopes with `herdrmon.tabs`, so portable install/reload instructions use explicit `herdr-app do layout.switch`.
-- **Release policy:** Runtime networking is opt-in, repository environments are never executed through `direnv`, managed art is pinned and recorded in the generated manifest, all declared town/location walk grids must be non-empty, and generated art/music/cache/emulator targets must remain untracked.
+- **Release policy:** Runtime networking is opt-in, repository environments are never executed through `direnv`, managed art is pinned and recorded in the generated manifest, all declared town/location walk grids and compiled scene anchors/zones/effect bases must validate, and generated art/music/cache/emulator targets must remain untracked.
 - **Read-modify-write on `shared.json`:** `setShared` overwrites the key; avoid firing rapid bursts of `herdrmon.frame` or `herdrmon.levels` updates faster than one frame.
 - **Herdr gallery compatibility:** Keep canonical `layouts/herdrmon.json` / `.svg`, compatibility `layouts/Herdrmon-Emerald.json` / `.svg`, `themes/Herdrmon-Emerald.json`, `mods/herdrmon/`, `RECIPE.md`, and `preview.png` paths intact.
 

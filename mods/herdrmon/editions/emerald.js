@@ -34,12 +34,105 @@ export default {
   // Activity and interaction locations. These are independent of stable space→town assignment.
   locations: [
     { key: "route117", name: "ROUTE 117 · DAY CARE", layout: "LAYOUT_ROUTE117" },
-    { key: "gym", name: "RUSTBORO GYM", layout: "LAYOUT_RUSTBORO_CITY_GYM", interior: true },
-    { key: "center", name: "POKéMON CENTER", layout: "LAYOUT_POKEMON_CENTER_1F", interior: true },
-    { key: "lab", name: "PROF. BIRCH'S LAB", layout: "LAYOUT_LITTLEROOT_TOWN_PROFESSOR_BIRCHS_LAB", interior: true },
-    { key: "mart", name: "POKé MART", layout: "LAYOUT_MART", interior: true },
-    { key: "arena", name: "BATTLE ARENA", layout: "LAYOUT_BATTLE_FRONTIER_BATTLE_ARENA_BATTLE_ROOM", interior: true },
-    { key: "legends", name: "SOOTOPOLIS · LEGENDS", layout: "LAYOUT_SOOTOPOLIS_CITY_LEGENDS_BATTLE" },
+    {
+      key: "gym",
+      name: "RUSTBORO GYM",
+      layout: "LAYOUT_RUSTBORO_CITY_GYM",
+      interior: true,
+      scene: {
+        kind: "gym",
+        choreography: true,
+        allowEncounters: false,
+        // Local map coordinates: Roxanne's pinned object and the adjacent platform floor.
+        anchors: { leader: [5, 2], player: [5, 3], partner: [4, 3] },
+        unique: ["leader", "player", "partner"],
+      },
+    },
+    {
+      key: "center",
+      name: "POKéMON CENTER",
+      layout: "LAYOUT_POKEMON_CENTER_1F",
+      interior: true,
+      scene: {
+        kind: "center",
+        choreography: true,
+        allowEncounters: false,
+        // Actors derive from the first floor tile in front of the counter; Nurse Joy is offset
+        // visually back to her pinned post while keeping her logical base collision-safe.
+        anchors: { nurse: [7, 4], partner: [6, 5], player: [8, 5], machineBase: [7, 4] },
+        unique: ["nurse", "partner", "player"],
+        visualOffsets: { nurse: [0, -64] },
+        effects: {
+          machineBalls: {
+            base: "machineBase",
+            baseLocal: [7.5, 4.5],
+            offsets: [[-3, -1.9], [-2.25, -1.9], [-1.5, -1.9], [-0.75, -1.9], [0, -1.9], [0.75, -1.9]],
+            visualRect: [4, 2, 5, 2],
+          },
+        },
+      },
+    },
+    {
+      key: "house",
+      name: "REST HOUSE",
+      layout: "LAYOUT_HOUSE_WITH_BED",
+      interior: true,
+      scene: {
+        kind: "house",
+        choreography: true,
+        allowEncounters: false,
+        anchors: { player: [4, 6] },
+        zones: {
+          rest: { rect: [0, 2, 3, 6], min: 5 },
+          roam: { rect: [3, 2, 7, 6], min: 30 },
+        },
+      },
+    },
+    {
+      key: "lab",
+      name: "PROF. BIRCH'S LAB",
+      layout: "LAYOUT_LITTLEROOT_TOWN_PROFESSOR_BIRCHS_LAB",
+      interior: true,
+      scene: { kind: "lab", allowEncounters: false },
+    },
+    {
+      key: "mart",
+      name: "POKé MART",
+      layout: "LAYOUT_MART",
+      interior: true,
+      scene: { kind: "mart", allowEncounters: false },
+    },
+    {
+      key: "arena",
+      name: "BATTLE ARENA",
+      layout: "LAYOUT_BATTLE_FRONTIER_BATTLE_ARENA_BATTLE_ROOM",
+      interior: true,
+      scene: {
+        kind: "arena",
+        choreography: true,
+        allowEncounters: false,
+        zones: {
+          player: { rect: [0, 3, 2, 8], min: 16 },
+          focused: { rect: [2, 3, 5, 8], min: 40 },
+          neutral: { rect: [7, 3, 3, 8], min: 24 },
+          opposing: { rect: [10, 3, 5, 8], min: 40 },
+        },
+      },
+    },
+    {
+      key: "legends",
+      name: "SOOTOPOLIS · LEGENDS",
+      layout: "LAYOUT_SOOTOPOLIS_CITY_LEGENDS_BATTLE",
+      scene: {
+        kind: "legends",
+        choreography: true,
+        allowEncounters: false,
+        // Wider verified northern walk run; the large sprite footprints do not overlap here.
+        anchors: { groudon: [23, 6], rayquaza: [28, 6], kyogre: [34, 6], observer: [32, 5] },
+        unique: ["groudon", "rayquaza", "kyogre", "observer"],
+        footprints: { groudon: [2, 2], rayquaza: [4, 4], kyogre: [2, 2], observer: [1, 2] },
+      },
+    },
   ],
   sanctuaryLocation: "route117",
 

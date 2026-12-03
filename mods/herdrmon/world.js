@@ -18,6 +18,7 @@ import { monLabel } from "./editions/pokedex.js";
 import { gitStore } from "./git.js";
 import { bfsPath, faceToward, placeCast } from "./field.js";
 import { resolveScene, sceneTransitionMode } from "./scenes.js";
+import { planScene, sceneFrame } from "./scene-choreography.js";
 
 const T = 16 * D; // one map block on screen
 const MSG_MS = 5000;
@@ -66,8 +67,10 @@ export default class World {
     this.townsfolkSpace = null;
     this.prevTownsfolk = {}; // address -> { p, spot }
     this.townsfolkFlies = []; // { address, kind: "in" | "out", p, spot, startedAt }
-    this.sceneChoice = "town";
+    this.sceneResolved = { id: "town", cue: null, locationKey: null, reason: "town", participants: [], challengers: [], arbitrators: [] };
     this.scenePending = null;
+    this.scenePendingN = 0;
+    this.sceneMotionActive = false;
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
     if (!checking()) {
       // Messages expire on their own: redraw once a second only while one is up or due, and watch visibility.
@@ -96,7 +99,7 @@ export default class World {
         if (this.demo || window()?.visible === false) return;
         const now = Date.now();
         const expired = Object.values(this.shellOutcome).some((o) => o?.autoClearAt && now >= o.autoClearAt);
-        if ((this.hasWorkingShell && animOn("world")) || expired) cx.notify();
+        if (((this.hasWorkingShell || this.sceneMotionActive) && animOn("world")) || expired) cx.notify();
       });
       // herdrmon.rayquaza / herdrmon.reply (keys or herdr-app do).
       cx.spawn(async (cx) => {
@@ -451,20 +454,29 @@ export default class World {
   }
 
   stableScene(next, cx) {
-    if (this.demo || next.id === this.sceneChoice) {
+    if (this.demo) {
+      this.sceneResolved = next;
       this.scenePending = null;
-      return next.id;
+      return next;
     }
-    if (this.scenePending !== next.id) {
-      this.scenePending = next.id;
+    if (next.id === this.sceneResolved.id) {
+      this.sceneResolved = next;
+      this.scenePending = null;
+      return this.sceneResolved;
+    }
+    if (this.scenePending?.id === next.id) {
+      this.scenePending.resolved = next;
+    } else {
+      const token = ++this.scenePendingN;
+      this.scenePending = { id: next.id, resolved: next, token };
       cx.timer.after(300, (c) => {
-        if (this.scenePending !== next.id) return;
-        this.sceneChoice = next.id;
+        if (this.scenePending?.token !== token) return;
+        this.sceneResolved = this.scenePending.resolved;
         this.scenePending = null;
         c.notify();
       });
     }
-    return this.sceneChoice;
+    return this.sceneResolved;
   }
 
   render(cx) {
@@ -478,42 +490,82 @@ export default class World {
     }
     const fs = focused(), allSpaces = this.demo ? [] : spaces(), ps = this.demo ? [] : panes();
     const spaceId = this.demo ? "demo" : fs?.space ?? allSpaces.find((s) => s.active)?.id;
-    const list = cast(X, { space: spaceId, demo: this.demo });
-    const regionList = this.demo ? list : cast(X);
-    this.observe(list, cx);
-    if (!this.demo) setAgentOrder(list.filter((p) => p.kind === "agent").map((p) => p.address));
-    const townInfo = this.demo ? demoTown(X) : (towns(X, allSpaces, gitStore.snapshot(), ps)[spaceId] ?? X.towns[0]);
-    const focusedAddress = list.find((person) => person.focused)?.address ?? fs?.terminal ?? null;
-    const resolved = resolveScene(regionList, { focusedAddress });
-    const sceneId = this.stableScene(resolved, cx);
-    const locationKey = sceneId === "route" ? "route117" : sceneId;
-    const locationInfo = sceneId === "town" ? null : X.locations?.find((location) => location.key === locationKey);
-    const sceneMap = locationInfo ? X.art.locations?.[locationInfo.key] : null;
-    const town = sceneMap ?? X.art.towns[townInfo.key];
-    const mapKey = sceneMap ? locationInfo.key : townInfo.key;
-    const interior = !!(sceneMap && locationInfo?.interior);
-    const placed = this.demo
-      ? (this._demoPlaced ??= placeCast(list, town, "", { demo: true }))
-      : placeCast(list, town, townInfo.linked ? spaceId : "");
+    const localList = cast(X, { space: spaceId, demo: this.demo });
+    const regionList = this.demo ? localList : cast(X);
+    this.observe(localList, cx);
+    if (!this.demo) setAgentOrder(localList.filter((p) => p.kind === "agent").map((p) => p.address));
+    const assignedTowns = this.demo ? {} : towns(X, allSpaces, gitStore.snapshot(), ps);
+    const townInfo = this.demo ? demoTown(X) : (assignedTowns[spaceId] ?? X.towns[0]);
+    const focusedAddress = localList.find((person) => person.focused)?.address ?? fs?.terminal ?? null;
+    const nextResolved = resolveScene(regionList, { focusedAddress });
+    let resolved = this.stableScene(nextResolved, cx);
+    let sceneId = resolved.id;
+    let locationKey = resolved.locationKey ?? (sceneId === "route" ? "route117" : sceneId);
+    let locationInfo = sceneId === "town" ? null : X.locations?.find((location) => location.key === locationKey);
+    let sceneMap = locationInfo ? X.art.locations?.[locationInfo.key] : null;
+    let town = sceneMap ?? X.art.towns[townInfo.key];
+    let mapKey = sceneMap ? locationInfo.key : townInfo.key;
+    let interior = !!(sceneMap && locationInfo?.interior);
+    const focusedPerson = resolved.focusedRoot
+      ? regionList.find((person) => person.address === resolved.focusedRoot) ?? null
+      : resolved.participants?.[0]?.person
+        ?? regionList.find((person) => person.address === focusedAddress)
+        ?? null;
+    const sceneTownInfo = focusedPerson?.space ? (assignedTowns[focusedPerson.space] ?? townInfo) : townInfo;
+    const choreographed = town.scene?.choreography === true;
+    let scenePlan = choreographed
+      ? planScene({ resolved, map: town, focusedPerson, townInfo: sceneTownInfo })
+      : null;
+    // Required scripted casts fail closed to the assigned town; no participant is duplicated or dropped.
+    if (choreographed && !scenePlan) {
+      resolved = { id: "town", cue: null, locationKey: null, reason: "fallback", participants: [], challengers: [], arbitrators: [] };
+      sceneId = "town";
+      locationKey = null;
+      locationInfo = null;
+      sceneMap = null;
+      town = X.art.towns[townInfo.key];
+      mapKey = townInfo.key;
+      interior = false;
+    }
+    const activityList = focusedPerson ? [focusedPerson] : [];
+    const requestedList = scenePlan
+      ? []
+      : sceneId === "town" ? localList : activityList;
+    const placed = scenePlan
+      ? { out: {}, walkSet: new Set((town.walk ?? []).map(([x, y]) => `${x},${y}`)), entityTiles: new Set(scenePlan.entityTiles) }
+      : this.demo
+        ? (this._demoPlaced ??= placeCast(requestedList, town, "", { demo: true }))
+        : placeCast(requestedList, town, townInfo.linked ? spaceId : "");
     const { out: spots, walkSet, entityTiles } = placed;
+    const list = requestedList.filter((person) => spots[person.address]);
     const z = Number(settings().zoom ?? 1) || 1;
     const vw = this.size.width / z, vh = this.size.height / z, mw = town.w * T, mh = town.h * T;
 
     const w = weather(regionList), now = Date.now(), rayAnim = animOn("world"), anim = rayAnim && !this.ray;
-    const target = list.find((p) => p.focused) ?? list.find((p) => p.kind === "agent") ?? list[0] ?? null;
+    const frame = scenePlan ? sceneFrame(scenePlan, Math.floor(now / 420), anim) : null;
+    this.sceneMotionActive = !!scenePlan?.motionActive;
+    const target = scenePlan
+      ? focusedPerson
+      : list.find((p) => p.focused) ?? list.find((p) => p.kind === "agent") ?? list[0] ?? null;
     const look = target ? playerLook() : null;
     const rawTargetSpot = target ? spots[target.address] : null;
-    const targetSpot = target && rawTargetSpot && target.kind === "agent" && target.status === "working"
+    const allowEncounters = frame?.allowEncounters ?? town.scene?.allowEncounters ?? true;
+    const targetSpot = target && rawTargetSpot && target.kind === "agent" && rawTargetSpot.encounterActive && allowEncounters
       ? { ...rawTargetSpot, trainerSpot: rawTargetSpot.battleTrainerSpot ?? rawTargetSpot.trainerSpot }
       : rawTargetSpot;
-    const playerState = this.syncPlayer(spaceId, mapKey, interior, walkSet, entityTiles, target, targetSpot, anim, now, cx);
-    const townsfolkFlies = this.syncTownsfolkFlies(`${spaceId}:${mapKey}`, list, spots, rayAnim, now, cx);
+    const playerState = frame
+      ? { x: frame.player.anchor.x, y: frame.player.anchor.y, face: frame.player.face, mode: "idle", progress: 0 }
+      : this.syncPlayer(spaceId, mapKey, interior, walkSet, entityTiles, target, targetSpot, anim, now, cx);
+    const townsfolkFlies = frame
+      ? []
+      : this.syncTownsfolkFlies(`${spaceId}:${mapKey}`, list, spots, rayAnim, now, cx);
     const flyingInAddrs = new Set(townsfolkFlies.filter((f) => f.kind === "in").map((f) => f.address));
 
     // Camera: on the focused person (or target), else the middle of the town; never past the map's edge.
     const me = target;
     const [ox, oy, tw, th] = town.town;
-    const at = this.demo ? { x: 33, y: 20 } : (me && spots[me.address]) ? spots[me.address] : { x: ox + tw / 2, y: oy + th / 2 };
+    const at = frame?.cameraTile
+      ?? (this.demo ? { x: 33, y: 20 } : (me && spots[me.address]) ? spots[me.address] : { x: ox + tw / 2, y: oy + th / 2 });
     const camX = mw <= vw ? Math.round((mw - vw) / 2) : Math.round(Math.max(0, Math.min(mw - vw, at.x * T - vw / 2)));
     const camY = mh <= vh ? Math.round((mh - vh) / 2) : Math.round(Math.max(0, Math.min(mh - vh, at.y * T - vh / 2)));
     const msg = this.msgs.find((m) => m.from <= now && m.until > now);
@@ -524,7 +576,7 @@ export default class World {
       delete this.dismissedBubbles[this.lastFocusedAddr];
     }
     this.lastFocusedAddr = focusedAddr;
-    if (overworldOnly && this.demo) {
+    if (overworldOnly && this.demo && !frame) {
       this.speechTargets = [];
       if (!this._demoSpeechSeeded) {
         this._demoSpeechSeeded = true;
@@ -535,7 +587,7 @@ export default class World {
         this.shellState.demo5 = { sentAt: now - 4000, cmd: "git status -sb", baseline: "", tagged: true, finished: true, finishedAt: now, exitCode: 0, output: "## main...origin/main\n M mods/herdrmon/world.js", dismissed: false };
         this.shellOutcome.demo5 = { kind: "success", at: now, fromSentAt: now - 4000, autoClearAt: null };
       }
-    } else if (overworldOnly) {
+    } else if (overworldOnly && !frame) {
       const targets = list.filter((p) => p.kind === "agent" && p.status !== "idle").map((p) => ({ address: p.address, status: p.status }));
       this.speechTargets = targets;
       const stale = targets.some(({ address, status }) => {
@@ -576,18 +628,22 @@ export default class World {
     } else {
       this.speechTargets = [];
     }
-    if (this.demo && overworldOnly) {
+    if (this.demo && overworldOnly && !frame) {
       this.hasWorkingShell = list.some((p) => p.kind === "shell" && p.status === "working");
-    } else if (!this.demo && !checking()) {
+    } else if (!this.demo && !checking() && !frame) {
       this.syncShellStatus(list, overworldOnly, now);
     } else if (this.demo && !checking()) {
       this.hasWorkingShell = list.some((p) => p.kind === "shell" && p.status === "working");
+    } else if (frame) {
+      this.hasWorkingShell = false;
     }
 
     // Entities sort by their feet so lower ones draw in front; flying trainer & townsfolk render above ground entities.
-    const drawList = list
-      .filter((p) => !(p.kind === "shell" && flyingInAddrs.has(p.address)))
-      .map((p) => ({ kind: p.kind, y: spots[p.address].y, p }));
+    const drawList = frame
+      ? frame.actors.map((sceneActor) => ({ kind: "scene-actor", y: sceneActor.anchor.y, sceneActor }))
+      : list
+        .filter((p) => !(p.kind === "shell" && flyingInAddrs.has(p.address)))
+        .map((p) => ({ kind: p.kind, y: spots[p.address].y, p }));
     if (playerState && target && playerState.mode !== "fly") {
       drawList.push({ kind: "player", y: playerState.y, p: target, ps: playerState, look });
     }
@@ -598,19 +654,23 @@ export default class World {
       .child(image(`${X.dir}/${town.file}`).absolute().left(0).top(0).w(mw).h(mh))
       .children(drawList.map((item) => item.kind === "player"
         ? this.renderPlayer(item.p, item.ps, item.look, anim)
-        : this.person(item.p, spots[item.p.address], anim, target?.address === item.p.address && playerState?.mode === "idle", groundedPlayer, now)))
+        : item.kind === "scene-actor"
+          ? this.renderSceneActor(item.sceneActor, anim)
+          : this.person(item.p, spots[item.p.address], anim, target?.address === item.p.address && playerState?.mode === "idle", groundedPlayer, now, allowEncounters)))
+      .when(!!frame, (e) => e.children(this.renderSceneEffects(frame, anim)))
       .when(townsfolkFlies.length > 0, (e) => e.children(townsfolkFlies.flatMap((f) => this.renderTownspersonFly(f, now))))
       .when(!!(playerState && target && playerState.mode === "fly"), (e) => e.children(this.renderFly(target, playerState, look)))
-      .when(overworldOnly, (e) => e.children(this.renderSpeechBubbles(list, spots, camX, camY, vw, vh, anim, now, cx)));
+      .when(overworldOnly && !frame, (e) => e.children(this.renderSpeechBubbles(list, spots, camX, camY, vw, vh, anim, now, cx)));
 
+    const weatherAllowed = !frame?.suppressWeather && (!interior || !sceneMap);
     return div().id("hm-world").relative().size_full().overflow_hidden().bg(P.night)
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
       .child(anim ? mapEl.transition("left", { duration: 700, easing: "ease-out" }).transition("top", { duration: 700, easing: "ease-out" }) : mapEl)
       .when(!!sceneMap, (e) => e.child(div().absolute().left(10).top(10).px(8).py(4).bg("#000000b0").border(2).border_color(P.gold)
         .child(txt(locationInfo.name, { size: 13, color: P.paper, shadow: P.line }))))
-      .when(w.kind === "drought", (e) => e.children(this.drought(vw, vh, anim)))
-      .when(w.kind === "rain", (e) => e.children(this.rain(vw, vh, anim)))
-      .when(!!this.ray, (e) => e.children(this.rayquaza(vw, vh, rayAnim)))
+      .when(weatherAllowed && w.kind === "drought", (e) => e.children(this.drought(vw, vh, anim)))
+      .when(weatherAllowed && w.kind === "rain", (e) => e.children(this.rain(vw, vh, anim)))
+      .when(weatherAllowed && !!this.ray, (e) => e.children(this.rayquaza(vw, vh, rayAnim)))
       .when(!!msg, (e) => e.child(div().absolute().left(8).right(8).bottom(8).child(
         textWindow(X, this.frameN(), txt(msg.text, { size: 16 }).whitespace_normal()))));
   }
@@ -980,7 +1040,124 @@ export default class World {
     return [birdEl, trEl].filter(Boolean);
   }
 
-  person(p, s, anim, greeted = false, playerPos = null, now = Date.now()) {
+  renderSceneActor(actor, anim) {
+    const X = this.X;
+    const { x, y } = actor.anchor;
+    const [offX, offY] = actor.visualOffset ?? [0, 0];
+    const focus = actor.person?.kind ? (_e, cx) => this.focusEntity(actor.person, cx) : null;
+    let left, top, body;
+    if (actor.type === "walker") {
+      const { w, h } = walkerSize(X, actor.sprite);
+      left = Math.round(x * T + (T - w) / 2 + offX);
+      top = Math.round((y + 1) * T - h + offY + (actor.pixelOffsetY ?? 0));
+      body = walker(X, actor.sprite, actor.face, anim && actor.mode === "roam", `${actor.id}-walker`);
+    } else {
+      const scale = actor.scale ?? D;
+      const size = 32 * scale;
+      left = Math.round(x * T + (T - size) / 2 + offX);
+      top = Math.round((y + 1) * T - size + 4 + offY + (actor.pixelOffsetY ?? 0));
+      const hop = anim && actor.role === "challenge" ? "fast" : false;
+      body = actor.type === "partner"
+        ? partnerIcon(X, actor.person, hop, `${actor.id}-icon`, scale, actor.face)
+        : icon(X, actor.sprite, hop, `${actor.id}-icon`, scale, !!actor.person?.shiny, actor.face);
+    }
+    let el = div().id(actor.id).absolute().left(left).top(top).child(body);
+    if (focus) el = el.cursor_pointer().on_click(focus);
+    if (anim && (actor.mode === "roam" || actor.sprite === "rayquaza")) {
+      el = el.transition("left", { duration: 360, easing: "ease-out" })
+        .transition("top", { duration: 360, easing: "ease-out" });
+    }
+    const out = [el];
+    if (actor.mode === "rest") {
+      const zzz = div().id(`${actor.id}-zzz`).relative()
+        .child(txt("zZz", { size: 13, color: P.paper, shadow: P.line }));
+      out.push(div().absolute().left(left + 18 * D).top(top - 2 * D)
+        .child(anim
+          ? zzz.loop("top", { from: 0, to: -5 * D, period: 1400 }).loop("opacity", { from: 0.45, to: 1, period: 1400 })
+          : zzz.opacity(0.85)));
+    }
+    if (actor.role && actor.person) {
+      const label = actor.person.tabName || actor.person.name || actor.person.address;
+      out.push(div().id(`${actor.id}-name`).absolute().left(left - 32).top((y + 1) * T + 2).w(96).flex().justify_center()
+        .child(div().px(3).bg("#000000b8").child(txt(clip(upper(label), 13), { size: 10, color: P.paper, shadow: "#000000" }))));
+    }
+    return div().absolute().left(0).top(0).children(out);
+  }
+
+  renderSceneEffects(frame, anim) {
+    const X = this.X;
+    const out = [];
+    for (const item of frame.effects.filter((entry) => entry.active)) {
+      if (item.kind === "halo") {
+        const [dx, dy] = item.offset ?? [0, 0];
+        const [w, h] = item.size ?? [1, 1];
+        const halo = div().id(item.id).absolute()
+          .left(Math.round((item.base.x + dx) * T)).top(Math.round((item.base.y + dy) * T))
+          .w(w * T).h(h * T).rounded(12).bg(item.color ?? "#f8583858").border(2).border_color(P.blocked);
+        out.push(anim ? halo.loop("opacity", { from: 0.25, to: 0.9, period: 420 }) : halo.opacity(0.75));
+        continue;
+      }
+      const fx = X.art.effects[item.kind];
+      if (!fx) continue;
+      const [dx, dy] = item.offset ?? [0, 0];
+      const left = Math.round((item.base.x + 0.5 + dx) * T - fx.fw * D / 2);
+      const top = Math.round((item.base.y + 0.5 + dy) * T - fx.fh * D / 2);
+      const glow = effect(X, item.kind, item.id, 420, anim);
+      out.push(div().id(`${item.id}-at`).absolute().left(left).top(top)
+        .child(anim ? glow.loop("opacity", { from: 0.45, to: 1, period: 420 }) : glow));
+    }
+    return out;
+  }
+
+  renderWildAttack(attacker, from, target, anim, id) {
+    const X = this.X;
+    const wildKey = `${attacker.address}:${Math.floor(Date.now() / 60000)}`;
+    const wild = pick(X.wild, wildKey);
+    const wildShiny = !this.demo && isShiny(`wild:${wildKey}`, shinyOdds());
+    const wx = target.x * T + (T - 32 * D) / 2;
+    const wy = (target.y + 1) * T - 32 * D + 4;
+    const wildFace = target.x > from.x ? "left" : "right";
+    const out = [
+      div().id(`${id}-g`).absolute().left(target.x * T + (T - 16 * D) / 2).top(target.y * T + 4)
+        .child(effect(X, "tall_grass", `${id}-ge`, 600, anim)),
+      div().id(`${id}-wild`).absolute().left(wx).top(wy)
+        .child(icon(X, wild, anim ? "fast" : false, `${id}-wi`, D, wildShiny, wildFace)),
+    ];
+    if (wildShiny) {
+      const sparkle = shinySparkle(X, `${id}-wsp`, anim);
+      if (sparkle) out.push(div().absolute().left(wx - 2).top(wy).child(sparkle));
+    }
+    const move = pickAttack(attacker.species, attacker.customFile, attacker.address);
+    if (!move) return out;
+    const dx = target.x - from.x, dy = target.y - from.y;
+    const distTiles = Math.hypot(dx, dy);
+    const vert = Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? 1 : -1) : 0;
+    const atkScale = distTiles >= 1.8 ? 1.9 : 1.6;
+    const boxW = Math.round(56 * atkScale), boxH = Math.round(46 * atkScale);
+    const ax = from.x * T + T / 2, ay = from.y * T + T / 2;
+    const bx = target.x * T + T / 2, by = target.y * T + T / 2;
+    const midX = (ax + bx) / 2, midY = (ay + by) / 2 - 4;
+    out.push(div().id(`${id}-atk`).absolute()
+      .left(Math.round(midX - boxW / 2)).top(Math.round(midY - boxH / 2))
+      .w(boxW).h(boxH).overflow_hidden()
+      .children(renderAttack(move, anim, `${id}-atki`, {
+        scale: atkScale,
+        mirrorX: !vert && dx < 0,
+        vertical: vert,
+        outline: P.line,
+        minSize: 7,
+        minOpacity: 0.4,
+      })));
+    const hitColor = move.layers?.[0]?.bg ?? P.gold;
+    const hit = div().id(`${id}-hit`).absolute().left(Math.round(bx - 10)).top(Math.round(by - 12)).w(20).h(20)
+      .child(div().absolute().left(1).top(8).w(18).h(4).rounded(2).bg(hitColor).border(1).border_color(P.line))
+      .child(div().absolute().left(8).top(1).w(4).h(18).rounded(2).bg(hitColor).border(1).border_color(P.line))
+      .child(div().absolute().left(7).top(7).w(6).h(6).rounded(3).bg(P.paper).border(1).border_color(P.line));
+    out.push(anim ? hit.loop("opacity", { from: -0.2, to: 1.1, period: 420, easing: "linear" }) : hit.opacity(0.85));
+    return out;
+  }
+
+  person(p, s, anim, greeted = false, playerPos = null, now = Date.now(), allowEncounters = true) {
     const X = this.X, id = `hm-${p.address}`;
     const focus = (_e, cx) => this.focusEntity(p, cx);
     const working = p.status === "working";
@@ -1054,9 +1231,10 @@ export default class World {
 
     // Agent Pokémon stands alone on its walkable tile (no random trainer), facing its opponent when
     // working, or else facing the player trainer.
-    const spotTrainer = working ? (s.battleTrainerSpot ?? s.trainerSpot) : s.trainerSpot;
+    const encounterActive = allowEncounters && !!s.encounterActive;
+    const spotTrainer = encounterActive ? (s.battleTrainerSpot ?? s.trainerSpot) : s.trainerSpot;
     const trainerX = playerPos ? playerPos.x : (spotTrainer?.x ?? s.x);
-    const monFace = working && s.wildSpot
+    const monFace = allowEncounters && working && s.wildSpot
       ? faceX(s.x, s.wildSpot.x, s.x + 1)
       : faceX(s.x, trainerX, spotTrainer?.x ?? s.x);
     const px = s.x * T + (T - 32 * D) / 2;
@@ -1067,42 +1245,8 @@ export default class World {
       const sp = shinySparkle(X, `${id}-psp`, anim);
       if (sp) out.push(div().absolute().left(px - 2).top(py).child(sp));
     }
-    if (working && s.wildSpot) {
-      const wildKey = `${p.address}:${Math.floor(Date.now() / 60000)}`;
-      const wild = pick(X.wild, wildKey);
-      const wildShiny = !this.demo && isShiny(`wild:${wildKey}`, shinyOdds());
-      const wx = s.wildSpot.x * T + (T - 32 * D) / 2;
-      const wy = (s.wildSpot.y + 1) * T - 32 * D + 4;
-      const wildFace = faceX(s.wildSpot.x, s.x, s.wildSpot.x - 1);
-      out.push(div().id(`${id}-g`).absolute().left(s.wildSpot.x * T + (T - 16 * D) / 2).top(s.wildSpot.y * T + 4)
-        .child(effect(X, "tall_grass", `${id}-ge`, 600, anim)));
-      out.push(div().id(`${id}-wild`).absolute().left(wx).top(wy).child(icon(X, wild, anim ? "fast" : false, `${id}-wi`, D, wildShiny, wildFace)));
-      if (wildShiny) {
-        const wsp = shinySparkle(X, `${id}-wsp`, anim);
-        if (wsp) out.push(div().absolute().left(wx - 2).top(wy).child(wsp));
-      }
-      const move = pickAttack(p.species, p.customFile, p.address);
-      if (move) {
-        const dx = s.wildSpot.x - s.x, dy = s.wildSpot.y - s.y;
-        const distTiles = Math.hypot(dx, dy);
-        const vert = Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? 1 : -1) : 0;
-        const atkScale = distTiles >= 1.8 ? 1.9 : 1.6;
-        const boxW = Math.round(56 * atkScale), boxH = Math.round(46 * atkScale);
-        const ax = s.x * T + T / 2, ay = s.y * T + T / 2;
-        const bx = s.wildSpot.x * T + T / 2, by = s.wildSpot.y * T + T / 2;
-        const midX = (ax + bx) / 2;
-        const midY = (ay + by) / 2 - 4;
-        out.push(div().id(`${id}-atk`).absolute()
-          .left(Math.round(midX - boxW / 2)).top(Math.round(midY - boxH / 2))
-          .w(boxW).h(boxH).overflow_hidden()
-          .children(renderAttack(move, anim, `${id}-atki`, { scale: atkScale, mirrorX: !vert && dx < 0, vertical: vert, outline: P.line, minSize: 7, minOpacity: 0.4 })));
-        const hitColor = move.layers?.[0]?.bg ?? P.gold;
-        const hitEl = div().id(`${id}-hit`).absolute().left(Math.round(bx - 10)).top(Math.round(by - 12)).w(20).h(20)
-          .child(div().absolute().left(1).top(8).w(18).h(4).rounded(2).bg(hitColor).border(1).border_color(P.line))
-          .child(div().absolute().left(8).top(1).w(4).h(18).rounded(2).bg(hitColor).border(1).border_color(P.line))
-          .child(div().absolute().left(7).top(7).w(6).h(6).rounded(3).bg(P.paper).border(1).border_color(P.line));
-        out.push(anim ? hitEl.loop("opacity", { from: -0.2, to: 1.1, period: 420, easing: "linear" }) : hitEl.opacity(0.85));
-      }
+    if (allowEncounters && working && s.wildSpot) {
+      out.push(...this.renderWildAttack(p, s, s.wildSpot, anim, id));
     }
     // Sub-agents: placed strictly on verified walkable neighbor tiles.
     (s.subSpots ?? []).forEach((sb, i) => {
@@ -1110,8 +1254,9 @@ export default class World {
       if (!sub) return;
       const sx = sb.x * T + (T - 32 * D) / 2;
       const sy = (sb.y + 1) * T - 32 * D + 4;
-      const subFace = working && s.wildSpot
-        ? faceX(sb.x, s.wildSpot.x, s.x)
+      const subTarget = allowEncounters && sub.status === "working" ? s.subWildSpots?.[i] : null;
+      const subFace = subTarget
+        ? faceX(sb.x, subTarget.x, s.x)
         : faceX(sb.x, trainerX, s.trainerSpot?.x ?? sb.x);
       out.push(div().id(`${id}-s${i}`).absolute().left(sx).top(sy).cursor_pointer().on_click(focus)
         .child(icon(X, sub.species, anim && sub.status === "working" ? "fast" : false, `${id}-si${i}`, D, !!sub.shiny, subFace)));
@@ -1119,6 +1264,7 @@ export default class World {
         const ssp = shinySparkle(X, `${id}-ssp${i}`, anim);
         if (ssp) out.push(div().absolute().left(sx - 2).top(sy).child(ssp));
       }
+      if (subTarget) out.push(...this.renderWildAttack(sub, sb, subTarget, anim, `${id}-s${i}`));
     });
     // Emotes: "!" and "♥" bob directly above the Pokémon's head; "zZz" floats over sleeping Pokémon.
     const bubbleLeft = px + (32 * D - 16 * D) / 2;
@@ -1142,7 +1288,7 @@ export default class World {
           : zzzEl.opacity(0.85)));
     }
     // A nameplate under the focused Pokémon (shifted below wildSpot if the opponent is directly underneath).
-    const nameY = working && s.wildSpot && s.wildSpot.y > s.y && Math.abs(s.wildSpot.x - s.x) <= 1 ? s.wildSpot.y : s.y;
+    const nameY = allowEncounters && working && s.wildSpot && s.wildSpot.y > s.y && Math.abs(s.wildSpot.x - s.x) <= 1 ? s.wildSpot.y : s.y;
     if (p.focused) out.push(div().absolute().left(px - 32).w(32 * D + 64).top((nameY + 1) * T + 2).flex().justify_center()
       .child(div().px(4).bg("#000000a0").child(txt(clip(upper(p.tabName || p.name), 14), { size: 12, color: P.paper, shadow: "#000000" }))));
     return div().absolute().left(0).top(0).children(out);

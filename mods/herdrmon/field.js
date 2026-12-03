@@ -49,7 +49,65 @@ export function walkSetOf(map) {
   return set;
 }
 
-function nearbyWalkable(walkSet, ax, ay, occupied, localUsed, maxCount) {
+export function isWalkTile(map, tile) {
+  const [x, y] = Array.isArray(tile) ? tile : [tile?.x, tile?.y];
+  return Number.isFinite(x) && Number.isFinite(y) && walkSetOf(map).has(keyOf(x, y));
+}
+
+export function reserveAnchor(map, tile, used = new Set()) {
+  const [x, y] = Array.isArray(tile) ? tile : [tile?.x, tile?.y];
+  const key = keyOf(x, y);
+  if (!isWalkTile(map, [x, y]) || used.has(key)) return null;
+  used.add(key);
+  return { x, y };
+}
+
+export function reserveZone(map, zone, count, used = new Set()) {
+  if (!Number.isInteger(count) || count < 0) return null;
+  const candidates = Array.isArray(zone) ? zone : [];
+  const out = [];
+  for (const tile of candidates) {
+    if (out.length >= count) break;
+    const reserved = reserveAnchor(map, tile, used);
+    if (reserved) out.push(reserved);
+  }
+  return out.length === count ? out : null;
+}
+
+export function disjointWalkPaths(map, starts, used = new Set(), { maxLength = 3 } = {}) {
+  const walkSet = walkSetOf(map);
+  const reserved = new Set(used);
+  const paths = [];
+  for (const start of starts ?? []) {
+    const origin = Array.isArray(start) ? { x: start[0], y: start[1] } : start;
+    const startKey = keyOf(origin.x, origin.y);
+    if (!walkSet.has(startKey)) return null;
+    const q = [[origin.x, origin.y, [[origin.x, origin.y]]]];
+    const seen = new Set([startKey]);
+    let chosen = null;
+    for (let head = 0; head < q.length && !chosen; head++) {
+      const [x, y, path] = q[head];
+      if (path.length > 1 && path.slice(1).every(([px, py]) => !reserved.has(keyOf(px, py)))) {
+        chosen = path;
+        break;
+      }
+      if (path.length >= maxLength) continue;
+      for (const [dx, dy] of WALK_DIRS.slice(0, 4)) {
+        const nx = x + dx, ny = y + dy, key = keyOf(nx, ny);
+        if (!walkSet.has(key) || seen.has(key) || reserved.has(key)) continue;
+        seen.add(key);
+        q.push([nx, ny, [...path, [nx, ny]]]);
+      }
+    }
+    if (!chosen) return null;
+    for (const [x, y] of chosen) reserved.add(keyOf(x, y));
+    paths.push(chosen.map(([x, y]) => ({ x, y })));
+  }
+  for (const key of reserved) used.add(key);
+  return paths;
+}
+
+function nearbyWalkable(walkSet, ax, ay, occupied, localUsed, maxCount, maxDistance = 3) {
   if (maxCount <= 0) return [];
   const out = [], seen = new Set([keyOf(ax, ay)]);
   const q = [[ax, ay, 0]];
@@ -59,7 +117,7 @@ function nearbyWalkable(walkSet, ax, ay, occupied, localUsed, maxCount) {
       const key = keyOf(x, y);
       if (!occupied.has(key) && !localUsed.has(key)) out.push([x, y]);
     }
-    if (dist >= 3) continue;
+    if (dist >= maxDistance) continue;
     for (const [dx, dy] of WALK_DIRS) {
       const nx = x + dx, ny = y + dy, key = keyOf(nx, ny);
       if (!walkSet.has(key) || seen.has(key)) continue;
@@ -87,7 +145,7 @@ export function placeCast(list, map, seed = "", { demo = false, strict = false }
     [0, -1], [0, 1], [1, -1], [-1, -1], [1, 1], [-1, 1],
   ];
 
-  const tryAgentAnchor = (spot, subCount, requireSpacing, requireBothNeighbors) => {
+  const tryAgentAnchor = (spot, subCount, requireSpacing, requireBothNeighbors, activeParent, activeSubs) => {
     const [ax, ay] = spot;
     if (occupied.has(keyOf(ax, ay))) return null;
     if (requireSpacing && anchors.some(([x, y]) => Math.abs(x - ax) < (demo ? 4 : 3) && Math.abs(y - ay) < (demo ? 3 : 2))) return null;
@@ -105,7 +163,8 @@ export function placeCast(list, map, seed = "", { demo = false, strict = false }
       battleBlocked.add(wk);
       break;
     }
-    if (requireBothNeighbors && !wildSpot) return null;
+    const activeEncounter = activeParent || activeSubs.length > 0;
+    if ((requireBothNeighbors || activeEncounter) && !wildSpot) return null;
     const wdx = wildSpot ? Math.sign(wildSpot.x - ax) : 1;
     const h1 = wdx ? -wdx : -1, h2 = -h1;
     const pickNeighbor = (dirs, blocked) => {
@@ -128,7 +187,21 @@ export function placeCast(list, map, seed = "", { demo = false, strict = false }
     localUsed.add(keyOf(trainerSpot.x, trainerSpot.y));
     localUsed.add(keyOf(battleTrainerSpot.x, battleTrainerSpot.y));
     const subCoords = nearbyWalkable(walkSet, ax, ay, occupied, localUsed, subCount);
-    if (requireBothNeighbors && subCoords.length < subCount) return null;
+    if ((requireBothNeighbors || activeEncounter) && subCoords.length < subCount) return null;
+    for (const [x, y] of subCoords) localUsed.add(keyOf(x, y));
+    const subWildSpots = Array.from({ length: subCount }, () => null);
+    let remainingActive = [...activeSubs];
+    if (!activeParent && remainingActive.length && wildSpot) {
+      subWildSpots[remainingActive.shift()] = wildSpot;
+    }
+    for (const index of remainingActive) {
+      const origin = subCoords[index];
+      if (!origin) return null;
+      const target = nearbyWalkable(walkSet, origin[0], origin[1], occupied, localUsed, 1, 6)[0];
+      if (!target) return null;
+      localUsed.add(keyOf(target[0], target[1]));
+      subWildSpots[index] = { x: target[0], y: target[1] };
+    }
     return {
       x: ax,
       y: ay,
@@ -137,6 +210,8 @@ export function placeCast(list, map, seed = "", { demo = false, strict = false }
       battleTrainerSpot,
       wildSpot: wildSpot ?? trainerSpot,
       subSpots: subCoords.map(([x, y]) => ({ x, y })),
+      subWildSpots,
+      encounterActive: activeEncounter,
     };
   };
 
@@ -149,15 +224,22 @@ export function placeCast(list, map, seed = "", { demo = false, strict = false }
     let chosen = null;
     if (person.kind === "agent") {
       const subCount = Math.min(8, person.subs?.length ?? 0);
-      const attempts = strict ? [[true, true], [false, true]] : [[true, true], [false, true], [true, false], [false, false]];
+      const activeParent = person.status === "working";
+      const activeSubs = (person.subs ?? []).slice(0, subCount)
+        .map((sub, index) => sub?.status === "working" ? index : -1)
+        .filter((index) => index >= 0);
+      const activeEncounter = activeParent || activeSubs.length > 0;
+      const attempts = strict || activeEncounter
+        ? [[true, true], [false, true]]
+        : [[true, true], [false, true], [true, false], [false, false]];
       for (const [spacing, neighbors] of attempts) {
         for (let tries = 0, i = start; tries < spots.length; tries++, i = (i + 37) % spots.length) {
-          chosen = tryAgentAnchor(spots[i], subCount, spacing, neighbors);
+          chosen = tryAgentAnchor(spots[i], subCount, spacing, neighbors, activeParent, activeSubs);
           if (chosen) break;
         }
         if (chosen) break;
       }
-      if (!chosen && !strict && spots.length) {
+      if (!chosen && !strict && !activeEncounter && spots.length) {
         const spot = spots[start];
         chosen = {
           x: spot[0], y: spot[1], grass: spot[2] === 1,
@@ -165,6 +247,8 @@ export function placeCast(list, map, seed = "", { demo = false, strict = false }
           battleTrainerSpot: { x: spot[0], y: spot[1] },
           wildSpot: { x: spot[0], y: spot[1] },
           subSpots: [],
+          subWildSpots: [],
+          encounterActive: false,
         };
       }
       if (!chosen) {
@@ -172,11 +256,19 @@ export function placeCast(list, map, seed = "", { demo = false, strict = false }
         continue;
       }
       anchors.push([chosen.x, chosen.y]);
-      for (const spot of [chosen, chosen.trainerSpot, chosen.battleTrainerSpot, chosen.wildSpot, ...chosen.subSpots]) {
+      for (const spot of [
+        chosen,
+        chosen.trainerSpot,
+        chosen.battleTrainerSpot,
+        chosen.wildSpot,
+        ...chosen.subSpots,
+        ...chosen.subWildSpots.filter(Boolean),
+      ]) {
         occupied.add(keyOf(spot.x, spot.y));
       }
       entityTiles.add(keyOf(chosen.x, chosen.y));
       if (person.status === "working") entityTiles.add(keyOf(chosen.wildSpot.x, chosen.wildSpot.y));
+      for (const spot of chosen.subWildSpots.filter(Boolean)) entityTiles.add(keyOf(spot.x, spot.y));
       for (const spot of chosen.subSpots) entityTiles.add(keyOf(spot.x, spot.y));
       out[person.address] = chosen;
       continue;

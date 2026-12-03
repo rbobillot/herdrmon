@@ -38,9 +38,12 @@ export function artBuildArgs(script, edition, decomp = "") {
 
 export function artManifestCurrent(source, edition, { requireRevision = true } = {}) {
   const text = String(source ?? "");
-  const schema = ["iconShiny", "iconCols", "walkVer", "brendan_red", '"sceneVer":1', '"locations":', "fly_bird"];
+  const schema = ["iconShiny", "iconCols", "walkVer", "brendan_red", '"sceneVer":2', '"locations":', '"scene":{"kind":"', "fly_bird"];
   if (!text || schema.some((token) => !text.includes(token))) return false;
   if ((edition.locations ?? []).some(({ key }) => !text.includes(`"file":"locations/${key}.png"`))) return false;
+  if ((edition.locations ?? []).some(({ scene }) => scene?.kind && !text.includes(`"kind":"${scene.kind}"`))) return false;
+  if ((edition.locations ?? []).some(({ scene }) => scene?.choreography
+    && !text.includes(`"kind":"${scene.kind}","choreography":true`))) return false;
   return !requireRevision || text.includes(edition.decomp.revision);
 }
 

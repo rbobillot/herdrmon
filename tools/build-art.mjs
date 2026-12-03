@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { decode, encode, blank, crop, scale, flipX, keyOut, blit, readPal, recolor } from "./lib/png.mjs";
+import { compileSceneGeometry } from "../mods/herdrmon/scene-choreography.js";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2), opt = (name) => { const i = argv.indexOf(`--${name}`); return i < 0 ? undefined : argv[i + 1]; };
@@ -164,7 +165,9 @@ function bakeMap(entry, layouts, bucket) {
   }
   const walk = best.map((k) => rawWalk.get(k));
   if (!walk.length) throw new Error(`${entry.layout} produced an empty walk component`);
-  return { file: save(`${bucket}/${entry.key}.png`, scale(img, K)), w: TW, h: TH, town: [ox, oy, W, H], walk };
+  const map = { file: save(`${bucket}/${entry.key}.png`, scale(img, K)), w: TW, h: TH, town: [ox, oy, W, H], walk };
+  if (entry.scene) map.scene = compileSceneGeometry(map, entry.scene);
+  return map;
 }
 
 // ---- object events: overworld trainers and the legendaries --------------------------------------
@@ -335,7 +338,7 @@ function bakeEffect(key, file, frameW) {
 
 const source = fetchDecomp();
 rmSync(OUT, { recursive: true, force: true });
-const manifest = { edition: EDITION, source, scale: K, walkVer: 2, sceneVer: 1, towns: {}, locations: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
+const manifest = { edition: EDITION, source, scale: K, walkVer: 2, sceneVer: 2, towns: {}, locations: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
 
 const layouts = JSON.parse(text("data/layouts/layouts.json")).layouts.filter((l) => l.id);
 for (const town of ed.towns) { manifest.towns[town.key] = { name: town.name, ...bakeMap(town, layouts, "towns") }; process.stdout.write("."); }

@@ -22,12 +22,49 @@ export function sparseMapPaths(layouts, edition = ed) {
 }
 
 export function assertRequiredMapWalks(manifest, edition = ed) {
+  const strictScenes = Number(manifest?.sceneVer) >= 2;
   for (const [bucket, entries] of [["towns", edition.towns ?? []], ["locations", edition.locations ?? []]]) {
     for (const entry of entries) {
       const map = manifest?.[bucket]?.[entry.key];
       if (!map) throw new Error(`baked map missing: ${bucket}.${entry.key}`);
       if (!Array.isArray(map.walk) || map.walk.length === 0) {
         throw new Error(`baked map walk component is empty: ${bucket}.${entry.key}`);
+      }
+      if (!strictScenes || !entry.scene) continue;
+      if (map.scene?.kind !== entry.scene.kind) {
+        throw new Error(`compiled scene missing: ${bucket}.${entry.key}.${entry.scene.kind}`);
+      }
+      const walk = new Set(map.walk.map(([x, y]) => `${x},${y}`));
+      for (const name of Object.keys(entry.scene.anchors ?? {})) {
+        if (!map.scene.anchors?.[name]) {
+          throw new Error(`compiled scene anchor missing: ${bucket}.${entry.key}.${name}`);
+        }
+      }
+      for (const [name, anchor] of Object.entries(map.scene.anchors ?? {})) {
+        if (!walk.has(`${anchor.x},${anchor.y}`)) {
+          throw new Error(`compiled scene anchor is not walkable: ${bucket}.${entry.key}.${name}`);
+        }
+      }
+      for (const name of Object.keys(entry.scene.zones ?? {})) {
+        if (!map.scene.zones?.[name]) {
+          throw new Error(`compiled scene zone missing: ${bucket}.${entry.key}.${name}`);
+        }
+      }
+      for (const [name, zone] of Object.entries(map.scene.zones ?? {})) {
+        const min = entry.scene.zones?.[name]?.min ?? 1;
+        if (!Array.isArray(zone) || zone.length < min || zone.some(({ x, y }) => !walk.has(`${x},${y}`))) {
+          throw new Error(`compiled scene zone is invalid: ${bucket}.${entry.key}.${name}`);
+        }
+      }
+      for (const name of Object.keys(entry.scene.effects ?? {})) {
+        if (!map.scene.effects?.[name]) {
+          throw new Error(`compiled scene effect missing: ${bucket}.${entry.key}.${name}`);
+        }
+      }
+      for (const [name, effectSpec] of Object.entries(map.scene.effects ?? {})) {
+        if (!walk.has(`${effectSpec.base?.x},${effectSpec.base?.y}`)) {
+          throw new Error(`compiled scene effect anchor is not walkable: ${bucket}.${entry.key}.${name}`);
+        }
       }
     }
   }

@@ -13,7 +13,7 @@ These core rules govern the overworld and are kept consistent across enhancement
 
 ## Placement & Camera
 
-- Shared `field.js` `placeCast(list, map, seed, { demo, strict })` hashes each entity's address (`seed` uses `spaceId` for linked worktrees so worktrees stay distinct) into `map.walk` inside `map.town`, reserving verified tiles for every agent Pokémon (plus adjacent `trainerSpot`, `battleTrainerSpot`, `wildSpot`, and BFS-collected `subSpots`) and every townsperson (plus `trainerSpot`/optional `koSpot`). `placePastures()` repeats strict placement on additional pages for dense Sanctuary herds; every rendered entity tile is unique and walkable.
+- Shared `field.js` `placeCast(list, map, seed, { demo, strict })` hashes each entity's address (`seed` uses `spaceId` for linked worktrees so worktrees stay distinct) into `map.walk` inside `map.town`, reserving verified tiles for every agent Pokémon (plus adjacent `trainerSpot`, `battleTrainerSpot`, `wildSpot`, BFS-collected `subSpots`, and one distinct `subWildSpots[i]` per working sub-agent) and every townsperson (plus `trainerSpot`/optional `koSpot`). An active parent/sub encounter requires complete, non-aliasing placement or returns the parent in `overflow`; it never reuses a trainer/party tile or silently drops a required attacker. `reserveAnchor()`, `reserveZone()`, and `disjointWalkPaths()` support scene planning. `placePastures()` repeats strict placement on additional pages for dense Sanctuary herds; every rendered entity tile is unique and walkable.
 - Camera centers on the focused person/target (`me`), clamping to map bounds and gliding with a `700 ms` `ease-out` transition on `left`/`top`.
 - Ground entities (and the grounded player trainer) sort by `y` so lower sprites overlap upper ones cleanly; the Fly bird renders above ground entities during flights.
 
@@ -21,13 +21,14 @@ These core rules govern the overworld and are kept consistent across enhancement
 
 - **Single player trainer:** Agents appear as Pokémon alone on the map; a single player trainer (`herdrmon.trainerGender`, `"brendan"` or `"may"` in `Options`) travels to the focused agent Pokémon or focused townsperson (`shell`).
 - **Game color (`Emerald` / `Ruby` / `Sapphire`):** `playerLook()` dresses Brendan/May from the user's chosen `herdrmon.trainerColor` (`"green"`, `"red"`, or `"blue"`, default `"green"` for sprite-key compatibility, pickable in **Herdrmon ▾ → Game color**). The same preference drives dynamic Herdrmon chrome through `P.version*`; semantic status colors such as HP, working, and blocked stay fixed. When visiting a townsperson, the townsperson turns to face them when greeted.
-- **Same-map running, outdoor Fly, interior doors:** Switching to another agent or townsperson on the same map runs a shortest-path `bfsPath()` over `walkSet` (preferring paths around `entityTiles` occupied by other Pokémon and townsfolk, falling back to plain `walkSet` if a chokepoint is blocked) using the `*_run_*` sheets (`~125 ms/tile`, capped around 2s). Because `town.walk` excludes `ltype === 0` Layer-1 foreground overhangs (roofs, tree tops, bushes, behind-signs) and disconnected water/cliff pockets, the trainer never walks over buildings, trees, signs, or water. `sceneTransitionMode()` plays Fly only when both old and new maps are outdoors. Entering, leaving, or moving across disconnected tiles in Gym, Center, Lab, Mart, and Arena interiors snaps to the doorway destination without rendering the Fly bird.
+- **Same-map running, outdoor Fly, interior doors:** Switching to another agent or townsperson on the same map runs a shortest-path `bfsPath()` over `walkSet` (preferring paths around `entityTiles` occupied by other Pokémon and townsfolk, falling back to plain `walkSet` if a chokepoint is blocked) using the `*_run_*` sheets (`~125 ms/tile`, capped around 2s). Because `town.walk` excludes `ltype === 0` Layer-1 foreground overhangs (roofs, tree tops, bushes, behind-signs) and disconnected water/cliff pockets, the trainer never walks over buildings, trees, signs, or water. `sceneTransitionMode()` plays Fly only when both old and new maps are outdoors. Entering, leaving, or moving across disconnected tiles in Gym, Center, House, Lab, Mart, and Arena interiors snaps to the doorway destination without rendering the Fly bird.
 - **Townsfolk Fly-In & Fly-Out (`syncTownsfolkFlies()`, `renderTownspersonFly()`):** When a townsperson (`kind === "shell"`) appears in or leaves the currently viewed space (opening/closing a shell pane, or converting between shell and agent), `World` plays the `1650 ms` Gen 3 Fly animation (`effects.fly_bird`): swooping down from the upper-right to drop off arriving townsfolk, or swooping in to pick up departing townsfolk and flying off toward the upper-left. Space switches reset `prevTownsfolk` without flying pre-existing residents.
 
 ## Pokémon, Wild, Crashed KO & Sub-agent Rendering
 
 - **Facing direction (`icon()` `face`):** Agent Pokémon and sub-agents face their wild Pokémon opponent when `working` (and the wild Pokémon faces back toward the partner), or else face the player trainer (`Brendan`/`May` when grounded, else `trainerSpot`).
 - **Working agent:** `tryAgentAnchor()` places `wildSpot` first with horizontal battle-lane preference (`[±2, 0]` with an unobstructed midpoint tile, falling back to `[±1, 0]`, diagonals, and vertical tiles), and computes separate idle (`trainerSpot`, always preferring the same horizontal row `[±1, 0]` like townsfolk) and fighting (`battleTrainerSpot`, horizontal behind the Pokémon when open, stepping above `[0, -1]` only when left and right are blocked by walls/battle) trainer spots so Brendan/May runs between them when battles start and finish. The partner Pokémon hops (`shouldHop` = `"fast"`, `260 ms` period) and renders the exact same deterministic type attack (`pickAttack()` + `renderAttack()` at `1.6×–1.9×` scale with `#303030` outline, `minSize: 7`, `minOpacity: 0.4`, horizontal mirroring or vertical transposition) aimed at the fast-hopping wild Pokémon (`pick(X.wild, "${p.address}:${minute}")`) in animated `tall_grass`, plus a pulsing impact cross-flash on the opponent. If `isShiny("wild:" + wildKey, shinyOdds())` is true, the wild sprite uses its shiny variant and `shinySparkle()`.
+- **Working sub-agent:** Every working party member attacks independently from its verified `subSpot` toward its own reserved, verified `subWildSpot`; target species/move IDs are keyed by the sub-agent address. Idle/done/blocked sub-agents render without attack effects. A working sub-agent activates encounter placement even when its parent is idle.
 - **Blocked agent:** `!` (`exclamation`) bobs above the Pokémon; partner hops (`540 ms`) when focused; `observe()` queues `"<SPECIES> is waiting for your command…"`.
 - **Done agent:** `♥` (`heart`) and `sparkle` frames `2↔3` render on the Pokémon; `observe()` increments `herdrmon.levels` on `working → done | idle` and queues level-up + evolution messages (`MSG_MS = 5000`, capped to 4 messages).
 - **Idle agent:** Static Pokémon + floating/fading `zZz` (synced with the left-panel card); plain shells render as townsfolk walkers.
@@ -47,24 +48,36 @@ Computed by `weather(list)` across **all** agents in every space:
 - **Rain (`blocked >= 2`, takes precedence over drought):** Blue tint + falling rain drops + animated `kyogre` in the bottom-right.
 - **Rayquaza flyover (`this.ray`):** Triggered automatically when `wasBusy && !busy && blocked === 0`, or manually via `herdrmon.rayquaza`. Overlays a dark sky (`#06101c68`) and glides `front(X, "rayquaza", 64 * D)` across the sky in `6500 ms` while queuing `"RAYQUAZA flew across the sky. The weather cleared!"`.
 
-## Activity & Interaction Scenes (`scenes.js`)
+## Activity & Interaction Scenes (`scenes.js`, `scene-choreography.js`)
 
-- `sceneForPerson()` first accepts an explicit `herdrmon.scene` label (`town`, `route`, `gym`,
-  `center`, `lab`, `mart`, `arena`, `legends`), then maps explicit `herdrmon.activity` or specific
-  name/title words (tests/CI/review → Gym, compaction/recovery/failure → Center,
-  reading/search/research → Lab, install/setup/configure → Mart). Generic status alone stays in
-  the assigned town.
+- `sceneSignal()` first accepts an explicit `herdrmon.scene` label (`town`, `route`, `gym`,
+  `center`, `house`, `lab`, `mart`, `arena`, `legends`), then maps explicit
+  `herdrmon.activity` or specific name/title words (tests/CI/review → Gym,
+  compaction/recovery/failure → Center, explicit idle/rest/sleep → House,
+  reading/search/research → Lab, install/setup/configure → Mart). House words win mixed fallback
+  titles such as `rest after review`; title-only `idle` and generic status remain in the assigned
+  town. The signal includes its cue and source; `sceneForPerson()` remains the string wrapper.
 - `herdrmon.interaction=challenge:<group>` and `arbitrate:<group>` bind actors across the regional
-  cast; two challengers plus an arbitrator select Sootopolis Legends, while three challengers
-  select Battle Arena. Sub-agent names containing reviewer/challenger or arbiter/judge provide a
-  conservative fallback. `hc label <terminal> herdrmon.scene=gym` is the supported explicit path.
-- `World.stableScene()` debounces map switches for 300 ms, selects the corresponding baked
-  `X.art.locations` map (`route` → `route117`), and gives travel logic a stable map key.
-  `X.locations[].interior` marks Gym, Center, Lab, Mart, and Arena; `sceneTransitionMode()` returns
-  `same`, `door`, or `fly` so no interior transition renders Fly.
-  This is intentionally the generic foundation, not completion of issue #18: Gym Leader facing,
-  Center healing-machine balls, idle-house roaming, sub-agent attack rendering, and co-rendered
-  Arena/Legends participant and legendary standoffs are deferred.
+  cast through identity-preserving descriptors (`rootAddress`, `source`, role, group). Exactly two
+  challengers plus one arbitrator select Sootopolis Legends; three or more challengers select Battle
+  Arena only when the focused root owns a challenger. Working sub-agent names containing
+  reviewer/challenger or arbiter/judge provide a conservative fallback; multiple child groups are
+  ambiguous and do not auto-select.
+- `World.stableScene()` debounces map switches for 300 ms while retaining the complete resolved
+  participant binding, selects the corresponding baked `X.art.locations` map (`route` → `route117`),
+  and gives travel logic a stable map key. `X.locations[].interior` marks Gym, Center, House, Lab,
+  Mart, and Arena; `sceneTransitionMode()` returns `same`, `door`, or `fly`.
+- The pure `compileSceneGeometry()` / `planScene()` / `sceneFrame()` pipeline keeps geometry and cue
+  policy in edition data and the generated manifest. Gym uses Roxanne's pinned walk base plus
+  adjacent platform tiles; Center keeps Nurse/effect bases on the first verified counter-front
+  floor tile while applying visual offsets to the pinned post/machine; House reserves disjoint
+  rest/roam paths; Arena places every grouped challenger and optional neutral arbitrator with one
+  focused-side player; Legends maps the two challengers and arbitrator to identity-labeled
+  Groudon/Kyogre/Rayquaza roles on a footprint-safe walk run with one observer.
+- Gym, Center, House, Lab, Mart, Arena, and Legends disable ordinary wild encounters. Required
+  choreography that cannot place every actor fails closed to the assigned town rather than
+  duplicating or omitting participants. Legends suppresses region weather overlays so role
+  legendaries never duplicate weather Groudon/Kyogre/Rayquaza.
 
 ## Route 117 Sanctuary (`sanctuary.js`, `sanctuary-model.js`)
 
@@ -82,7 +95,7 @@ Computed by `weather(list)` across **all** agents in every space:
 
 ## Animation Gating (`kit.js`)
 
-`animOn("world")` requires all three: `shared("herdrmon.animations") !== false`, `window()?.visible !== false`, and `blockShown("world")` (not hidden via `layout.toggle`). When false, sprites, rain, emotes, sparkles, and camera transitions render as static frames with zero running loops.
+`animOn("world")` requires all three: `shared("herdrmon.animations") !== false`, `window()?.visible !== false`, and `blockShown("world")` (not hidden via `layout.toggle`). When false, sprites, rain, emotes, sparkles, camera transitions, Center balls, House roaming, and Rayquaza arbitration render as deterministic static frames with zero running loops. The existing bounded `420 ms` world timer requests scene redraws only while a visible animated plan reports `motionActive`; demo/check/hidden paths do not run the choreography ticker.
 
 ## Pane Modes & Overworld Speech Bubbles (`options.js`, `world.js`, `speech.js`)
 
