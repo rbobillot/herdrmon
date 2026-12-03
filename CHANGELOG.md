@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.1](https://github.com/rbobillot/herdrmon/compare/v0.19.0...v0.19.1) (2026-12-03)
+
+
+### Fixes
+
+* render and showcase activity scenes ([#85](https://github.com/rbobillot/herdrmon/issues/85)) ([e9a6ab3](https://github.com/rbobillot/herdrmon/commit/e9a6ab3bda054ec9658a15a9c464e708450d1896))
+
 ## [0.19.0](https://github.com/rbobillot/herdrmon/compare/v0.18.1...v0.19.0) (2026-12-03)
 
 
