@@ -73,7 +73,7 @@ test("art schema validation requires every declared scene map and the managed re
     ],
   };
   const schema = [
-    "iconShiny", "iconCols", "walkVer", "brendan_red", '"sceneVer":2', '"locations":',
+    "iconShiny", "iconCols", "walkVer", "brendan_red", '"sceneVer":3', '"locations":',
     "fly_bird", '"file":"locations/route117.png"', '"file":"locations/gym.png"',
     '"file":"locations/house.png"', '"scene":{"kind":"gym","choreography":true',
     '"scene":{"kind":"house","choreography":true', "pinned-revision",

@@ -38,6 +38,7 @@ export default {
       key: "gym",
       name: "RUSTBORO GYM",
       layout: "LAYOUT_RUSTBORO_CITY_GYM",
+      compact: true,
       interior: true,
       scene: {
         kind: "gym",
@@ -52,6 +53,7 @@ export default {
       key: "center",
       name: "POKéMON CENTER",
       layout: "LAYOUT_POKEMON_CENTER_1F",
+      compact: true,
       interior: true,
       scene: {
         kind: "center",
@@ -76,6 +78,7 @@ export default {
       key: "house",
       name: "REST HOUSE",
       layout: "LAYOUT_HOUSE_WITH_BED",
+      compact: true,
       interior: true,
       scene: {
         kind: "house",
@@ -92,6 +95,7 @@ export default {
       key: "lab",
       name: "PROF. BIRCH'S LAB",
       layout: "LAYOUT_LITTLEROOT_TOWN_PROFESSOR_BIRCHS_LAB",
+      compact: true,
       interior: true,
       scene: { kind: "lab", allowEncounters: false },
     },
@@ -99,6 +103,7 @@ export default {
       key: "mart",
       name: "POKé MART",
       layout: "LAYOUT_MART",
+      compact: true,
       interior: true,
       scene: { kind: "mart", allowEncounters: false },
     },
@@ -106,6 +111,7 @@ export default {
       key: "arena",
       name: "BATTLE ARENA",
       layout: "LAYOUT_BATTLE_FRONTIER_BATTLE_ARENA_BATTLE_ROOM",
+      compact: true,
       interior: true,
       scene: {
         kind: "arena",
@@ -123,6 +129,7 @@ export default {
       key: "legends",
       name: "SOOTOPOLIS · LEGENDS",
       layout: "LAYOUT_SOOTOPOLIS_CITY_LEGENDS_BATTLE",
+      compact: true,
       scene: {
         kind: "legends",
         choreography: true,

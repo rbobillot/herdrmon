@@ -127,7 +127,9 @@ herdr-app do layout.switch '{"name":"main"}' &&
   `Frame N` floating window or a tab, with crisp Kitty graphics, save states, rewind, speed
   control, and automatic soundtrack pause/resume.
 
-![Full demo: Split mode, Overworld-only speech bubbles & Reply…, Options, Sprites, Town Map, Sanctuary, Emulator, and Rayquaza](docs/demo.gif)
+![Activity scene demo: Gym Leader battle, Pokémon Center healing, Rest House, Battle Arena, and Legends arbitration](docs/scenes.gif)
+
+![Full demo: Split mode, Overworld-only speech bubbles & Reply…, Options, Sprites, Town Map, Sanctuary, Emulator, activity scenes, and Rayquaza](docs/demo.gif)
 
 ![Overworld-only mode (Hidden panes) with live agent & townsfolk speech bubbles](docs/overworld.png)
 
@@ -143,9 +145,10 @@ herdr-app do layout.switch '{"name":"main"}' &&
 
 ![Hoenn Town Map (Fly) with space status pins and worktrees](docs/fly.png)
 
-> Screenshots and the GIFs use the layout's built-in demo cast (`demo: true`) and an isolated
-> temporary fixture repository rather than real projects; `tools/screenshots.sh` retakes them in
-> your Herdr window and restores your layout, selected space, panel state, and frame.
+> Screenshots and the GIFs use the layout's built-in demo cast (`demo: true`), static scene
+> fixtures, and an isolated temporary repository rather than real projects or terminal labels;
+> `tools/screenshots.sh` retakes them in your Herdr window and restores your layout, selected
+> space, panel state, and frame.
 > See [DESIGN.md](DESIGN.md) for the full mapping, [RECIPE.md](RECIPE.md) for the layout brief,
 > [docs/wiki/](docs/wiki/index.md) for codebase docs, and [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
 

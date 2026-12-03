@@ -12,6 +12,7 @@ import { pick } from "./kit.js";
 import { SHINY_ODDS, isShiny } from "./shiny.js";
 import { assignTowns, whereOf } from "./spaces.js";
 import { monLabel } from "./editions/pokedex.js";
+import { demoCacheKey, demoSceneCast } from "./demo-scenes.js";
 
 export const START_LEVEL = 5;
 export const shinyOdds = () => {
@@ -143,8 +144,11 @@ const _lastAgents = new Map();
 const _crashedFallback = new Map();
 
 /** Everyone, for one space or all of them. */
-export function cast(X, { space = null, demo = false } = {}) {
-  if (demo) return (_demoCastCache[X.key] ??= demoCast(X));
+export function cast(X, { space = null, demo = false, demoScene = null } = {}) {
+  if (demo) {
+    const key = demoCacheKey(X.key, demoScene);
+    return (_demoCastCache[key] ??= demoSceneCast(demoCast(X), demoScene));
+  }
   const lv = levels(), ov = customPartners(), odds = shinyOdds(), tabSpace = {}, tabs = {}, all = spaces(), paneById = {}, termByAddr = {};
   for (const s of all) for (const t of s.tabs) { tabSpace[t.id] = s; tabs[t.id] = t; }
   const ps = panes(), ts = terminals(), allAgents = agents();
