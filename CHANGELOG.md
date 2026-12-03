@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/rbobillot/herdrmon/compare/v0.19.1...v0.20.0) (2026-12-03)
+
+
+### Features
+
+* add Sootopolis demo, Fly destination, UX polish, and updated demo media ([#88](https://github.com/rbobillot/herdrmon/issues/88)) ([6cb6850](https://github.com/rbobillot/herdrmon/commit/6cb68501efc8b217a5bc524325bc7c6277d87c3e))
+
 ## [0.19.1](https://github.com/rbobillot/herdrmon/compare/v0.19.0...v0.19.1) (2026-12-03)
 
 
