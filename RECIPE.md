@@ -109,16 +109,17 @@ Top to bottom:
   (`window()?.visible === false`), or the `world` block is toggled off, every sprite stands still
   with no animation loops running.
 - **Sub-agents** (`terminals()` with a `parent`) are the trainer's other Pokémon, up to 8 around it,
-  species hashed from their address.
+  species hashed from their address. Every working sub-agent attacks from its verified party tile
+  toward its own distinct reserved wild target; non-working party members do not attack.
 - **Activity scenes**: `scenes.js` resolves explicit `terminals()[].labels`
   (`herdrmon.scene`, `herdrmon.activity`, `herdrmon.interaction`) and specific title/name words.
   Ordinary working/done/blocked/idle agents remain in their assigned town; specific signals select
-  seven baked maps (Route 117, Gym, Center, Lab, Mart, Arena, Sootopolis). Use
+  eight baked maps (Route 117, Gym, Center, Rest House, Lab, Mart, Arena, Sootopolis). Use
   `hc label <terminal> herdrmon.scene=gym`; interaction labels are
   `challenge:<group>` / `arbitrate:<group>`. `sceneTransitionMode()` reserves Fly for outdoor map
-  changes; Gym, Center, Lab, Mart, and Arena enter/exit without flying indoors. The generic
-  foundation does not yet implement Gym Leader facing, Center machine balls, idle-house roaming,
-  sub-agent attack effects, or co-rendered Arena/Legends participant and legendary standoffs.
+  changes; interiors enter/exit without flying indoors. Edition-driven choreography co-renders the
+  verified Gym Leader face-off, Center machine cues, House rest/roam paths, all Arena participants,
+  and identity-preserving Groudon/Kyogre/Rayquaza arbitration without ordinary scene encounters.
 - **Shells are townsfolk**, dressed for what runs: a hiker builds (cargo, npm, make…), a scientist
   tests (vitest, pytest…), an artist edits (nvim, emacs…), a fisherman watches logs (tail, htop…), a
   sailor runs docker/kubectl/ssh, a cameraman git/lazygit, Nurse Joy any `doctor`.
@@ -176,6 +177,7 @@ Top to bottom:
   - `party.js`: `PartyHead` (`party-head`) and `Party` (`party`);
   - `world.js`: the overworld, levels and weather;
   - `scenes.js`: pure activity / interaction → location resolution;
+  - `scene-choreography.js`: pure edition geometry compilation, reservations, facing, and static/animated scene phases;
   - `field.js`: pure collision-safe placement, multi-pasture paging, and BFS shared by World/Sanctuary;
   - `history.js` + `history-model.js`: visible-only, read-only SAVE journal and pure Git graph parsing;
   - `panels.js`: versioned per-space utility-panel state;
@@ -217,8 +219,9 @@ Top to bottom:
   `.cache/` and bakes `mods/herdrmon/art/emerald/`: each town as one PNG from its tilesets,
   metatiles and map layout (plus its walkable grid and town rectangle), overworld sheets, party
   icons and battle sprites recoloured with the game's palettes, the 20 text window frames, field
-  effects (`!`, heart, sparkle, tall grass), 12 towns plus seven location maps with asserted
-  non-empty walk components (`sceneVer: 1`), and `manifest.js` listing them.
+  effects (`!`, heart, sparkle, tall grass), 12 towns plus eight location maps with asserted
+  non-empty walk components and compiled scene anchors/zones (`sceneVer: 2`), and `manifest.js`
+  listing them.
   `tools/editions/emerald.mjs` derives sparse map directories from upstream `layouts.json` metadata
   and includes the primary building tileset used by interiors.
   says where each piece is in the decompilation. `tools/music-index.mjs` maps the edition's tracklist
@@ -314,7 +317,8 @@ Top to bottom:
 - `Frame N` changes the frame around the terminal, the sign and the message box together.
 - Files, Changes, and Git open/close beside the terminal from both bar controls and keys, remember
   the choice independently per space, and Git performs no execution while hidden.
-- The seven scene maps and Route 117 Sanctuary bake with non-empty walk grids; dense Sanctuary
-  casts page without overlapping entity tiles.
+- The eight scene maps and Route 117 Sanctuary bake with non-empty walk grids; compiled actor/effect
+  anchors and zones validate, invalid scene plans fail closed, and dense Sanctuary casts page
+  without overlapping entity tiles.
 - With a soundtrack indexed, ⏯ plays, the track name advances on its own, and leaving the layout
   stops the `herdrmon-music` terminal.

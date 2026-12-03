@@ -14,7 +14,7 @@ level each.** No Herdr concept gets two meanings, so new features always know wh
 | finished task (working → done/idle) | +1 level, from Lv. 5; evolutions at the game's levels | long sessions *visibly grow up* |
 | sub-agent (`terminals()[].parent`) | another Pokémon of that party, sent out | an orchestrator stands with its team on walkable neighbor tiles around it |
 | plain shell | townsperson, dressed for what runs in it | hiker = build, scientist = tests, artist = editor, fisherman = logs, sailor = docker/ssh, nurse = any `doctor`; flies in/out via Gen 3 Fly, faces Brendan/May when visited, and shows head-level job bubbles (`...` working, green `✓` success, `!` failure, none when idle) |
-| explicit terminal activity / scene label | route or building scene | `terminals()[].labels` (`herdrmon.activity` / `herdrmon.scene`) selects one of the baked Route 117, Gym, Center, Lab, Mart, Arena, or Sootopolis maps without changing the space→town assignment |
+| explicit terminal activity / scene label | route or building scene | `terminals()[].labels` (`herdrmon.activity` / `herdrmon.scene`) selects one of the baked Route 117, Gym, Center, Rest House, Lab, Mart, Arena, or Sootopolis maps without changing the space→town assignment |
 | Files / Changes / Git utility | BAG / POKéNAV / SAVE journal | one hidden side panel remembered per space; Files/Changes are Herdr's keep-alive mods and SAVE is Herdrmon's bounded read-only graph |
 | settled tab (`tab.settle`) | Pokémon in Bill's PC box (future) | put away, still alive |
 | all agents together | the region's weather | see legendaries |
@@ -42,23 +42,30 @@ Weather is global, computed from every agent at once, so it reads as "how is my 
 Each needs a signal; the ones marked *hook* need the optional activity integration (a Claude Code
 hook / OpenCode plugin writing `~/.local/state/herdrmon/<terminal>.json`, like World of Codecraft's).
 
-1. **Activity scenes**: the generic resolver and seven baked maps now accept explicit
+1. **Activity scenes**: the generic resolver and eight baked maps accept explicit
    `hc label <terminal> herdrmon.scene=gym` / `herdrmon.activity=research` signals (with specific
-   title/name words as fallback), while ordinary statuses stay in town. Remaining choreography:
+   title/name words as fallback), while ordinary statuses stay in town. Gym, Center, Rest House,
+   Arena, and Legends use edition-compiled, collision-safe choreography; working sub-agents have
+   distinct reserved wild targets and independent attacks. Future mechanics:
    reading/searching = walking through tall grass; editing = battle
    turns (each successful edit is a hit, 4 hits and the wild Pokémon faints, a ball wobbles: caught);
-   failed tools = it hits back (HP drops; a streak gives **PSN/BRN**); compaction = walking into the
-   **Pokémon Center** (the healing machine's balls light up, HP and PP restored: context is PP);
+   failed tools = it hits back (HP drops; a streak gives **PSN/BRN**); the current Center machine
+   cues compaction/recovery/failure visually, while persistent HP/PP restoration remains future work;
    `git commit` = "SAVING… DON'T TURN OFF THE POWER."; `git push` = a Wingull/Pelipper flies the mail away.
-2. **Gyms**: test/CI/review signals now select the baked Gym scene; still to add: facing the town's
-   Gym Leader (Roxanne in Rustboro…), pass = a badge
+2. **Gyms**: test/CI/review signals select the baked Gym scene, where the focused partner and the
+   single player trainer face the town's Gym Leader (Roxanne fallback). Still to add: pass = a badge
    (the top bar shows the 8 badges, earned per day), fail = "TORCHIC fainted!" and a walk to the Pokémon Center.
-   Sub-agents named like reviewers/challengers (review, critic, challenger) = a **double battle** against their parent.
-3. **Pokémon & townsfolk interacting** (*hook*): explicit challenge/arbitrate groups now select
-   Arena/Legends maps; still to add co-rendered participant face-offs and the
-   Groudon/Kyogre/Rayquaza arbitration standoff. An agent sending to another (`hc send`) = both
+   Working sub-agents named like reviewers/challengers or arbiters feed the same conservative
+   grouped-interaction cardinality rules as explicit labels.
+3. **Pokémon & townsfolk interacting** (*hook*): explicit challenge/arbitrate groups select
+   Arena/Legends maps and co-render every grouped challenger, optional neutral arbitrators, one
+   focused-side player trainer, or the identity-preserving Groudon/Kyogre/Rayquaza standoff.
+   An agent sending to another (`hc send`) = both
    Pokémon face each other with a speech bubble (and the message box shows the first line).
-4. **Roaming & travel**: Brendan/May already runs along walkable tiles within a town and uses Gen 3 Fly across towns; idle Pokémon and townsfolk can wander along `town.walk` near the Mart, Pokémon Center, or tall grass without stepping over buildings or signs.
+4. **Roaming & travel**: Brendan/May runs along walkable tiles within a town and uses Gen 3 Fly
+   across outdoor maps. Explicit idle/rest/sleep uses a real baked bedroom where the focused partner
+   rests and idle sub-agents alternate deterministic collision-safe rest/roam paths; generic idle
+   remains in town. Broader townsperson wandering remains future work.
 5. **Bill's PC**: settled tabs' agents in boxes (Box = space), with the box wallpapers.
 6. **START menu** overlay (ctrl-shift-enter): POKéDEX (every agent you ever ran: `knownAgents()`), POKéMON,
    BAG, POKéNAV (spaces), *your name* (stats: tasks today, badges), SAVE, OPTION (frame type, text speed = animations on/off).

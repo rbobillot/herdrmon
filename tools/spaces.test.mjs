@@ -21,6 +21,7 @@ const panelsModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "p
 const historyModelModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "history-model.js");
 const scenesModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "scenes.js");
 const fieldModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "field.js");
+const sceneChoreographyModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "scene-choreography.js");
 const sanctuaryModelModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "sanctuary-model.js");
 
 test("utility panels normalize legacy state, toggle per space, and prune only explicit live ids", async () => {
@@ -84,6 +85,23 @@ test("scene resolver keeps ordinary work in town and handles explicit scenes and
   assert.equal(S.sceneForPerson(person("a", "run unit tests", { "herdrmon.scene": "lab" })), "lab");
   assert.equal(S.sceneForPerson(person("a", "ordinary coding")), "town");
   assert.equal(S.sceneForPerson(person("a", "finished", {}, "Agent", "done")), "town");
+  assert.equal(S.sceneForPerson(person("a", "idle")), "town");
+  assert.equal(S.sceneForPerson(person("a", "rest after review")), "house");
+  assert.deepEqual(S.sceneSignal(person("a", "ordinary coding", { "herdrmon.activity": "idle" })), {
+    id: "house", cue: "rest", source: "activity",
+  });
+  assert.deepEqual(S.sceneSignal(person("a", "failed", { "herdrmon.scene": "center" })), {
+    id: "center", cue: "failure", source: "explicit",
+  });
+  assert.deepEqual(S.sceneSignal(person("a", "compaction", {
+    "herdrmon.scene": "center",
+    "herdrmon.activity": "failure",
+  })), {
+    id: "center", cue: "failure", source: "explicit",
+  });
+  assert.deepEqual(S.sceneSignal(person("a", "ordinary coding", { "herdrmon.scene": "center" })), {
+    id: "center", cue: "recovery", source: "explicit",
+  });
 
   const legends = [
     person("a", "review", { "herdrmon.interaction": "challenge:g1" }),
@@ -91,12 +109,25 @@ test("scene resolver keeps ordinary work in town and handles explicit scenes and
     person("c", "judge", { "herdrmon.interaction": "arbitrate:g1" }),
   ];
   assert.equal(S.resolveScene(legends, { focusedAddress: "a" }).id, "legends");
+  assert.deepEqual(S.resolveScene(legends, { focusedAddress: "a" }).challengers.map((p) => p.rootAddress), ["a", "b"]);
   const arena = [
     ...legends.slice(0, 2),
     person("d", "critic", { "herdrmon.interaction": "challenge:g1" }),
   ];
   assert.equal(S.resolveScene(arena, { focusedAddress: "a" }).id, "arena");
   assert.equal(S.resolveScene(arena, { focusedAddress: "outside" }).id, "town");
+  assert.equal(S.resolveScene([
+    ...legends,
+    person("d", "judge", { "herdrmon.interaction": "arbitrate:g1" }),
+  ], { focusedAddress: "a" }).id, "gym");
+  assert.equal(S.resolveScene(arena, { focusedAddress: "c" }).id, "town");
+  assert.equal(S.resolveScene([
+    person("a", "review", {
+      "herdrmon.scene": "lab",
+      "herdrmon.interaction": "challenge:g1",
+    }),
+    ...legends.slice(1),
+  ], { focusedAddress: "a" }).id, "lab");
 
   const fallback = person("parent", "coordinate", {}, "Agent", "working");
   fallback.subs = [
@@ -105,6 +136,13 @@ test("scene resolver keeps ordinary work in town and handles explicit scenes and
     { address: "s3", name: "judge", status: "working", labels: {} },
   ];
   assert.equal(S.resolveScene([fallback], { focusedAddress: "parent" }).id, "legends");
+  fallback.subs[2].status = "idle";
+  assert.equal(S.resolveScene([fallback], { focusedAddress: "parent" }).id, "town");
+  fallback.subs = [
+    { address: "s1", name: "challenger", status: "working", labels: { "herdrmon.interaction": "challenge:g1" } },
+    { address: "s2", name: "opponent", status: "working", labels: { "herdrmon.interaction": "challenge:g2" } },
+  ];
+  assert.equal(S.resolveScene([fallback], { focusedAddress: "parent" }).id, "town");
 
   assert.equal(S.sceneTransitionMode(
     { spaceId: "a", mapKey: "petalburg", interior: false },
@@ -121,6 +159,10 @@ test("scene resolver keeps ordinary work in town and handles explicit scenes and
   assert.equal(S.sceneTransitionMode(
     { spaceId: "a", mapKey: "gym", interior: true },
     { spaceId: "a", mapKey: "center", interior: true },
+  ), "door");
+  assert.equal(S.sceneTransitionMode(
+    { spaceId: "a", mapKey: "center", interior: true },
+    { spaceId: "a", mapKey: "house", interior: true },
   ), "door");
   assert.equal(S.sceneTransitionMode(
     { spaceId: "a", mapKey: "gym", interior: true },
@@ -157,6 +199,212 @@ test("shared placement keeps entities unique and uses additional real-map pastur
     assert.equal(new Set(page.reservedTiles).size, page.reservedTiles.size);
     for (const key of page.reservedTiles) assert.equal(page.walkSet.has(key), true);
   }
+
+  const subBattle = [{
+    kind: "agent",
+    address: "idle-parent",
+    status: "idle",
+    subs: [
+      { address: "working-a", status: "working" },
+      { address: "waiting", status: "idle" },
+      { address: "working-b", status: "working" },
+    ],
+  }];
+  const battle = F.placeCast(subBattle, map, "sub-battle", { strict: true });
+  const battleSpot = battle.out["idle-parent"];
+  const targets = battleSpot.subWildSpots.filter(Boolean);
+  assert.equal(targets.length, 2);
+  assert.equal(battleSpot.subWildSpots[1], null);
+  assert.equal(new Set(targets.map(({ x, y }) => `${x},${y}`)).size, targets.length);
+  for (const target of targets) {
+    const key = `${target.x},${target.y}`;
+    assert.equal(battle.walkSet.has(key), true);
+    assert.equal(battle.entityTiles.has(key), true);
+    assert.equal(battleSpot.subSpots.some((spot) => spot.x === target.x && spot.y === target.y), false);
+  }
+  const fullBattle = F.placeCast([{
+    ...subBattle[0],
+    address: "working-parent",
+    status: "working",
+  }], map, "full-battle", { strict: true });
+  const fullSpot = fullBattle.out["working-parent"];
+  const allTargets = [fullSpot.wildSpot, ...fullSpot.subWildSpots.filter(Boolean)];
+  assert.equal(allTargets.length, 3);
+  assert.equal(new Set(allTargets.map(({ x, y }) => `${x},${y}`)).size, allTargets.length);
+  const tinyActive = F.placeCast(subBattle, {
+    town: [0, 0, 2, 2],
+    walk: [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]],
+  }, "too-dense");
+  assert.deepEqual(Object.keys(tinyActive.out), []);
+  assert.deepEqual(tinyActive.overflow.map((p) => p.address), ["idle-parent"]);
+});
+
+test("scene choreography plans verified, unique actors and deterministic static frames", async () => {
+  assert.equal(fs.existsSync(sceneChoreographyModule), true, "scene-choreography.js must define pure scene plans");
+  const C = await import(pathToFileURL(sceneChoreographyModule));
+  const S = await import(pathToFileURL(scenesModule));
+  const gridMap = (w = 24, h = 14) => ({
+    town: [10, 20, w, h],
+    walk: Array.from({ length: w * h }, (_, i) => [10 + (i % w), 20 + Math.floor(i / w), 0]),
+  });
+  const focused = {
+    kind: "agent", address: "a", space: "s1", status: "idle", focused: true,
+    species: "treecko", subs: [
+      { address: "a-1", status: "idle", species: "ralts" },
+      { address: "a-2", status: "idle", species: "aron" },
+      { address: "a-3", status: "working", species: "wingull" },
+    ],
+  };
+  const compile = (spec) => {
+    const map = gridMap();
+    map.scene = C.compileSceneGeometry(map, spec);
+    return map;
+  };
+  assert.throws(() => compile({
+    kind: "overlap",
+    anchors: { left: [5, 5], right: [6, 5] },
+    footprints: { left: [2, 2], right: [2, 2] },
+  }), /footprints overlap/);
+  const allBasesWalk = (plan, map) => {
+    const walk = new Set(map.walk.map(([x, y]) => `${x},${y}`));
+    for (const actor of plan.actors) assert.equal(walk.has(`${actor.anchor.x},${actor.anchor.y}`), true, actor.id);
+    assert.equal(walk.has(`${plan.player.anchor.x},${plan.player.anchor.y}`), true, "player");
+    for (const effect of plan.effects) assert.equal(walk.has(`${effect.base.x},${effect.base.y}`), true, effect.id);
+  };
+  const noFootprintOverlap = (plan) => {
+    for (let i = 0; i < plan.footprints.length; i++) {
+      for (let j = i + 1; j < plan.footprints.length; j++) {
+        assert.equal(C.boundsOverlap(plan.footprints[i].bounds, plan.footprints[j].bounds), false,
+          `${plan.footprints[i].id} overlaps ${plan.footprints[j].id}`);
+      }
+    }
+  };
+
+  const gymMap = compile({
+    kind: "gym", allowEncounters: false,
+    anchors: { leader: [5, 2], player: [5, 3], partner: [4, 3] },
+    unique: ["leader", "player", "partner"],
+  });
+  const gym = C.planScene({
+    resolved: { id: "gym", cue: "verification" },
+    map: gymMap,
+    focusedPerson: focused,
+    townInfo: { leader: "roxanne" },
+  });
+  assert.deepEqual(gym.actors.map(({ id }) => id), ["focused-partner", "gym-leader"]);
+  assert.equal(gym.actors.find((actor) => actor.id === "focused-partner").face, "right");
+  assert.equal(gym.actors.find((actor) => actor.id === "gym-leader").face, "down");
+  assert.equal(gym.player.face, "up");
+  assert.equal(gym.allowEncounters, false);
+  allBasesWalk(gym, gymMap);
+  noFootprintOverlap(gym);
+
+  const centerMap = compile({
+    kind: "center", allowEncounters: false,
+    anchors: { nurse: [7, 4], partner: [6, 5], player: [8, 5], machineBase: [7, 4] },
+    unique: ["nurse", "partner", "player"],
+    effects: {
+      machineBalls: {
+        base: "machineBase",
+        offsets: [[-3, -1.5], [-2.2, -1.5], [-1.4, -1.5], [-0.6, -1.5], [0.2, -1.5], [1, -1.5]],
+      },
+    },
+  });
+  for (const [cue, expected] of [["recovery", 6], ["compaction", 2], ["failure", 6]]) {
+    const center = C.planScene({ resolved: { id: "center", cue }, map: centerMap, focusedPerson: focused });
+    const frame = C.sceneFrame(center, 5, false);
+    assert.equal(frame.effects.filter((effect) => effect.kind === "pokeball_glow" && effect.active).length, expected);
+    assert.equal(frame.effects.filter((effect) => effect.group === "failure" && effect.active).length, cue === "failure" ? 2 : 0);
+    assert.equal(frame.motionActive, false);
+    assert.equal(center.allowEncounters, false);
+    allBasesWalk(center, centerMap);
+    noFootprintOverlap(center);
+  }
+
+  const houseMap = compile({
+    kind: "house", allowEncounters: false,
+    anchors: { player: [2, 10] },
+    zones: {
+      rest: { rect: [2, 2, 2, 5], min: 4 },
+      roam: { rect: [6, 2, 10, 8], min: 24 },
+    },
+  });
+  const house = C.planScene({ resolved: { id: "house", cue: "rest" }, map: houseMap, focusedPerson: focused });
+  assert.equal(house.actors.length, 1 + focused.subs.length);
+  assert.equal(house.actors[0].mode, "rest");
+  assert.equal(house.actors.find((actor) => actor.id === "sub-a-3").path.length, 1);
+  const moving = house.actors.filter((actor) => actor.path.length > 1);
+  assert.ok(moving.length >= 1);
+  const pathKeys = moving.flatMap((actor) => actor.path.map(({ x, y }) => `${x},${y}`));
+  assert.equal(new Set(pathKeys).size, pathKeys.length);
+  assert.equal(C.sceneFrame(house, 0, false).motionActive, false);
+  assert.equal(C.sceneFrame(house, 1, true).motionActive, true);
+  allBasesWalk(house, houseMap);
+
+  const arenaPeople = [
+    { ...focused, labels: { "herdrmon.interaction": "challenge:g" } },
+    { ...focused, address: "b", space: "s2", species: "mudkip", focused: false, subs: [], labels: { "herdrmon.interaction": "challenge:g" } },
+    { ...focused, address: "c", space: "s3", species: "torchic", focused: false, subs: [], labels: { "herdrmon.interaction": "challenge:g" } },
+    { ...focused, address: "d", space: "s4", species: "ralts", focused: false, subs: [], labels: { "herdrmon.interaction": "arbitrate:g" } },
+  ];
+  const arenaResolved = S.resolveScene(arenaPeople, { focusedAddress: "a" });
+  const arenaMap = compile({
+    kind: "arena", allowEncounters: false,
+    zones: {
+      focused: { rect: [2, 2, 5, 10], min: 16 },
+      opposing: { rect: [15, 2, 5, 10], min: 16 },
+      neutral: { rect: [10, 2, 2, 10], min: 8 },
+      player: { rect: [0, 2, 1, 10], min: 4 },
+    },
+  });
+  const arena = C.planScene({ resolved: arenaResolved, map: arenaMap, focusedPerson: arenaPeople[0] });
+  assert.equal(arena.actors.length, arenaResolved.participants.length);
+  assert.equal(arena.actors.filter((actor) => actor.role === "challenge").length, 3);
+  assert.equal(arena.actors.filter((actor) => actor.role === "arbitrate").length, 1);
+  assert.equal(arena.player.id, "scene-player");
+  assert.equal(new Set(arena.actors.map((actor) => actor.person.address)).size, arena.actors.length);
+  assert.equal(arena.allowEncounters, false);
+  allBasesWalk(arena, arenaMap);
+  noFootprintOverlap(arena);
+
+  const legendsPeople = [
+    { ...focused, labels: { "herdrmon.interaction": "challenge:l" } },
+    { ...focused, address: "b", space: "s2", focused: false, subs: [], labels: { "herdrmon.interaction": "challenge:l" } },
+    { ...focused, address: "judge", space: "s3", focused: false, subs: [], labels: { "herdrmon.interaction": "arbitrate:l" } },
+  ];
+  const legendsMap = compile({
+    kind: "legends", allowEncounters: false,
+    anchors: {
+      groudon: [3, 10], rayquaza: [10, 10], kyogre: [18, 10], observer: [15, 5],
+    },
+    unique: ["groudon", "rayquaza", "kyogre", "observer"],
+    footprints: {
+      groudon: [2, 2], rayquaza: [4, 4], kyogre: [2, 2], observer: [1, 2],
+    },
+  });
+  const legends = C.planScene({
+    resolved: S.resolveScene(legendsPeople, { focusedAddress: "a" }),
+    map: legendsMap,
+    focusedPerson: legendsPeople[0],
+  });
+  assert.deepEqual(legends.actors.map(({ sprite }) => sprite), ["groudon", "rayquaza", "kyogre"]);
+  assert.deepEqual(legends.actors.map(({ person }) => person.address), ["a", "judge", "b"]);
+  assert.equal(legends.player.id, "scene-player");
+  assert.equal(C.sceneFrame(legends, 0, false).actors.find((actor) => actor.sprite === "rayquaza").pixelOffsetY, 0);
+  assert.equal(legends.suppressWeather, true);
+  allBasesWalk(legends, legendsMap);
+  noFootprintOverlap(legends);
+
+  const denseArenaMap = compile({
+    kind: "arena", allowEncounters: false,
+    zones: {
+      focused: { rect: [1, 1, 1, 1], min: 1 },
+      opposing: { rect: [3, 1, 1, 1], min: 1 },
+      neutral: { rect: [5, 1, 1, 1], min: 1 },
+      player: { rect: [7, 1, 1, 1], min: 1 },
+    },
+  });
+  assert.equal(C.planScene({ resolved: arenaResolved, map: denseArenaMap, focusedPerson: arenaPeople[0] }), null);
 });
 
 test("Sanctuary model filters, groups, and navigates spatially without changing the full herd", async () => {
@@ -251,13 +499,13 @@ test("canonical and legacy layouts expose the hidden utility stack and matching 
   assert.deepEqual(keys["layout:herdrmon"], keys["layout:Herdrmon-Emerald"]);
 });
 
-test("Emerald declares seven scene maps and derives exact sparse paths from upstream metadata", async () => {
+test("Emerald declares eight scene maps and derives exact sparse paths from upstream metadata", async () => {
   const root = path.join(import.meta.dirname, "..");
   const runtime = await import(pathToFileURL(path.join(root, "mods", "herdrmon", "editions", "emerald.js")));
   const tooling = await import(pathToFileURL(path.join(root, "tools", "editions", "emerald.mjs")));
   const locations = runtime.default.locations;
-  assert.deepEqual(locations.map((location) => location.key), ["route117", "gym", "center", "lab", "mart", "arena", "legends"]);
-  assert.deepEqual(locations.filter((location) => location.interior).map((location) => location.key), ["gym", "center", "lab", "mart", "arena"]);
+  assert.deepEqual(locations.map((location) => location.key), ["route117", "gym", "center", "house", "lab", "mart", "arena", "legends"]);
+  assert.deepEqual(locations.filter((location) => location.interior).map((location) => location.key), ["gym", "center", "house", "lab", "mart", "arena"]);
   const layouts = [...runtime.default.towns, ...locations].map((entry, i) => ({
     id: entry.layout,
     blockdata_filepath: `data/layouts/Exact_${i}/map.bin`,
@@ -273,6 +521,37 @@ test("Emerald declares seven scene maps and derives exact sparse paths from upst
   assert.equal(tooling.assertRequiredMapWalks(manifest, runtime.default), true);
   manifest.locations.gym.walk = [];
   assert.throws(() => tooling.assertRequiredMapWalks(manifest, runtime.default), /locations\.gym/);
+
+  const strictEdition = {
+    towns: [],
+    locations: [{
+      key: "fixture",
+      scene: {
+        kind: "fixture",
+        anchors: { actor: [0, 0] },
+        zones: { cast: { min: 1 } },
+        effects: { glow: { base: "actor" } },
+      },
+    }],
+  };
+  const strictManifest = {
+    sceneVer: 2,
+    towns: {},
+    locations: {
+      fixture: {
+        walk: [[1, 1, 0]],
+        scene: {
+          kind: "fixture",
+          anchors: { actor: { x: 1, y: 1 } },
+          zones: { cast: [{ x: 1, y: 1 }] },
+          effects: { glow: { base: { x: 1, y: 1 } } },
+        },
+      },
+    },
+  };
+  assert.equal(tooling.assertRequiredMapWalks(strictManifest, strictEdition), true);
+  delete strictManifest.locations.fixture.scene.anchors.actor;
+  assert.throws(() => tooling.assertRequiredMapWalks(strictManifest, strictEdition), /anchor missing/);
 });
 
 test("Git history and Sanctuary background work have explicit privacy and visibility guards", () => {

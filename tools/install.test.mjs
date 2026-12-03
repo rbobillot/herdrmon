@@ -66,14 +66,22 @@ test("installer arguments preserve updater defaults and validate valued flags", 
 test("art schema validation requires every declared scene map and the managed revision", () => {
   const edition = {
     decomp: { revision: "pinned-revision" },
-    locations: [{ key: "route117" }, { key: "gym" }],
+    locations: [
+      { key: "route117" },
+      { key: "gym", scene: { kind: "gym", choreography: true } },
+      { key: "house", scene: { kind: "house", choreography: true } },
+    ],
   };
   const schema = [
-    "iconShiny", "iconCols", "walkVer", "brendan_red", '"sceneVer":1', '"locations":',
-    "fly_bird", '"file":"locations/route117.png"', '"file":"locations/gym.png"', "pinned-revision",
+    "iconShiny", "iconCols", "walkVer", "brendan_red", '"sceneVer":2', '"locations":',
+    "fly_bird", '"file":"locations/route117.png"', '"file":"locations/gym.png"',
+    '"file":"locations/house.png"', '"scene":{"kind":"gym","choreography":true',
+    '"scene":{"kind":"house","choreography":true', "pinned-revision",
   ].join(" ");
   assert.equal(artManifestCurrent(schema, edition), true);
   assert.equal(artManifestCurrent(schema.replace('"file":"locations/gym.png"', ""), edition), false);
+  assert.equal(artManifestCurrent(schema.replace('"scene":{"kind":"gym","choreography":true', ""), edition), false);
+  assert.equal(artManifestCurrent(schema.replace('"choreography":true', '"choreography":false'), edition), false);
   assert.equal(artManifestCurrent(schema.replace("pinned-revision", ""), edition), false);
   assert.equal(artManifestCurrent(schema.replace("pinned-revision", ""), edition, { requireRevision: false }), true);
 });

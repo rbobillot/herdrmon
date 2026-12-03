@@ -112,9 +112,10 @@ herdr-app do layout.switch '{"name":"main"}' &&
   bounded, read-only local/remote Git graph. Opening a panel restores `Split` panes when needed.
 - **Activity scenes:** specific terminal titles or explicit `herdrmon.activity` /
   `herdrmon.scene` labels can move the focused Pokémon to baked Route 117, Gym, Pokémon Center,
-  Lab, Mart, Battle Arena, or Sootopolis scenes. Generic `working` / `done` / `blocked` / `idle`
-  states remain in the assigned town. Fly is reserved for outdoor map changes; Gym, Center, Lab,
-  Mart, and Arena scenes enter and exit without an indoor Fly animation.
+  Rest House, Lab, Mart, Battle Arena, or Sootopolis scenes. Gym, Center, House, Arena, and Legends
+  use collision-checked edition choreography for leaders, healing cues, rest/roam, grouped face-offs,
+  and legendary arbitration. Generic `working` / `done` / `blocked` / `idle` states remain in the
+  assigned town. Fly is reserved for outdoor map changes; interiors enter and exit through doors.
 - **Town Map / Fly (`ctrl-shift-f`), Sanctuary (`ctrl-shift-v`) & soundtrack:** jump across towns on an interactive Hoenn
   map, click `N working` to open the **Pokémon Sanctuary** meadow showing every live agent across
   all spaces on the real baked Route 117 map (collision-safe multi-pasture paging, status filters,
@@ -221,11 +222,12 @@ hc label <terminal> herdrmon.interaction=challenge:review-42
 hc label <terminal> herdrmon.interaction=arbitrate:review-42
 ```
 
-Supported explicit scenes are `town`, `route`, `gym`, `center`, `lab`, `mart`, `arena`, and
-`legends` (`route` uses the Route 117 map). Two challengers plus an arbitrator select the legends
-scene; three or more challengers select the arena. This is the generic scene foundation—Gym
-Leader choreography, Pokémon Center machine animation, idle-house roaming, and sub-agent attack
-effects remain follow-up work, as do co-rendered Arena/Legends participant and legendary standoffs.
+Supported explicit scenes are `town`, `route`, `gym`, `center`, `house`, `lab`, `mart`, `arena`,
+and `legends` (`route` uses the Route 117 map). Explicit `idle`, `rest`, or `sleep` activity uses
+the Rest House; an ordinary idle status or title stays in town. Exactly two challengers plus one
+arbitrator select Legends; three or more challengers select Arena when the focused party owns a
+challenger. Working sub-agents receive their own reserved wild target and attack lane, while
+non-working party members do not attack.
 
 </details>
 
