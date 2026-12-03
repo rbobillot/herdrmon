@@ -3,27 +3,30 @@
 // sprites, animations, window frame, keys), and Herdr Settings.
 
 import { div, svg } from "gpui-kit";
-import { checking, focused, machines, nextCommand, openOverlay, panes, run, setShared, shared, spaces, window } from "herdr";
-import { P, txt, uiFont, uiSz, upper, clip, frame, frameT, animPref, animOn, blockShown, paneMode, setPaneMode, cyclePaneMode } from "./kit.js";
-import { cast, demoSpaces, demoTown, tabMeta, towns, weather } from "./model.js";
+import { checking, focused, machines, nextCommand, panes, run, setShared, shared, spaces, window } from "herdr";
+import { P, txt, uiFont, uiSz, upper, clip, frame, frameT, animPref, animOn, armOverlayToggle, blockShown, chevron, paneMode, setPaneMode, cyclePaneMode, toggleOverlay } from "./kit.js";
+import { ackBlockedAgent, cast, demoSpaces, demoTown, effectiveSpaces, tabMeta, towns, weather } from "./model.js";
 import { COLORWAY_KEYS, colorway } from "./appearance.js";
 import { gitStore, netEnabled } from "./git.js";
-import { PANEL_IDS, panelChoice, readPanelState, togglePanelChoice } from "./panels.js";
-import { SPACE_SORTS } from "./spaces.js";
+import { PANEL_IDS, PANEL_SHORTCUTS_KEY, panelChoice, panelShortcutPresentation, planBarTabs, readPanelState, resolveTabDrop, resolveTabSlotDrop, togglePanelChoice } from "./panels.js";
+import { resolveWorldView } from "./scenes.js";
+import { HOENN_MAP, SPACE_SORTS } from "./spaces.js";
 import { toggleSanctuarySpace } from "./sanctuary.js";
 import * as music from "./music.js";
 import * as emu from "./emu.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 const PANEL_STATE_KEY = "herdrmon.panels";
-const knob = (id, label, onClick, { wide = false, tip = null, active = false } = {}) => div().id(id).flex_none().px(wide ? 8 : 6).py(1).bg(active ? P.pick : P.seaLo).border(2).border_color(active ? P.gold : P.line).rounded(3)
-  .cursor_pointer().hover((s) => s.bg(P.sea)).on_mouse_down("left", stop).when(!!tip, (e) => e.tooltip(tip)).on_click(onClick)
+const knob = (id, label, onClick, { wide = false, tip = null, active = false, onMouseDown = null } = {}) => div().id(id).flex_none().px(wide ? 8 : 6).py(1).bg(active ? P.pick : P.seaLo).border(2).border_color(active ? P.gold : P.line).rounded(3)
+  .cursor_pointer().hover((s) => s.bg(P.sea)).on_mouse_down("left", (e, cx) => { cx.stop_propagation(); onMouseDown?.(e, cx); }).when(!!tip, (e) => e.tooltip(tip)).on_click(onClick)
   .child(div().font_family(uiFont()).text_size(uiSz(13)).text_color(active ? P.line : P.paper).child(label));
 
 export default class Bar {
   init(pr, X, cx) {
     this.X = X; this.demo = !!pr.demo; this.index = null; this.track = -1; this.syncTick = 0;
     this.signBounds = null; this.optionsBounds = null; this.tabsMoreBounds = null; this.tabsW = null;
+    this.tabPressed = null; this.tabDropSlot = null;
+    this.barW = 1400;
     this.panelSpace = null;
     this.visible = window()?.visible !== false;
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
@@ -120,7 +123,7 @@ export default class Bar {
     }
     if (c === "overworld") return setPaneMode(paneMode() === "hidden" ? "split" : "hidden");
     if (c === "panes") return cyclePaneMode();
-    if (c === "files" || c === "changes" || c === "git") return this.togglePanel(c);
+    if (c === "files" || c === "changes") return this.togglePanel(c);
     if (c === "blocked") {
       const waiting = cast(X, { demo: this.demo }).filter((p) => p.kind === "agent" && p.status === "blocked");
       if (!waiting.length) return;
@@ -141,6 +144,7 @@ export default class Bar {
     if (c === "sprites") return this.openSprites();
     if (c === "fonts") return this.openFonts();
     if (c === "options") return this.openOptions();
+    if (c.startsWith("options:")) return this.openOptions(c.slice(8));
     if (c === "emulator") return emu.openEmulatorLauncher(X, { demo: this.demo });
     if (c.startsWith("play_rom:")) return emu.launchRom(X, c.slice(9), { cx });
     if (c.startsWith("play_rom_muted:")) return emu.launchRom(X, c.slice(15), { mute: true, cx });
@@ -169,54 +173,73 @@ export default class Bar {
   openFly() {
     const b = this.signBounds;
     const at = b ? { x: Math.round(b.x), y: Math.round(b.y + b.height + 4) } : undefined;
-    openOverlay({ mod: "herdrmon", props: { role: "fly", edition: this.X.key, demo: this.demo }, kind: "popup", width: 660, height: 480, ...(at ? { at } : {}) });
+    toggleOverlay("fly", () => ({ mod: "herdrmon", props: { role: "fly", edition: this.X.key, demo: this.demo }, kind: "popup", width: 660, height: 480, ...(at ? { at } : {}) }));
   }
 
   openTracks() {
     const b = this.optionsBounds;
     const at = b ? { x: Math.max(8, Math.round(b.x + b.width - 380)), y: Math.round(b.y + b.height + 4) } : undefined;
-    openOverlay({ mod: "herdrmon", props: { role: "tracks", edition: this.X.key }, kind: "popup", width: 380, height: 550, ...(at ? { at } : {}) });
+    toggleOverlay("tracks", () => ({ mod: "herdrmon", props: { role: "tracks", edition: this.X.key }, kind: "popup", width: 380, height: 550, ...(at ? { at } : {}) }));
   }
 
-  openOptions() {
+  openOptions(section) {
     const b = this.optionsBounds;
     const at = b ? { x: Math.max(8, Math.round(b.x + b.width - 440)), y: Math.round(b.y + b.height + 4) } : undefined;
-    openOverlay({ mod: "herdrmon", props: { role: "options", edition: this.X.key }, kind: "popup", width: 440, height: 420, ...(at ? { at } : {}) });
+    toggleOverlay("options", () => ({ mod: "herdrmon", props: { role: "options", edition: this.X.key, ...(section ? { section } : {}) }, kind: "popup", width: 440, height: 420, ...(at ? { at } : {}) }));
   }
 
   openTabs(spaceId) {
     const b = this.tabsMoreBounds;
     const at = b ? { x: Math.max(8, Math.round(b.x)), y: Math.round(b.y + b.height + 4) } : undefined;
-    openOverlay({ mod: "herdrmon", props: { role: "tabs", edition: this.X.key, spaceId, demo: this.demo }, kind: "popup", width: 340, height: 380, ...(at ? { at } : {}) });
+    toggleOverlay("tabs", () => ({ mod: "herdrmon", props: { role: "tabs", edition: this.X.key, spaceId, demo: this.demo }, kind: "popup", width: 340, height: 380, ...(at ? { at } : {}) }));
   }
 
-  keyList() { openOverlay({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "dialog", width: 900, height: 640 }); }
+  keyList() { toggleOverlay("keys", () => ({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "dialog", width: 900, height: 640 })); }
 
-  openSanctuary() { openOverlay({ mod: "herdrmon", props: { role: "sanctuary", edition: this.X.key, demo: this.demo }, kind: "dialog", width: 900, height: 580 }); }
+  openSanctuary() { toggleOverlay("sanctuary", () => ({ mod: "herdrmon", props: { role: "sanctuary", edition: this.X.key, demo: this.demo }, kind: "dialog", width: 900, height: 580 })); }
 
-  openSprites() { openOverlay({ mod: "herdrmon", props: { role: "sprites", edition: this.X.key }, kind: "dialog", width: 860, height: 560 }); }
+  openSprites() { toggleOverlay("sprites", () => ({ mod: "herdrmon", props: { role: "sprites", edition: this.X.key }, kind: "dialog", width: 860, height: 560 })); }
 
-  openFonts() { openOverlay({ mod: "herdrmon", props: { role: "fonts", edition: this.X.key }, kind: "dialog", width: 820, height: 540 }); }
+  openFonts() { toggleOverlay("fonts", () => ({ mod: "herdrmon", props: { role: "fonts", edition: this.X.key }, kind: "dialog", width: 820, height: 540 })); }
 
   // Leaving the layout or quitting Herdr stops the music and emulator (both live in herdr-core).
   async close() { this.unsub?.(); await music.stop(); await emu.stopEmulator(this.X); }
 
   render() {
-    const X = this.X, fs = focused(), all = this.demo ? [] : spaces(), ps = this.demo ? [] : panes();
+    const X = this.X, fs = focused(), all = this.demo ? [] : effectiveSpaces(), ps = this.demo ? [] : panes();
     const shown = this.demo
       ? demoSpaces(X).all.find((s) => s.active)
       : (all.find((s) => s.id === fs?.space) ?? all.find((s) => s.active));
     const town = this.demo ? demoTown(X) : towns(X, all, gitStore.snapshot(), ps)[shown?.id] ?? X.towns[0];
     const list = cast(X, { demo: this.demo }), w = weather(list);
+    const flyDest = this.demo ? null : shared("herdrmon.flyDestination");
+    const worldView = this.demo ? null : resolveWorldView({
+      regionCast: list,
+      focusedAddress: fs?.terminal ?? list.find((p) => p.focused)?.address ?? null,
+      spaceId: shown?.id ?? null,
+      flyDestination: flyDest,
+    });
+    const signTown = worldView?.ambientSootopolis
+      ? { name: HOENN_MAP.destinations.sootopolis.name, sub: null }
+      : worldView?.id === "legends"
+        ? { name: "SOOTOPOLIS · LEGENDS", sub: null }
+        : town;
     const waiting = list.filter((p) => p.kind === "agent" && p.status === "blocked");
     const d = new Date(), clock = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
     const n = X.frameN(), anim = animOn();
     const activePanel = this.demo ? null : panelChoice(readPanelState(shared(PANEL_STATE_KEY)), shown?.id);
     const panelOpen = !this.demo && blockShown("utility-panel");
+    const panelButtons = panelShortcutPresentation(shared(PANEL_SHORTCUTS_KEY), {
+      width: this.barW,
+      active: panelOpen ? activePanel : null,
+    });
     const waitChip = () => {
       const el = div().id("hm-wait").px(6).py(1).bg(P.blocked).border(2).border_color(P.line).cursor_pointer()
         .on_mouse_down("left", stop)
-        .on_click(() => run("agent.focus", { terminal: waiting[0].address }))
+        .on_click(() => {
+          ackBlockedAgent(waiting[0]);
+          run("agent.focus", { terminal: waiting[0].address });
+        })
         .child(txt(`${waiting.length} need${waiting.length > 1 ? "" : "s"} you!`, { size: 14, color: P.paper, shadow: P.line }));
       return anim ? el.loop("opacity", { from: 0.55, to: 1, period: 900 }) : el;
     };
@@ -225,116 +248,168 @@ export default class Bar {
     const macTraffic = wInfo?.platform === "macos" && wInfo?.titlebar === "none" && !wInfo?.fullscreen;
     const leftPad = !blockShown("party") && macTraffic ? 84 : 6;
     return div().id("hm-bar").size_full().flex().items_center().gap(8).pl(leftPad).pr(10).bg(P.versionLo)
+      .on_mouse_up("left", (_e, cx) => {
+        if (this.tabPressed) { this.tabPressed = null; this.tabDropSlot = null; cx.notify(); }
+      })
+      .on_size_change((s, cx) => {
+        if (Math.abs(this.barW - s.width) > 4) { this.barW = s.width; cx.notify(); }
+      })
       .child(div().id("hm-sign").flex_none().relative().h_full().py(0).cursor_pointer()
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.signBounds = e.bounds ?? null; })
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.signBounds = e.bounds ?? null; if (!this.demo) armOverlayToggle("fly"); })
         .on_click(() => { if (!this.demo) this.openFly(); })
         .tooltip("Town Map · Fly")
         .child(div().relative().h_full().flex().items_center().px(frameT() + 6).children(frame(X, n))
           .child(div().relative().flex().items_center().gap(8)
-            .child(txt(`${town.name}${town.sub ? ` › ${upper(town.sub)}` : ""}`, { size: 16 })))))
+            .child(txt(`${signTown.name}${signTown.sub ? ` › ${upper(signTown.sub)}` : ""}`, { size: 16 })))))
       .child(this.tabsStrip(shown, list, ps))
-      .child(knob("hm-panel-files", "Files", () => this.togglePanel("files"), {
+      .when(panelButtons.files.visible, (e) => e.child(knob("hm-panel-files", panelButtons.files.compact ? "F" : "Files", () => this.togglePanel("files"), {
         active: panelOpen && activePanel === "files",
-        tip: "BAG · Files (directory scans may continue after first open)",
-      }))
-      .child(knob("hm-panel-changes", "Changes", () => this.togglePanel("changes"), {
+        tip: "Files · browse the current space (directory scans may continue after first open)",
+      })))
+      .when(panelButtons.changes.visible, (e) => e.child(knob("hm-panel-changes", panelButtons.changes.compact ? "Δ" : "Changes", () => this.togglePanel("changes"), {
         active: panelOpen && activePanel === "changes",
-        tip: "POKéNAV · Changes (diffs; its Commit action writes Git state)",
-      }))
-      .child(knob("hm-panel-git", "Git", () => this.togglePanel("git"), {
-        active: panelOpen && activePanel === "git",
-        tip: "SAVE · read-only Git history",
-      }))
-      .when(!!w.text, (e) => e.child(txt(w.text, { size: 14, color: w.kind === "rain" ? "#a8d0ff" : "#ffd070", shadow: P.line })))
+        tip: "Changes · review, stage, and commit (actions can modify Git state)",
+      })))
+      .when(this.barW >= 1100 && !!w.text, (e) => e.child(txt(w.text, { size: 14, color: w.kind === "rain" ? "#a8d0ff" : "#ffd070", shadow: P.line })))
       .when(waiting.length > 0, (e) => e.child(waitChip()))
       .when(!this.demo && !!shared(emu.EMU_KEY)?.terminal, (e) => {
         const curEmu = shared(emu.EMU_KEY);
-        return e.child(knob("hm-emu-pill", `${curEmu.muted ? "🔇" : "▶"} ${curEmu.system || "ROM"}`, () => emu.openEmulatorLauncher(X), { tip: `Playing ${curEmu.name ?? "ROM"} · click to switch or stop` }));
+        return e.child(knob("hm-emu-pill", `${curEmu.muted ? "🔇" : "▶"} ${curEmu.system || "ROM"}`, () => emu.openEmulatorLauncher(X), {
+          tip: `Playing ${curEmu.name ?? "ROM"} · click to switch or stop`,
+          onMouseDown: () => armOverlayToggle("emulator"),
+        }));
       })
       .child(div().id("hm-working").flex_none().px(7).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
         .cursor_pointer().hover((s) => s.bg(P.sea).border_color(P.gold))
-        .on_mouse_down("left", stop)
+        .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); armOverlayToggle("sanctuary"); })
         .on_click(() => this.openSanctuary())
         .tooltip("Open Pokémon Sanctuary (all live agents across spaces)")
         .child(div().flex().items_center().gap(5).font_family(ui).text_size(uiSz(13)).text_color(P.paper)
           .child(div().w(7).h(7).rounded(4).flex_none().bg(w.working > 0 ? P.working : P.shade))
-          .child(`${w.working} working`)))
-      .when(!this.demo && this.loaded && !this.index, (e) => e.child(div().id("hm-no-music").flex_none().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
+          .child(this.barW < 900 ? String(w.working) : `${w.working} working`)))
+      .when(this.barW >= 1250 && !this.demo && this.loaded && !this.index, (e) => e.child(div().id("hm-no-music").flex_none().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
         .cursor_pointer().hover((s) => s.bg(P.sea))
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.optionsBounds = e.bounds ?? null; })
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.optionsBounds = e.bounds ?? null; armOverlayToggle("tracks"); })
         .on_click(() => this.openTracks())
         .tooltip("No soundtrack indexed — see README (Music) or click for install commands")
         .child(div().font_family(ui).text_size(uiSz(11.5)).text_color("#a8c0d8").child("♪ no soundtrack: see README"))))
-      .child(txt(clock, { size: 16, color: P.paper, shadow: P.line }))
+      .when(this.barW >= 1000, (e) => e.child(txt(clock, { size: 16, color: P.paper, shadow: P.line })))
       .child(div().id("hm-options").flex_none().px(6).py(1).bg(P.seaLo).border(2).border_color(P.line).rounded(3)
         .cursor_pointer().hover((s) => s.bg(P.sea))
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.optionsBounds = e.bounds ?? null; })
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.optionsBounds = e.bounds ?? null; armOverlayToggle("options"); })
         .on_click(() => this.openOptions())
         .tooltip("Herdrmon settings (Soundtrack, Sprites, Fonts, Animations, PRs, Frame, Keys)")
         .child(div().flex().items_center().gap(4).font_family(ui).text_size(uiSz(13)).text_color(P.paper)
           .child("Herdrmon")
-          .child(div().text_size(uiSz(11)).text_color(P.shade).child("▾"))))
-      .child(knob("hm-settings", "Settings", () => run("app.settings", {}), { tip: "Open Herdr settings" }));
+          .child(chevron(false, { size: 14, color: P.shade }))))
+      .when(this.barW >= 1000, (e) => e.child(knob("hm-settings", "Settings", () => run("app.settings", {}), { tip: "Open Herdr settings" })));
   }
 
   tabsStrip(shown, list, ps = []) {
     const ui = uiFont();
     const tabs = shown?.tabs ?? [];
     const statusColor = { blocked: P.blocked, working: P.working, done: P.done };
-    const tabsW = this.tabsW ?? 520;
-    const availPerTab = tabs.length ? (tabsW - 34) / tabs.length : tabsW;
-    const overflow = tabs.length > 1 && availPerTab < 84;
-    let clipLen = 20;
-    let visible = tabs;
-    if (overflow) {
-      clipLen = 9;
-      const maxShow = Math.max(1, Math.floor((tabsW - 116) / 96));
-      visible = tabs.slice(0, maxShow);
-      const actIdx = tabs.findIndex((t) => t.active);
-      if (actIdx >= maxShow) visible[visible.length - 1] = tabs[actIdx];
-    } else if (availPerTab < 110) {
-      clipLen = 9;
-    } else if (availPerTab < 150) {
-      clipLen = 13;
+    const metas = tabs.map((t, idx) => tabMeta(t, idx, list, ps));
+    const availW = this.tabsW ?? Math.max(120, this.barW - 560);
+    const plan = planBarTabs({
+      tabs,
+      availW,
+      fontPx: uiSz(12.5),
+      titles: metas.map((m) => m.title),
+      dots: metas.map((m) => statusColor[m.status] ?? null),
+    });
+
+    const canDrag = !this.demo && !plan.dropdown && tabs.length > 1;
+    const anim = animOn();
+    const dropSlot = canDrag && this.tabPressed && this.tabDropSlot !== null ? this.tabDropSlot : null;
+    const renderSlot = (slotIdx) => {
+      const activeSlot = dropSlot === slotIdx;
+      const baseW = slotIdx === 0 || slotIdx === plan.visible.length ? 4 : 6;
+      const slotEl = div().id(`hm-tab-slot-${slotIdx}`).flex_none().h(26).w(activeSlot ? 20 : baseW)
+        .flex().items_center().justify_center()
+        .on_mouse_move((_e, cx) => {
+          if (!this.tabPressed || !canDrag) return;
+          const drop = resolveTabSlotDrop(tabs, this.tabPressed, slotIdx);
+          const next = drop ? drop.slot : null;
+          if (this.tabDropSlot !== next) { this.tabDropSlot = next; cx.notify(); }
+        })
+        .on_mouse_up("left", (_e, cx) => {
+          const from = this.tabPressed, slot = this.tabDropSlot;
+          this.tabPressed = null; this.tabDropSlot = null;
+          const moved = canDrag && from && slot !== null ? resolveTabSlotDrop(tabs, from, slot) : null;
+          if (moved) run("tab.move", { id: moved.id, index: moved.index });
+          cx.notify();
+        })
+        .when(activeSlot, (e) => e.child(div().w(4).h(26).rounded(2).bg("#ffe858").border(1).border_color(P.line)));
+      return anim ? slotEl.transition("width", { duration: 130, easing: "ease-out" }) : slotEl;
+    };
+
+    const rowChildren = [];
+    for (let i = 0; i < plan.visible.length; i++) {
+      rowChildren.push(renderSlot(i));
+      const t = plan.visible[i];
+      const idx = tabs.indexOf(t);
+      const active = !!t.active;
+      const meta = metas[idx];
+      const dot = statusColor[meta.status] ?? null;
+      const label = clip(meta.title, plan.clipLen);
+
+      rowChildren.push(div().id(`hm-tab-${t.id}`).flex_none().flex().items_center().gap(5).px(7).py(2).rounded(4).cursor_pointer()
+        .bg(active ? P.seaHi : P.seaLo)
+        .border(2).border_color(active ? P.gold : P.line)
+        .hover((s) => s.bg(active ? P.seaHi : P.sea))
+        .when(canDrag && this.tabPressed === t.id && dropSlot !== null, (e) => e.opacity(0.45))
+        .tooltip(meta.tooltip)
+        .on_mouse_down("left", (_e, cx) => {
+          cx.stop_propagation();
+          this.tabPressed = t.id;
+          this.tabDropSlot = null;
+        })
+        .on_mouse_move((_e, cx) => {
+          if (!this.tabPressed || !canDrag) return;
+          const drop = resolveTabDrop(tabs, this.tabPressed, t.id);
+          const next = drop ? drop.slot : null;
+          if (this.tabDropSlot !== next) { this.tabDropSlot = next; cx.notify(); }
+        })
+        .on_mouse_up("left", (_e, cx) => {
+          const from = this.tabPressed, slot = this.tabDropSlot;
+          this.tabPressed = null; this.tabDropSlot = null;
+          const moved = canDrag && from && slot !== null ? resolveTabSlotDrop(tabs, from, slot) : null;
+          if (moved) {
+            run("tab.move", { id: moved.id, index: moved.index });
+          } else if (from === t.id && !this.demo) {
+            run("tab.select", { id: t.id });
+          }
+          cx.notify();
+        })
+        .child(svg(meta.icon).size(12).flex_none().text_color(active ? P.gold : "#9ec4ea"))
+        .when(!!dot, (e) => e.child(div().w(6).h(6).rounded(3).flex_none().bg(dot)))
+        .child(div().font_family(ui).text_size(uiSz(12.5)).text_color(active ? P.paper : "#c8dcf0").child(label))
+        .when(tabs.length > 1, (e) => e.child(div().id(`hm-tab-x-${t.id}`).flex_none().px(2).rounded(2)
+          .font_family(ui).text_size(uiSz(11)).text_color(active ? "#d8ecff" : "#88a8c8")
+          .hover((s) => s.text_color(P.blocked))
+          .on_mouse_down("left", stop)
+          .on_mouse_up("left", stop)
+          .on_click((_e, cx) => { cx.stop_propagation(); if (!this.demo) run("tab.close", { id: t.id }); })
+          .child("×"))));
     }
+    if (plan.visible.length > 0) rowChildren.push(renderSlot(plan.visible.length));
 
     return div().id("hm-tabs").flex_1().min_w(0).flex().items_center().gap(4).overflow_hidden()
       .on_size_change((s, cx) => {
-        if (Math.abs((this.tabsW ?? 0) - s.width) > 4) { this.tabsW = s.width; cx.notify(); }
+        if (Math.abs((this.tabsW ?? -1) - s.width) > 2) { this.tabsW = s.width; cx.notify(); }
       })
-      .children(visible.map((t) => {
-        const idx = tabs.indexOf(t);
-        const active = !!t.active;
-        const meta = tabMeta(t, idx, list, ps);
-        const dot = statusColor[meta.status] ?? null;
-        const label = clip(meta.title, clipLen);
-
-        return div().id(`hm-tab-${t.id}`).flex_none().flex().items_center().gap(5).px(7).py(2).rounded(4).cursor_pointer()
-          .bg(active ? P.seaHi : P.seaLo)
-          .border(2).border_color(active ? P.gold : P.line)
-          .hover((s) => s.bg(active ? P.seaHi : P.sea))
-          .tooltip(meta.tooltip)
-          .on_mouse_down("left", stop)
-          .on_click(() => { if (!this.demo) run("tab.select", { id: t.id }); })
-          .child(svg(meta.icon).size(12).flex_none().text_color(active ? P.gold : "#9ec4ea"))
-          .when(!!dot, (e) => e.child(div().w(6).h(6).rounded(3).flex_none().bg(dot)))
-          .child(div().font_family(ui).text_size(uiSz(12.5)).text_color(active ? P.paper : "#c8dcf0").child(label))
-          .when(tabs.length > 1, (e) => e.child(div().id(`hm-tab-x-${t.id}`).flex_none().px(2).rounded(2)
-            .font_family(ui).text_size(uiSz(11)).text_color(active ? "#d8ecff" : "#88a8c8")
-            .hover((s) => s.text_color(P.blocked))
-            .on_mouse_down("left", stop)
-            .on_click((_e, cx) => { cx.stop_propagation(); if (!this.demo) run("tab.close", { id: t.id }); })
-            .child("×")));
-      }))
-      .when(overflow, (e) => e.child(div().id("hm-tabs-more").flex_none().px(7).py(2).rounded(4).cursor_pointer()
+      .child(div().id("hm-tabs-row").min_w(0).py(2).flex().items_center()
+        .children(rowChildren))
+      .when(plan.dropdown, (e) => e.child(div().id("hm-tabs-more").flex_none().px(plan.compactMore ? 5 : 7).py(2).rounded(4).cursor_pointer()
         .bg(P.seaLo).border(2).border_color(P.line)
         .hover((s) => s.bg(P.sea))
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.tabsMoreBounds = e.bounds ?? null; })
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.tabsMoreBounds = e.bounds ?? null; armOverlayToggle("tabs"); })
         .tooltip(`All ${tabs.length} tabs in this space`)
         .on_click(() => this.openTabs(shown?.id))
-        .child(div().flex().items_center().gap(4).font_family(ui).text_size(uiSz(12)).text_color(P.gold)
-          .child(`Tabs (${tabs.length})`)
-          .child(div().text_size(uiSz(10.5)).text_color(P.paper).child("▾")))))
+        .child(div().flex().items_center().gap(3).font_family(ui).text_size(uiSz(12)).text_color(P.gold)
+          .child(plan.compactMore ? String(tabs.length) : `Tabs (${tabs.length})`)
+          .child(chevron(false, { size: 13, color: P.paper })))))
       .when(!!shown, (e) => e.child(div().id("hm-tab-new").flex_none().px(6).py(2).rounded(4).cursor_pointer()
         .bg(P.seaLo).border(2).border_color(P.line)
         .hover((s) => s.bg(P.sea))

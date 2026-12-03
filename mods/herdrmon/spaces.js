@@ -7,13 +7,14 @@ export const HOENN_MAP = Object.freeze({
   // Land cells [x, y, w, h] approximating Hoenn's mainland & islands.
   land: [
     [0, 1, 5, 4], [1, 5, 3, 4], [4, 3, 6, 4], [5, 7, 3, 2],
-    [7, 0, 5, 3], [9, 3, 3, 3], [1, 9, 2, 1], [10, 7, 3, 2],
+    [7, 0, 5, 3], [9, 3, 3, 3], [1, 9, 2, 1], [10, 7, 3, 2], [13, 4, 2, 2],
   ],
-  // Route segments [x1, y1, x2, y2] connecting the 12 towns.
+  // Route segments [x1, y1, x2, y2] connecting the 12 towns + Sootopolis crater island.
   routes: [
     [3, 8, 3, 6], [3, 6, 1, 6], [1, 6, 0, 4], [1, 6, 1, 9],
     [1, 9, 6, 7], [6, 7, 6, 4], [6, 4, 4, 4], [4, 4, 4, 2],
     [4, 2, 2, 1], [2, 1, 0, 4], [6, 4, 8, 1], [6, 7, 11, 7],
+    [11, 7, 13, 7], [13, 7, 13, 5],
   ],
   towns: {
     littleroot: { x: 3, y: 8, short: "LITTLEROOT" },
@@ -29,7 +30,34 @@ export const HOENN_MAP = Object.freeze({
     fortree: { x: 8, y: 1, short: "FORTREE" },
     pacifidlog: { x: 11, y: 7, short: "PACIFIDLOG" },
   },
+  destinations: {
+    sootopolis: { key: "sootopolis", locationKey: "legends", x: 13, y: 5, short: "SOOTOPOLIS", name: "SOOTOPOLIS CITY" },
+  },
 });
+
+export function flyDestinations({ query = "", townFilter = null, legendsActive = false, visitingSootopolis = false } = {}) {
+  const dest = HOENN_MAP.destinations.sootopolis;
+  if (townFilter && townFilter !== dest.key) return [];
+  const q = String(query ?? "").trim().toLowerCase();
+  const terms = [dest.key, dest.short.toLowerCase(), dest.name.toLowerCase(), "legends", "hoenn", "crater", "ambient"];
+  if (q && !terms.some((t) => t.includes(q))) return [];
+  return [{
+    kind: "destination",
+    key: dest.key,
+    locationKey: dest.locationKey,
+    x: dest.x,
+    y: dest.y,
+    short: dest.short,
+    name: dest.name,
+    subtitle: legendsActive
+      ? "Legends arbitration active"
+      : visitingSootopolis
+        ? "Currently visiting · clear skies"
+        : "Hoenn crater city · clear skies",
+    active: Boolean(visitingSootopolis || legendsActive),
+    legendsActive: Boolean(legendsActive),
+  }];
+}
 
 export const PALETTE = Object.freeze([
   "#58a8f8", "#58d080", "#f8b838", "#f07098", "#a888f8",
@@ -68,18 +96,29 @@ export function parseRevParse(stdout, fallbackBranch = null) {
 
 /** Parse `git status --porcelain=v2 --branch`. */
 export function parseStatus(stdout) {
-  let branch = null, ahead = 0, behind = 0, dirty = 0;
+  let branch = null, upstream = null, ahead = 0, behind = 0;
+  let dirty = 0, staged = 0, modified = 0, untracked = 0, conflicts = 0;
   for (const line of String(stdout ?? "").split(/\r?\n/)) {
     if (line.startsWith("# branch.head ")) branch = line.slice(14).trim();
+    else if (line.startsWith("# branch.upstream ")) upstream = line.slice(18).trim();
     else if (line.startsWith("# branch.ab ")) {
       const [a, b] = line.slice(12).trim().split(/\s+/);
       ahead = Math.abs(parseInt(a, 10)) || 0;
       behind = Math.abs(parseInt(b, 10)) || 0;
-    } else if (/^[12u?] /.test(line)) {
+    } else if (/^[12] /.test(line)) {
+      const xy = line.slice(2, 4);
+      if (xy[0] && xy[0] !== ".") staged++;
+      if (xy[1] && xy[1] !== ".") modified++;
+      dirty++;
+    } else if (line.startsWith("u ")) {
+      conflicts++;
+      dirty++;
+    } else if (line.startsWith("? ")) {
+      untracked++;
       dirty++;
     }
   }
-  return { branch, ahead, behind, dirty };
+  return { branch, upstream, ahead, behind, dirty, staged, modified, untracked, conflicts, clean: dirty === 0 };
 }
 
 export function mainTop(repoKey) {
@@ -258,6 +297,78 @@ export function placeText({ name, repo, branch, tree }) {
   return { tail: full, tip: tipParts.join(" · ") || null };
 }
 
+const ageText = (ms) => {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes}m ago` : `${Math.floor(minutes / 60)}h ago`;
+};
+
+export function gitProbeDue({
+  hasRecord = false,
+  record = null,
+  revCheckedAt = 0,
+  statusCheckedAt = 0,
+  revRetryAt = 0,
+  statusRetryAt = 0,
+  now = Date.now(),
+  fallbackMs = 60 * 1000,
+  allowStaleStatus = false,
+} = {}) {
+  const revDue = now >= revRetryAt
+    && (!revCheckedAt || !hasRecord || (record === null && now - revCheckedAt > fallbackMs));
+  const statusDue = !revDue && !!record && now >= statusRetryAt
+    && (!statusCheckedAt || (allowStaleStatus && now - statusCheckedAt > fallbackMs));
+  return { revDue, statusDue };
+}
+
+export function gitState(g, { known = true, now = Date.now(), staleAfter = 90 * 1000 } = {}) {
+  if (!known || !g || !g.checkedAt) return null;
+  const stale = now - g.checkedAt > staleAfter;
+  const staged = g.staged ?? 0;
+  const modified = g.modified ?? 0;
+  const untracked = g.untracked ?? 0;
+  const conflicts = g.conflicts ?? 0;
+  const ahead = g.ahead ?? 0;
+  const behind = g.behind ?? 0;
+  const statusLine = conflicts > 0
+    ? `Conflicts ${conflicts} · Staged ${staged} · Modified ${modified} · Untracked ${untracked}`
+    : (g.dirty ?? 0) > 0
+      ? (staged || modified || untracked
+          ? `Staged ${staged} · Modified ${modified} · Untracked ${untracked}`
+          : `${g.dirty} uncommitted change${g.dirty === 1 ? "" : "s"}`)
+      : "Working tree clean";
+  const details = [
+    g.top ? `Repository: ${g.top}` : null,
+    g.branch ? `Branch: ${g.branch}` : null,
+    statusLine,
+    g.upstream
+      ? `Upstream: ${g.upstream} · Ahead ${ahead} · Behind ${behind}`
+      : (ahead || behind ? `Ahead ${ahead} · Behind ${behind}` : "Up to date"),
+    `Checked ${ageText(now - g.checkedAt)}${stale ? " (refreshing…)" : ""}`,
+  ].filter(Boolean);
+  const detail = details.join("\n");
+  const sync = `${ahead > 0 ? ` ↑${ahead}` : ""}${behind > 0 ? ` ↓${behind}` : ""}`;
+  if (conflicts > 0) {
+    return { kind: "conflict", glyph: "!", text: `!${conflicts}${sync}`, detail, stale, ahead, behind };
+  }
+  if ((g.dirty ?? 0) > 0) {
+    return { kind: "dirty", glyph: "●", text: `●${g.dirty}${sync}`, detail, stale, ahead, behind };
+  }
+  if (ahead > 0 || behind > 0) {
+    return {
+      kind: "diverged",
+      glyph: ahead > 0 && behind > 0 ? "↕" : ahead > 0 ? "↑" : "↓",
+      text: sync.trim(),
+      detail,
+      stale,
+      ahead,
+      behind,
+    };
+  }
+  return { kind: "clean", glyph: "✓", text: "✓", detail, stale, ahead, behind };
+}
+
 // ---- PR / Gym challenges -----------------------------------------------------------------------
 
 export const PR_FIELDS = "number,title,state,isDraft,url,statusCheckRollup,reviewDecision";
@@ -395,4 +506,34 @@ export function assignTowns(townList, spaceList, saved = {}, gitOf = () => null,
     }
   }
   return { known, changed, towns: out };
+}
+
+/**
+ * Decides whether clicking a SPACES row should focus it, toggle its worktree dropdown, or ignore a
+ * double-click follow-up when single-click already toggled the focused parent.
+ */
+export function resolveSpaceClick({
+  id,
+  ghost = false,
+  collapsible = false,
+  shut = false,
+  isFocused = false,
+  clickCount = 1,
+  nowMs = 0,
+  lastSingleToggle = null,
+} = {}) {
+  if (ghost) return { action: "toggle", recordSingleToggle: false };
+  const canToggle = Boolean(collapsible || shut);
+  const isDouble = Number(clickCount) >= 2;
+  if (isDouble) {
+    const recentlySingleToggled = Boolean(
+      lastSingleToggle && lastSingleToggle.id === id && (nowMs - lastSingleToggle.at) < 600,
+    );
+    return {
+      action: canToggle && !recentlySingleToggled ? "toggle" : "none",
+      recordSingleToggle: false,
+    };
+  }
+  if (isFocused && canToggle) return { action: "toggle", recordSingleToggle: true };
+  return { action: "select", recordSingleToggle: false };
 }

@@ -73,7 +73,8 @@ test("art schema validation requires every declared scene map and the managed re
     ],
   };
   const schema = [
-    "iconShiny", "iconCols", "walkVer", "brendan_red", '"sceneVer":3', '"locations":',
+    "iconShiny", "iconCols", "walkVer", "brendan_red", '"sceneVer":5', '"locations":',
+    '"terrainAnchors":', '"entrance":', '"ground":', '"water":',
     "fly_bird", '"file":"locations/route117.png"', '"file":"locations/gym.png"',
     '"file":"locations/house.png"', '"scene":{"kind":"gym","choreography":true',
     '"scene":{"kind":"house","choreography":true', "pinned-revision",
@@ -82,6 +83,9 @@ test("art schema validation requires every declared scene map and the managed re
   assert.equal(artManifestCurrent(schema.replace('"file":"locations/gym.png"', ""), edition), false);
   assert.equal(artManifestCurrent(schema.replace('"scene":{"kind":"gym","choreography":true', ""), edition), false);
   assert.equal(artManifestCurrent(schema.replace('"choreography":true', '"choreography":false'), edition), false);
+  assert.equal(artManifestCurrent(schema.replace('"sceneVer":5', '"sceneVer":4'), edition), false);
+  assert.equal(artManifestCurrent(schema.replace('"terrainAnchors":', ""), edition), false);
+  assert.equal(artManifestCurrent(schema.replace('"ground":', ""), edition), false);
   assert.equal(artManifestCurrent(schema.replace("pinned-revision", ""), edition), false);
   assert.equal(artManifestCurrent(schema.replace("pinned-revision", ""), edition, { requireRevision: false }), true);
 });

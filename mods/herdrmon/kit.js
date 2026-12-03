@@ -1,14 +1,26 @@
 // Herdrmon's kit: the palette, pixel text, sprites and window frames every role draws with.
 // Art is baked ×4 (tools/build-art.mjs) and drawn ×2: one game pixel is 2 logical px on screen.
 
-import { div, image } from "gpui-kit";
-import { checking, exec, layout, run, setShared, settings, shared, window } from "herdr";
+import { div, image, svg } from "gpui-kit";
+import { checking, closeOverlay, exec, layout, openOverlay, run, setShared, settings, shared, window } from "herdr";
 import emerald from "./editions/emerald.js";
 import emeraldArt from "./art/emerald/manifest.js";
 import { FONT_DEFAULTS, FONT_DESIGN_SIZES, colorway, scaleFontSize } from "./appearance.js";
 import { hash, pick } from "./shiny.js";
+import { createOverlayTracker } from "./overlay-toggle.js";
 
 export { hash, pick };
+
+const overlayTracker = createOverlayTracker({ openOverlay, closeOverlay });
+export const registerOverlay = (role, id) => overlayTracker.register(role, id);
+export const unregisterOverlay = (role, id) => overlayTracker.unregister(role, id);
+export const armOverlayToggle = (role) => overlayTracker.arm(role);
+export const toggleOverlay = (role, buildSpec) => overlayTracker.toggle(role, buildSpec);
+export const isOverlayOpen = (role) => overlayTracker.isOpen(role);
+
+export const chevron = (collapsed = false, { size = 14, color = "#c8dcf0" } = {}) =>
+  svg(collapsed ? "mods/herdrmon/icons/chevron-right.svg" : "mods/herdrmon/icons/chevron-down.svg")
+    .size(size).flex_none().text_color(color);
 
 export const animPref = () => shared("herdrmon.animations") !== false;
 

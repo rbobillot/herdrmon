@@ -8,7 +8,7 @@
   ],
   "theme": "Herdrmon-Emerald",
   "font": "JetBrains Mono",
-  "ui_font": "Silkscreen",
+  "ui_font": "JetBrains Mono",
   "terminal_padding": [
     8,
     8
@@ -220,17 +220,6 @@
                       "type": "block",
                       "content": {
                         "mod": "changes"
-                      }
-                    },
-                    {
-                      "id": "utility-git",
-                      "type": "block",
-                      "content": {
-                        "mod": "herdrmon",
-                        "props": {
-                          "role": "git",
-                          "edition": "emerald"
-                        }
                       }
                     }
                   ]

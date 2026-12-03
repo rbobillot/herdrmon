@@ -1,5 +1,6 @@
 // Where Emerald's art comes from in the pokeemerald decompilation.
 import ed, { speciesOf } from "../../mods/herdrmon/editions/emerald.js";
+import { isTerrainTile } from "../../mods/herdrmon/scene-choreography.js";
 
 const P = "graphics/object_events/pics";
 const people = [...new Set([...ed.trainers, ...ed.townsfolk, "hiker", "scientist_1", "artist", "fisherman", "sailor", "cameraman", "nurse", "steven", "prof_birch", "archie", "maxie"])];
@@ -43,6 +44,16 @@ export function assertRequiredMapWalks(manifest, edition = ed) {
       for (const [name, anchor] of Object.entries(map.scene.anchors ?? {})) {
         if (!walk.has(`${anchor.x},${anchor.y}`)) {
           throw new Error(`compiled scene anchor is not walkable: ${bucket}.${entry.key}.${name}`);
+        }
+      }
+      for (const name of Object.keys(entry.scene.terrainAnchors ?? {})) {
+        if (!map.scene.terrainAnchors?.[name]) {
+          throw new Error(`compiled scene terrain anchor missing: ${bucket}.${entry.key}.${name}`);
+        }
+      }
+      for (const [name, anchor] of Object.entries(map.scene.terrainAnchors ?? {})) {
+        if (!isTerrainTile(map, anchor.terrain, anchor)) {
+          throw new Error(`compiled scene anchor is not ${anchor.terrain}: ${bucket}.${entry.key}.${name}`);
         }
       }
       for (const name of Object.keys(entry.scene.zones ?? {})) {

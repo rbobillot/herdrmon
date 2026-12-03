@@ -15,7 +15,7 @@ level each.** No Herdr concept gets two meanings, so new features always know wh
 | sub-agent (`terminals()[].parent`) | another Pokémon of that party, sent out | an orchestrator stands with its team on walkable neighbor tiles around it |
 | plain shell | townsperson, dressed for what runs in it | hiker = build, scientist = tests, artist = editor, fisherman = logs, sailor = docker/ssh, nurse = any `doctor`; flies in/out via Gen 3 Fly, faces Brendan/May when visited, and shows head-level job bubbles (`...` working, green `✓` success, `!` failure, none when idle) |
 | explicit terminal activity / scene label | route or building scene | `terminals()[].labels` (`herdrmon.activity` / `herdrmon.scene`) selects one of the baked Route 117, Gym, Center, Rest House, Lab, Mart, Arena, or Sootopolis maps without changing the space→town assignment |
-| Files / Changes / Git utility | BAG / POKéNAV / SAVE journal | one hidden side panel remembered per space; Files/Changes are Herdr's keep-alive mods and SAVE is Herdrmon's bounded read-only graph |
+| Files / Changes utility | BAG / POKéNAV | one hidden side panel remembered per space; both are Herdr's keep-alive mods, with default-off top-bar shortcuts that can be enabled independently |
 | settled tab (`tab.settle`) | Pokémon in Bill's PC box (future) | put away, still alive |
 | all agents together | the region's weather | see legendaries |
 
@@ -36,6 +36,10 @@ Weather is global, computed from every agent at once, so it reads as "how is my 
 - **Kyogre — heavy rain** when 2+ agents wait on you: rain, Kyogre surfacing.
 - **Rayquaza — the skies clear**: when the last agent stops working and nobody waits, Rayquaza
   flies across the sky (Air Lock: it ends the weather, as in Sootopolis).
+
+In the explicit Sootopolis Legends scene, Groudon uses Emerald's isolated-rock event coordinate,
+Kyogre and the surfing trainer use validated water anchors under rain, and airborne Rayquaza
+appears only for the later intervention phase. Ordinary placement remains land-only.
 
 ## Ideas that fit the mapping (roadmap)
 
@@ -63,7 +67,8 @@ hook / OpenCode plugin writing `~/.local/state/herdrmon/<terminal>.json`, like W
    An agent sending to another (`hc send`) = both
    Pokémon face each other with a speech bubble (and the message box shows the first line).
 4. **Roaming & travel**: Brendan/May runs along walkable tiles within a town and uses Gen 3 Fly
-   across outdoor maps. Explicit idle/rest/sleep uses a real baked bedroom where the focused partner
+   across outdoor maps. Interior transitions briefly fade, then run from a baked doorway entrance
+   to the target. Explicit idle/rest/sleep uses a real baked bedroom where the focused partner
    rests and idle sub-agents alternate deterministic collision-safe rest/roam paths; generic idle
    remains in town. Broader townsperson wandering remains future work.
 5. **Bill's PC**: settled tabs' agents in boxes (Box = space), with the box wallpapers.

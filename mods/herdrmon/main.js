@@ -10,8 +10,8 @@
 //   emulator, and emu-bar provide the remaining popups, dialogs, and emulator chrome.
 
 import { View, div, image } from "gpui-kit";
-import { props, shared } from "herdr";
-import { edition, frame, frameT } from "./kit.js";
+import { checking, props, shared } from "herdr";
+import { edition, frame, frameT, registerOverlay, unregisterOverlay } from "./kit.js";
 import Bar from "./bar.js";
 import Party, { PartyHead } from "./party.js";
 import World from "./world.js";
@@ -26,7 +26,6 @@ import Options from "./options.js";
 import TabsMenu from "./tabs.js";
 import Reply from "./reply.js";
 import Sanctuary from "./sanctuary.js";
-import GitHistory from "./history.js";
 import Emulator, { EmuBar } from "./emu.js";
 
 class Frame {
@@ -44,7 +43,7 @@ class Frame {
   }
 }
 
-const ROLES = { bar: Bar, "party-head": PartyHead, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks, keys: Keys, fly: Fly, "space-menu": SpaceMenu, sprites: Sprites, fonts: FontsDialog, options: Options, tabs: TabsMenu, reply: Reply, sanctuary: Sanctuary, git: GitHistory, emulator: Emulator, "emu-bar": EmuBar };
+const ROLES = { bar: Bar, "party-head": PartyHead, party: Party, world: World, pane: PaneHead, frame: Frame, tracks: Tracks, keys: Keys, fly: Fly, "space-menu": SpaceMenu, sprites: Sprites, fonts: FontsDialog, options: Options, tabs: TabsMenu, reply: Reply, sanctuary: Sanctuary, emulator: Emulator, "emu-bar": EmuBar };
 export const ROLE_NAMES = Object.freeze(Object.keys(ROLES));
 
 export default class Herdrmon extends View {
@@ -52,6 +51,9 @@ export default class Herdrmon extends View {
     const pr = props() ?? p ?? {};
     this.X = edition(pr.edition);
     this.X.frameN = () => Number(shared("herdrmon.frame") ?? 1);
+    this.overlayId = !checking() && pr.overlay && pr.role ? pr.overlay : null;
+    this.overlayRole = this.overlayId ? pr.role : null;
+    if (this.overlayId && this.overlayRole) registerOverlay(this.overlayRole, this.overlayId);
     const R = ROLES[pr.role] ?? (pr.pane ? PaneHead : null);
     this.role = R ? new R() : null;
     this.role?.init?.(pr, this.X, cx);
@@ -63,7 +65,10 @@ export default class Herdrmon extends View {
     });
   }
 
-  async close(cx) { await this.role?.close?.(cx); }
+  async close(cx) {
+    if (this.overlayId && this.overlayRole) unregisterOverlay(this.overlayRole, this.overlayId);
+    await this.role?.close?.(cx);
+  }
 
   render(cx) {
     if (!this.role) {

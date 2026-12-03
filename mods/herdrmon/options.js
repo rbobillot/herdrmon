@@ -4,9 +4,10 @@
 
 import { div, image } from "gpui-kit";
 import { checking, closeOverlay, openOverlay, props, setShared, shared } from "herdr";
-import { P, animPref, clip, icon, paneMode, setPaneMode, txt, uiFont, uiSize, uiSz, upper } from "./kit.js";
+import { P, animPref, blockShown, clip, icon, paneMode, setPaneMode, txt, uiFont, uiSize, uiSz, upper } from "./kit.js";
 import { COLORWAYS, COLORWAY_KEYS, colorway, needsCompactColorPicker } from "./appearance.js";
 import { netEnabled } from "./git.js";
+import { PANEL_SHORTCUTS_KEY, readPanelShortcuts, setPanelShortcut } from "./panels.js";
 import { SPACE_SORTS } from "./spaces.js";
 import { OPTION_SECTIONS } from "./settings-model.js";
 import * as music from "./music.js";
@@ -68,6 +69,24 @@ export default class Options {
     emu.openEmulatorLauncher(this.X);
   }
 
+  startSootopolisDemo() {
+    const cur = shared("herdrmon.sootopolisDemo");
+    const restorePaneMode = cur?.restorePaneMode ?? (!blockShown("world") && paneMode() === "maximized" ? "maximized" : null);
+    if (!blockShown("world") && paneMode() === "maximized") setPaneMode("split");
+    setShared("herdrmon.sootopolisDemo", {
+      action: "play",
+      token: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      restorePaneMode,
+    });
+    closeOverlay(props()?.overlay);
+  }
+
+  stopSootopolisDemo() {
+    const cur = shared("herdrmon.sootopolisDemo");
+    if (cur?.restorePaneMode) setPaneMode(cur.restorePaneMode);
+    setShared("herdrmon.sootopolisDemo", null);
+  }
+
   render() {
     const X = this.X;
     const ui = uiFont();
@@ -88,6 +107,7 @@ export default class Options {
     const pref = animPref();
     const sfxOn = shared("herdrmon.sfx") === true;
     const netOn = netEnabled();
+    const panelShortcuts = readPanelShortcuts(shared(PANEL_SHORTCUTS_KEY));
     const gender = shared("herdrmon.trainerGender") === "may" ? "may" : "brendan";
     const currentTrainerColor = colorway(shared("herdrmon.trainerColor"));
     const trainerColor = currentTrainerColor.key;
@@ -254,6 +274,18 @@ export default class Options {
             .child(pill("hm-opt-sort-next", "▸", (_e, cx) => { cx.stop_propagation(); stepSort(1); })),
           () => stepSort(1)).tooltip("Order of spaces: Manual, Recent, Name, or Status (pinned always stay first)"),
         separator(),
+        row("hm-opt-panel-shortcuts", "Top-bar panels",
+          div().flex().items_center().gap(3)
+            .child(pill("hm-opt-panel-files", "Files", (_e, cx) => {
+              cx.stop_propagation();
+              setShared(PANEL_SHORTCUTS_KEY, setPanelShortcut(panelShortcuts, "files", !panelShortcuts.files));
+            }, { active: panelShortcuts.files, tip: "Show Files in the top bar" }))
+            .child(pill("hm-opt-panel-changes", "Changes", (_e, cx) => {
+              cx.stop_propagation();
+              setShared(PANEL_SHORTCUTS_KEY, setPanelShortcut(panelShortcuts, "changes", !panelShortcuts.changes));
+            }, { active: panelShortcuts.changes, tip: "Show Changes in the top bar" })),
+          () => {}).tooltip("Optional shortcuts only; ctrl-shift-1/2 keep working when hidden"),
+        separator(),
         row("hm-opt-anim", "Animations",
           pill("hm-opt-anim-pill", pref ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); setShared("herdrmon.animations", !pref); }, { active: pref }),
           () => setShared("herdrmon.animations", !pref)),
@@ -270,6 +302,22 @@ export default class Options {
           () => setShared("herdrmon.sfx", !sfxOn)),
       ],
       tools: [
+        row("hm-opt-sootopolis-demo", "Play Sootopolis demo",
+          (() => {
+            const demoActive = shared("herdrmon.sootopolisDemo")?.action === "play";
+            return div().flex().items_center().gap(4)
+              .child(pill("hm-opt-sootopolis-play", demoActive ? "Replay" : "Play", (_e, cx) => {
+                cx.stop_propagation();
+                this.startSootopolisDemo();
+              }, { active: true, tip: "Play the deterministic Groudon / Kyogre / Rayquaza Sootopolis sequence" }))
+              .when(demoActive, (e) => e.child(pill("hm-opt-sootopolis-stop", "Stop", (_e, cx) => {
+                cx.stop_propagation();
+                this.stopSootopolisDemo();
+              }, { tip: "Exit the Sootopolis demo and restore your previous view" })));
+          })(),
+          () => this.startSootopolisDemo())
+          .tooltip("Play the lore-accurate Sootopolis Legends demo without changing live terminals"),
+        separator(),
         row("hm-opt-emu", "Play ROM…",
           div().font_family(ui).text_size(uiSz(11)).text_color(shared(emu.EMU_KEY)?.terminal ? P.gold : "#d4e8fc")
             .child(shared(emu.EMU_KEY)?.terminal ? `${shared(emu.EMU_KEY).system}: ${clip(shared(emu.EMU_KEY).name, 16)}` : "GB · GBC · GBA"),

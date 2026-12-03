@@ -18,7 +18,8 @@ import { GIT_CACHE_LIMIT, gitFetchArgs, networkEnabled, retainedCacheKeys } from
 const appearanceModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "appearance.js");
 const settingsModelModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "settings-model.js");
 const panelsModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "panels.js");
-const historyModelModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "history-model.js");
+const overlayToggleModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "overlay-toggle.js");
+const blockedSeenModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "blocked-seen.js");
 const scenesModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "scenes.js");
 const demoScenesModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "demo-scenes.js");
 const fieldModule = path.join(import.meta.dirname, "..", "mods", "herdrmon", "field.js");
@@ -36,43 +37,21 @@ test("utility panels normalize legacy state, toggle per space, and prune only ex
   const first = P.setPanelChoice(P.readPanelState(), "a", "changes");
   assert.equal(P.panelChoice(first, "a"), "changes");
   assert.equal(P.panelChoice(P.togglePanelChoice(first, "a", "changes"), "a"), null);
-  assert.equal(P.panelChoice(P.togglePanelChoice(first, "a", "git"), "a"), "git");
+  assert.equal(P.panelChoice(P.togglePanelChoice(first, "a", "git"), "a"), "changes");
+  assert.deepEqual(P.readPanelState({ version: 1, spaces: { a: "git", b: "files" } }), {
+    version: 1,
+    spaces: { b: "files" },
+  });
   assert.deepEqual(P.setPanelChoice({ version: 1, spaces: { a: "files", stale: "git" } }, "a", "changes", ["a"]), {
     version: 1,
     spaces: { a: "changes" },
   });
-});
-
-test("git history context follows local and remote focused spaces and parses bounded graph rows", async () => {
-  assert.equal(fs.existsSync(historyModelModule), true, "history-model.js must define testable git history logic");
-  const H = await import(pathToFileURL(historyModelModule));
-  const spaces = [
-    { id: "a", active: false, machine: null, tabs: [{ id: "ta", active: true }] },
-    { id: "cloud/b", active: true, machine: "cloud", folder: "/srv/work", tabs: [{ id: "cloud/tb", active: true }] },
-  ];
-  const panes = [{ tab: "cloud/tb", cwd: "/srv/work/repo", focused: true }];
-  assert.deepEqual(H.repositoryContext(spaces, panes, { space: "cloud/b", cwd: "/srv/work/repo" }), {
-    spaceId: "cloud/b",
-    cwd: "/srv/work/repo",
-    on: "cloud",
-  });
-  assert.deepEqual(H.repositoryContext(
-    [{ id: "local", active: true, machine: "", folder: "/local/repo", tabs: [{ id: "local-tab", active: true }] }],
-    [{ tab: "other-tab", cwd: "/secret/other", focused: true }],
-    { space: "local" },
-  ), { spaceId: "local", cwd: "/local/repo", on: null });
-  const raw = [
-    ["\x1eaaa", "bbb ccc", "Ada", "2026-12-02T10:00:00Z", "Merge ✓"].join("\0"),
-    ["\x1ebbb", "", "Bob", "2026-12-01T09:00:00Z", "Initial | subject"].join("\0"),
-  ].join("");
-  const commits = H.parseGitLog(raw);
-  assert.deepEqual(commits.map((c) => [c.hash, c.parents, c.author, c.subject]), [
-    ["aaa", ["bbb", "ccc"], "Ada", "Merge ✓"],
-    ["bbb", [], "Bob", "Initial | subject"],
-  ]);
-  const rows = H.layoutCommitLanes(commits, 2);
-  assert.equal(rows.length, 2);
-  assert.equal(rows.every((row) => row.lane >= 0 && row.lane < 2), true);
+  assert.deepEqual(P.readPanelShortcuts(), { files: false, changes: false });
+  const shortcuts = P.setPanelShortcut(null, "files", true);
+  assert.deepEqual(shortcuts, { files: true, changes: false });
+  assert.deepEqual(P.panelShortcutPresentation(shortcuts, { width: 1200 }).files, { visible: true, compact: false });
+  assert.deepEqual(P.panelShortcutPresentation(shortcuts, { width: 900 }).files, { visible: false, compact: true });
+  assert.deepEqual(P.panelShortcutPresentation(shortcuts, { width: 900, active: "files" }).files, { visible: true, compact: true });
 });
 
 test("scene resolver keeps ordinary work in town and handles explicit scenes and grouped interactions", async () => {
@@ -304,8 +283,7 @@ test("scene choreography plans verified, unique actors and deterministic static 
       { address: "a-3", status: "working", species: "wingull" },
     ],
   };
-  const compile = (spec) => {
-    const map = gridMap();
+  const compile = (spec, map = gridMap()) => {
     map.scene = C.compileSceneGeometry(map, spec);
     return map;
   };
@@ -316,13 +294,22 @@ test("scene choreography plans verified, unique actors and deterministic static 
   }), /footprints overlap/);
   const allBasesWalk = (plan, map) => {
     const walk = new Set(map.walk.map(([x, y]) => `${x},${y}`));
-    for (const actor of plan.actors) assert.equal(walk.has(`${actor.anchor.x},${actor.anchor.y}`), true, actor.id);
-    assert.equal(walk.has(`${plan.player.anchor.x},${plan.player.anchor.y}`), true, "player");
+    for (const actor of plan.actors) {
+      assert.equal(actor.terrain
+        ? C.isTerrainTile(map, actor.terrain, actor.anchor)
+        : walk.has(`${actor.anchor.x},${actor.anchor.y}`), true, actor.id);
+    }
+    assert.equal(plan.player.terrain
+      ? C.isTerrainTile(map, plan.player.terrain, plan.player.anchor)
+      : walk.has(`${plan.player.anchor.x},${plan.player.anchor.y}`), true, "player");
+    if (plan.entrance) assert.equal(walk.has(`${plan.entrance.x},${plan.entrance.y}`), true, "entrance");
     for (const effect of plan.effects) assert.equal(walk.has(`${effect.base.x},${effect.base.y}`), true, effect.id);
   };
   const noFootprintOverlap = (plan) => {
     for (let i = 0; i < plan.footprints.length; i++) {
       for (let j = i + 1; j < plan.footprints.length; j++) {
+        if (plan.footprints[i].phase && plan.footprints[j].phase
+          && plan.footprints[i].phase !== plan.footprints[j].phase) continue;
         assert.equal(C.boundsOverlap(plan.footprints[i].bounds, plan.footprints[j].bounds), false,
           `${plan.footprints[i].id} overlaps ${plan.footprints[j].id}`);
       }
@@ -331,8 +318,8 @@ test("scene choreography plans verified, unique actors and deterministic static 
 
   const gymMap = compile({
     kind: "gym", allowEncounters: false,
-    anchors: { leader: [5, 2], player: [5, 3], partner: [4, 3] },
-    unique: ["leader", "player", "partner"],
+    anchors: { leader: [5, 2], player: [5, 3], partner: [4, 3], entrance: [5, 12] },
+    unique: ["leader", "player", "partner", "entrance"],
   });
   const gym = C.planScene({
     resolved: { id: "gym", cue: "verification" },
@@ -344,14 +331,15 @@ test("scene choreography plans verified, unique actors and deterministic static 
   assert.equal(gym.actors.find((actor) => actor.id === "focused-partner").face, "right");
   assert.equal(gym.actors.find((actor) => actor.id === "gym-leader").face, "down");
   assert.equal(gym.player.face, "up");
+  assert.deepEqual(gym.entrance, gymMap.scene.anchors.entrance);
   assert.equal(gym.allowEncounters, false);
   allBasesWalk(gym, gymMap);
   noFootprintOverlap(gym);
 
   const centerMap = compile({
     kind: "center", allowEncounters: false,
-    anchors: { nurse: [7, 4], partner: [6, 5], player: [8, 5], machineBase: [7, 4] },
-    unique: ["nurse", "partner", "player"],
+    anchors: { nurse: [7, 4], partner: [6, 5], player: [8, 5], machineBase: [7, 4], entrance: [7, 12] },
+    unique: ["nurse", "partner", "player", "entrance"],
     effects: {
       machineBalls: {
         base: "machineBase",
@@ -372,7 +360,7 @@ test("scene choreography plans verified, unique actors and deterministic static 
 
   const houseMap = compile({
     kind: "house", allowEncounters: false,
-    anchors: { player: [2, 10] },
+    anchors: { player: [2, 10], entrance: [4, 12] },
     zones: {
       rest: { rect: [2, 2, 2, 5], min: 4 },
       roam: { rect: [6, 2, 10, 8], min: 24 },
@@ -399,6 +387,7 @@ test("scene choreography plans verified, unique actors and deterministic static 
   const arenaResolved = S.resolveScene(arenaPeople, { focusedAddress: "a" });
   const arenaMap = compile({
     kind: "arena", allowEncounters: false,
+    anchors: { entrance: [12, 12] },
     zones: {
       focused: { rect: [2, 2, 5, 10], min: 16 },
       opposing: { rect: [15, 2, 5, 10], min: 16 },
@@ -421,16 +410,23 @@ test("scene choreography plans verified, unique actors and deterministic static 
     { ...focused, address: "b", space: "s2", focused: false, subs: [], labels: { "herdrmon.interaction": "challenge:l" } },
     { ...focused, address: "judge", space: "s3", focused: false, subs: [], labels: { "herdrmon.interaction": "arbitrate:l" } },
   ];
+  const legendsGrid = gridMap();
+  legendsGrid.ground = [[13, 30]];
+  legendsGrid.water = [[20, 25], [28, 30]];
   const legendsMap = compile({
     kind: "legends", allowEncounters: false,
-    anchors: {
-      groudon: [3, 10], rayquaza: [10, 10], kyogre: [18, 10], observer: [15, 5],
+    terrainAnchors: {
+      groudon: { terrain: "ground", at: [3, 10] },
+      observer: { terrain: "water", at: [10, 5] },
+      rayquaza: { terrain: "air", at: [10, 10] },
+      kyogre: { terrain: "water", at: [18, 10] },
     },
     unique: ["groudon", "rayquaza", "kyogre", "observer"],
     footprints: {
-      groudon: [2, 2], rayquaza: [4, 4], kyogre: [2, 2], observer: [1, 2],
+      groudon: [2, 2], rayquaza: [4, 4], kyogre: [2, 2],
     },
-  });
+    visualOffsets: { kyogre: [0, 32] },
+  }, legendsGrid);
   const legends = C.planScene({
     resolved: S.resolveScene(legendsPeople, { focusedAddress: "a" }),
     map: legendsMap,
@@ -438,14 +434,27 @@ test("scene choreography plans verified, unique actors and deterministic static 
   });
   assert.deepEqual(legends.actors.map(({ sprite }) => sprite), ["groudon", "rayquaza", "kyogre"]);
   assert.deepEqual(legends.actors.map(({ person }) => person.address), ["a", "judge", "b"]);
+  assert.deepEqual(legends.actors.find((actor) => actor.sprite === "kyogre").visualOffset, [0, 32]);
   assert.equal(legends.player.id, "scene-player");
-  assert.equal(C.sceneFrame(legends, 0, false).actors.find((actor) => actor.sprite === "rayquaza").pixelOffsetY, 0);
+  const duelFrame = C.sceneFrame(legends, 0, false);
+  assert.equal(duelFrame.actors.find((actor) => actor.sprite === "rayquaza").hidden, true);
+  assert.equal(duelFrame.actors.find((actor) => actor.sprite === "rayquaza").pixelOffsetY, -8);
+  assert.equal(duelFrame.playerHidden, false);
+  assert.equal(duelFrame.weather, "rain");
+  const rayFrame = C.sceneFrame(legends, 12, true);
+  assert.equal(rayFrame.actors.find((actor) => actor.sprite === "rayquaza").hidden, false);
+  assert.equal(rayFrame.actors.find((actor) => actor.sprite === "groudon").hidden, true);
+  assert.equal(rayFrame.playerHidden, true);
+  assert.equal(rayFrame.weather, null);
+  assert.deepEqual(legends.actors.map(({ terrain }) => terrain ?? null), ["ground", "air", "water"]);
+  assert.equal(legends.player.terrain, "water");
   assert.equal(legends.suppressWeather, true);
   allBasesWalk(legends, legendsMap);
   noFootprintOverlap(legends);
 
   const denseArenaMap = compile({
     kind: "arena", allowEncounters: false,
+    anchors: { entrance: [9, 1] },
     zones: {
       focused: { rect: [1, 1, 1, 1], min: 1 },
       opposing: { rect: [3, 1, 1, 1], min: 1 },
@@ -498,16 +507,16 @@ test("game colorways keep legacy sprite keys while exposing version names and di
   assert.match(optionsSource, /X\.art\.walkers\[`\$\{key\}_\$\{trainerColor\}`\]/);
 });
 
-test("typography defaults use Silkscreen and scale pixel/UI text from stable design sizes", async () => {
+test("typography defaults use Silkscreen pixel headings and JetBrains Mono UI text with stable design sizes", async () => {
   assert.equal(fs.existsSync(appearanceModule), true, "appearance.js must define testable visual preferences");
   const A = await import(pathToFileURL(appearanceModule));
   assert.deepEqual(A.FONT_DEFAULTS.region, { family: "Silkscreen", size: 15 });
   assert.deepEqual(A.FONT_DEFAULTS.pixel, { family: "Silkscreen", size: 13 });
-  assert.deepEqual(A.FONT_DEFAULTS.ui, { family: "Silkscreen", size: 10 });
+  assert.deepEqual(A.FONT_DEFAULTS.ui, { family: "JetBrains Mono", size: 10 });
   assert.equal(A.scaleFontSize(16, A.FONT_DEFAULTS.pixel.size, A.FONT_DESIGN_SIZES.pixel), 13);
   assert.equal(A.scaleFontSize(12, A.FONT_DEFAULTS.ui.size, A.FONT_DESIGN_SIZES.ui), 10);
   const layout = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "layouts", "Herdrmon-Emerald.json"), "utf8"));
-  assert.equal(layout.ui_font, "Silkscreen");
+  assert.equal(layout.ui_font, "JetBrains Mono");
   assert.equal(layout.background, "#303030");
   assert.equal(layout.children.find((child) => child.id === "party")?.background, "#303030");
 });
@@ -519,6 +528,10 @@ test("Herdrmon has a canonical layout identity and preserves the Emerald compati
   assert.equal(canonical.preview, "layouts/herdrmon.svg");
   assert.deepEqual({ ...canonical, preview: undefined }, { ...legacy, preview: undefined });
   assert.equal(fs.existsSync(path.join(root, "layouts", "herdrmon.svg")), true);
+  const canonicalPreview = fs.readFileSync(path.join(root, "layouts", "herdrmon.svg"), "utf8");
+  const legacyPreview = fs.readFileSync(path.join(root, "layouts", "Herdrmon-Emerald.svg"), "utf8");
+  assert.doesNotMatch(canonicalPreview, /SAVE|journal|panel knobs/i);
+  assert.equal(legacyPreview, canonicalPreview);
   const keyScopes = JSON.parse(fs.readFileSync(path.join(root, "KEYS.json"), "utf8"));
   assert.deepEqual(keyScopes["layout:herdrmon"], keyScopes["layout:Herdrmon-Emerald"]);
 });
@@ -535,16 +548,15 @@ test("canonical and legacy layouts expose the hidden utility stack and matching 
   assert.equal(panel.min, 280);
   assert.equal(panel.max, 900);
   const stack = node(canonical, "utility-stack");
-  assert.deepEqual(stack.children.map((child) => child.id), ["utility-files", "utility-changes", "utility-git"]);
+  assert.deepEqual(stack.children.map((child) => child.id), ["utility-files", "utility-changes"]);
   assert.equal(node(canonical, "utility-files").content.mod, "files");
   assert.equal(node(canonical, "utility-changes").content.mod, "changes");
-  assert.equal(node(canonical, "utility-git").content.props.role, "git");
   assert.deepEqual({ ...canonical, preview: undefined }, { ...legacy, preview: undefined });
 
   const keys = JSON.parse(fs.readFileSync(path.join(root, "KEYS.json"), "utf8"));
   assert.equal(keys["layout:herdrmon"]["ctrl-shift-1"], "herdrmon.files");
   assert.equal(keys["layout:herdrmon"]["ctrl-shift-2"], "herdrmon.changes");
-  assert.equal(keys["layout:herdrmon"]["ctrl-shift-3"], "herdrmon.git");
+  assert.equal(keys["layout:herdrmon"]["ctrl-shift-3"], undefined);
   assert.deepEqual(keys["layout:herdrmon"], keys["layout:Herdrmon-Emerald"]);
 });
 
@@ -556,6 +568,12 @@ test("Emerald declares eight scene maps and derives exact sparse paths from upst
   assert.deepEqual(locations.map((location) => location.key), ["route117", "gym", "center", "house", "lab", "mart", "arena", "legends"]);
   assert.deepEqual(locations.filter((location) => location.interior).map((location) => location.key), ["gym", "center", "house", "lab", "mart", "arena"]);
   assert.deepEqual(locations.filter((location) => location.compact).map((location) => location.key), ["gym", "center", "house", "lab", "mart", "arena", "legends"]);
+  const legendsLocation = locations.find((location) => location.key === "legends");
+  assert.deepEqual(legendsLocation.scene.terrainAnchors.groudon, { terrain: "ground", at: [28, 44] });
+  assert.deepEqual(legendsLocation.scene.terrainAnchors.observer, { terrain: "water", at: [31, 40] });
+  assert.deepEqual(legendsLocation.scene.terrainAnchors.rayquaza, { terrain: "air", at: [31, 41] });
+  assert.deepEqual(legendsLocation.scene.terrainAnchors.kyogre, { terrain: "water", at: [34, 42] });
+  assert.deepEqual(legendsLocation.scene.visualOffsets.kyogre, [0, 64]);
   const layouts = [...runtime.default.towns, ...locations].map((entry, i) => ({
     id: entry.layout,
     blockdata_filepath: `data/layouts/Exact_${i}/map.bin`,
@@ -579,20 +597,23 @@ test("Emerald declares eight scene maps and derives exact sparse paths from upst
       scene: {
         kind: "fixture",
         anchors: { actor: [0, 0] },
+        terrainAnchors: { swimmer: { terrain: "water", at: [1, 0] } },
         zones: { cast: { min: 1 } },
         effects: { glow: { base: "actor" } },
       },
     }],
   };
   const strictManifest = {
-    sceneVer: 2,
+    sceneVer: 5,
     towns: {},
     locations: {
       fixture: {
         walk: [[1, 1, 0]],
+        water: [[2, 1]],
         scene: {
           kind: "fixture",
           anchors: { actor: { x: 1, y: 1 } },
+          terrainAnchors: { swimmer: { x: 2, y: 1, terrain: "water" } },
           zones: { cast: [{ x: 1, y: 1 }] },
           effects: { glow: { base: { x: 1, y: 1 } } },
         },
@@ -600,20 +621,15 @@ test("Emerald declares eight scene maps and derives exact sparse paths from upst
     },
   };
   assert.equal(tooling.assertRequiredMapWalks(strictManifest, strictEdition), true);
+  strictManifest.locations.fixture.water = [];
+  assert.throws(() => tooling.assertRequiredMapWalks(strictManifest, strictEdition), /not water/);
+  strictManifest.locations.fixture.water = [[2, 1]];
   delete strictManifest.locations.fixture.scene.anchors.actor;
   assert.throws(() => tooling.assertRequiredMapWalks(strictManifest, strictEdition), /anchor missing/);
 });
 
-test("Git history and Sanctuary background work have explicit privacy and visibility guards", () => {
+test("Sanctuary background work and screenshot fixtures have explicit privacy guards", () => {
   const root = path.join(import.meta.dirname, "..");
-  const historyPath = path.join(root, "mods", "herdrmon", "history.js");
-  assert.equal(fs.existsSync(historyPath), true, "history.js must provide the Git role");
-  const history = fs.readFileSync(historyPath, "utf8");
-  assert.match(history, /checking\(\)|this\.demo/);
-  assert.match(history, /gitPanelVisible\(\)/);
-  assert.match(history, /if \(!gitPanelVisible\(\)\) return/);
-  assert.match(history, /window\(\)\?\.visible === false/);
-  assert.doesNotMatch(history, /["'](?:fetch|push|reset|checkout|add|commit)["']/);
   const sanctuary = fs.readFileSync(path.join(root, "mods", "herdrmon", "sanctuary.js"), "utf8");
   assert.match(sanctuary, /surfaceVisible\(\)/);
   assert.match(sanctuary, /this\.demo \|\| checking\(\)/);
@@ -652,6 +668,11 @@ test("Herdrmon settings and keys expose concise, meaningful groups", async () =>
   assert.match(keysSource, /KEY_GROUPS/);
   assert.match(keysSource, /EMULATOR_KEY_GROUPS/);
   assert.match(barSource, /role: "keys"[\s\S]*kind: "dialog"[\s\S]*width: 900[\s\S]*height: 640/);
+  assert.match(optionsSource, /"Top-bar panels"/);
+  assert.match(barSource, /planBarTabs\(/);
+  assert.match(barSource, /hm-tabs[\s\S]*overflow_hidden\(\)/);
+  assert.match(barSource, /hm-tabs-row[\s\S]*hm-tabs-more[\s\S]*hm-tab-new/);
+  assert.doesNotMatch(barSource, /hm-panel-git|c === "git"/);
   assert.match(optionsSource, /text_color\(active \? P\.line : P\.paper\)/);
   assert.match(partySource, /actionBtn\("hm-sp-fly"/);
   assert.match(partySource, /actionBtn\("hm-sp-new"/);
@@ -666,9 +687,76 @@ test("parseRevParse detects main checkout vs linked worktree", () => {
   assert.deepEqual(wt, { top: "/Users/a/.herdr/worktrees/feat-x", common: "/Users/a/repo/.git", name: "repo", linked: true, branch: "feat/x" });
 });
 
-test("parseStatus extracts branch, ahead/behind and dirty count", () => {
-  const out = "# branch.head feat/fly\n# branch.ab +2 -3\n1 .M N... 100644 100644 100644 a b src/a.js\n? untracked.txt\n";
-  assert.deepEqual(S.parseStatus(out), { branch: "feat/fly", ahead: 2, behind: 3, dirty: 2 });
+test("parseStatus and gitState expose detailed, non-color-only Git status", () => {
+  const out = [
+    "# branch.head feat/fly",
+    "# branch.upstream origin/feat/fly",
+    "# branch.ab +2 -3",
+    "1 M. N... 100644 100644 100644 a b staged.js",
+    "1 .M N... 100644 100644 100644 a b modified.js",
+    "2 R. N... 100644 100644 100644 a b R100 renamed.js\told.js",
+    "u UU N... 100644 100644 100644 100644 a b c conflict.js",
+    "? untracked.txt",
+  ].join("\n");
+  assert.deepEqual(S.parseStatus(out), {
+    branch: "feat/fly",
+    upstream: "origin/feat/fly",
+    ahead: 2,
+    behind: 3,
+    dirty: 5,
+    staged: 2,
+    modified: 1,
+    untracked: 1,
+    conflicts: 1,
+    clean: false,
+  });
+  const status = S.gitState({ ...S.parseStatus(out), top: "/repo", checkedAt: 900 }, { now: 1000 });
+  assert.equal(status.kind, "conflict");
+  assert.match(status.text, /^!1/);
+  assert.match(status.detail, /Conflicts 1 · Staged 2 · Modified 1 · Untracked 1/);
+  assert.equal(S.gitState(null, { known: false }), null);
+  assert.equal(S.gitState(null, { known: true }), null);
+  assert.equal(S.gitState({ top: "/repo", branch: "main", dirty: 0, ahead: 0, behind: 0, checkedAt: 0 }), null);
+  const stale = S.gitState({ top: "/repo", branch: "feat/x", dirty: 2, ahead: 1, behind: 0, checkedAt: 100 }, { now: 120_000 });
+  assert.equal(stale.kind, "dirty");
+  assert.equal(stale.text, "●2 ↑1");
+  assert.equal(stale.stale, true);
+  assert.match(stale.detail, /refreshing…/);
+  assert.equal(S.gitState({ dirty: 0, ahead: 0, behind: 0, checkedAt: 1 }, { now: 2 }).text, "✓");
+});
+
+test("git cache hints are rev-validated and failed probes use bounded retry windows", () => {
+  const cachedRepo = { top: "/repo", branch: "feat/cache", checkedAt: 100 };
+  assert.deepEqual(S.gitProbeDue({
+    hasRecord: true,
+    record: cachedRepo,
+    revCheckedAt: 0,
+    statusCheckedAt: 100,
+    now: 1000,
+  }), { revDue: true, statusDue: false }, "cached aliases must be rev-validated once per process");
+  assert.deepEqual(S.gitProbeDue({
+    hasRecord: true,
+    record: null,
+    revCheckedAt: 1000,
+    now: 61_001,
+  }), { revDue: true, statusDue: false }, "cached non-repositories must be retried");
+  assert.deepEqual(S.gitProbeDue({
+    hasRecord: true,
+    record: cachedRepo,
+    revCheckedAt: 900,
+    statusCheckedAt: 100,
+    statusRetryAt: 2000,
+    now: 1500,
+    allowStaleStatus: true,
+  }), { revDue: false, statusDue: false }, "status failures must respect retry backoff");
+  assert.deepEqual(S.gitProbeDue({
+    hasRecord: true,
+    record: cachedRepo,
+    revCheckedAt: 900,
+    statusCheckedAt: 100,
+    now: 61_001,
+    allowStaleStatus: true,
+  }), { revDue: false, statusDue: true }, "visible stale status must refresh");
 });
 
 test("nestSpaces groups linked worktrees under main checkout and uses ghost when 2+ without main", () => {
@@ -1134,6 +1222,12 @@ test("direct fetch policy keeps configured helpers and runs without a shell wrap
 });
 
 test("git cache retention preserves live keys and caps stale address churn", () => {
+  const gitSource = fs.readFileSync(path.join(import.meta.dirname, "..", "mods", "herdrmon", "git.js"), "utf8");
+  assert.match(gitSource, /herdrmon\.git\.v2/);
+  assert.match(gitSource, /LEGACY_CACHE_KEY = "herdrmon\.git\.v1"/);
+  assert.match(gitSource, /aliases[\s\S]*prs[\s\S]*saveCache/);
+  assert.match(gitSource, /prKeyFor\(g\)/);
+  assert.match(gitSource, /if \(rev\.ok && this\.recordFor\(k\)\) this\.pendingStat\.add\(k\)/);
   const keys = Array.from({ length: 1000 }, (_, i) => `where-${i}`);
   const live = keys.slice(-12);
   const kept = retainedCacheKeys(keys, live);
@@ -1146,4 +1240,374 @@ test("git cache retention preserves live keys and caps stale address churn", () 
   const keptLive = retainedCacheKeys(keys, allLive);
   assert.equal(keptLive.size, allLive.length);
   for (const key of allLive) assert.equal(keptLive.has(key), true);
+});
+
+test("resolveSpaceClick toggles an already-focused parent with worktrees on single click without double-toggling", () => {
+  const first = S.resolveSpaceClick({
+    id: "sp1",
+    collapsible: true,
+    shut: false,
+    isFocused: true,
+    clickCount: 1,
+    nowMs: 1000,
+    lastSingleToggle: null,
+  });
+  assert.deepEqual(first, { action: "toggle", recordSingleToggle: true });
+
+  const doubleFollowUp = S.resolveSpaceClick({
+    id: "sp1",
+    collapsible: true,
+    shut: true,
+    isFocused: true,
+    clickCount: 2,
+    nowMs: 1180,
+    lastSingleToggle: { id: "sp1", at: 1000 },
+  });
+  assert.deepEqual(doubleFollowUp, { action: "none", recordSingleToggle: false });
+
+  const unfocusedFirst = S.resolveSpaceClick({
+    id: "sp2",
+    collapsible: true,
+    shut: false,
+    isFocused: false,
+    clickCount: 1,
+    nowMs: 1500,
+    lastSingleToggle: { id: "sp1", at: 1000 },
+  });
+  assert.deepEqual(unfocusedFirst, { action: "select", recordSingleToggle: false });
+
+  const unfocusedSecond = S.resolveSpaceClick({
+    id: "sp2",
+    collapsible: true,
+    shut: false,
+    isFocused: true,
+    clickCount: 2,
+    nowMs: 1650,
+    lastSingleToggle: null,
+  });
+  assert.deepEqual(unfocusedSecond, { action: "toggle", recordSingleToggle: false });
+
+  assert.deepEqual(
+    S.resolveSpaceClick({ id: "sp3", collapsible: false, shut: false, isFocused: true, clickCount: 1 }),
+    { action: "select", recordSingleToggle: false },
+  );
+  assert.deepEqual(
+    S.resolveSpaceClick({ id: "g1", ghost: true, shut: true, isFocused: false, clickCount: 1 }),
+    { action: "toggle", recordSingleToggle: false },
+  );
+});
+
+test("overlay toggle closes open dialogs, keeps mouse_down_out popups closed, and re-opens on next click", async () => {
+  const { createOverlayTracker } = await import(pathToFileURL(overlayToggleModule));
+  let clock = 1000;
+  let seq = 0;
+  const openIds = [];
+  const closedIds = [];
+  let tracker;
+  tracker = createOverlayTracker({
+    now: () => clock,
+    openOverlay: () => {
+      const id = `ov-${++seq}`;
+      openIds.push(id);
+      tracker.register("options", id);
+      return id;
+    },
+    closeOverlay: (id) => {
+      closedIds.push(id);
+      tracker.unregister("options", id);
+    },
+  });
+
+  // First click opens Options.
+  assert.equal(tracker.arm("options"), false);
+  assert.equal(tracker.toggle("options", () => ({ role: "options" })), true);
+  assert.equal(tracker.isOpen("options"), true);
+
+  // Popup case: mouse_down_out closes ov-1 just before trigger on_mouse_down runs, even if mouse_up is 700ms later.
+  clock += 500;
+  tracker.unregister("options", "ov-1");
+  clock += 2;
+  assert.equal(tracker.arm("options"), true);
+  clock += 700;
+  assert.equal(tracker.toggle("options", () => ({ role: "options" })), false);
+  assert.equal(openIds.length, 1);
+
+  // Immediate next click re-opens Options cleanly.
+  clock += 80;
+  assert.equal(tracker.arm("options"), false);
+  assert.equal(tracker.toggle("options", () => ({ role: "options" })), true);
+  assert.equal(openIds.length, 2);
+
+  // Dialog case: still open at mouse_down -> arm closes ov-2, on_click stays closed, next click re-opens.
+  clock += 300;
+  assert.equal(tracker.arm("options"), true);
+  assert.deepEqual(closedIds, ["ov-2"]);
+  assert.equal(tracker.isOpen("options"), false);
+  clock += 50;
+  assert.equal(tracker.toggle("options", () => ({ role: "options" })), false);
+  clock += 50;
+  assert.equal(tracker.arm("options"), false);
+  assert.equal(tracker.toggle("options", () => ({ role: "options" })), true);
+  assert.equal(openIds.length, 3);
+
+  // Clicking outside and waiting >100ms before clicking the trigger opens normally.
+  clock += 200;
+  tracker.unregister("options", "ov-3");
+  clock += 150;
+  assert.equal(tracker.arm("options"), false);
+  assert.equal(tracker.toggle("options", () => ({ role: "options" })), true);
+  assert.equal(openIds.length, 4);
+});
+
+test("planBarTabs switches to active-tab dropdown mode before tabs overflow and keeps + adjacent", async () => {
+  const P = await import(pathToFileURL(panelsModule));
+  const tabs = [
+    { id: "t1", name: "alpha-task", active: false },
+    { id: "t2", name: "beta-review", active: true },
+    { id: "t3", name: "gamma-build", active: false },
+    { id: "t4", name: "delta-tests", active: false },
+    { id: "t5", name: "epsilon-docs", active: false },
+  ];
+  const titles = tabs.map((t) => t.name);
+  const dots = tabs.map(() => "#58d080");
+
+  // Generous width fits all tabs without dropdown.
+  const wide = P.planBarTabs({ tabs, availW: 900, fontPx: 10, titles, dots });
+  assert.equal(wide.dropdown, false);
+  assert.equal(wide.visible.length, 5);
+  assert.equal(wide.clipLen, 20);
+
+  // Tighter width switches cleanly to dropdown mode: ONLY the active tab + dropdown + '+'.
+  const narrow = P.planBarTabs({ tabs, availW: 480, fontPx: 10, titles, dots });
+  assert.equal(narrow.dropdown, true);
+  assert.deepEqual(narrow.visible.map((t) => t.id), ["t2"]);
+  assert.equal(narrow.compactMore, false);
+
+  // Very tight width compacts the dropdown button to count while keeping active tab clipped inside budget.
+  const tight = P.planBarTabs({ tabs, availW: 210, fontPx: 10, titles, dots });
+  assert.equal(tight.dropdown, true);
+  assert.deepEqual(tight.visible.map((t) => t.id), ["t2"]);
+  assert.equal(tight.compactMore, true);
+
+  // Single tab never triggers dropdown mode.
+  const single = P.planBarTabs({ tabs: [tabs[1]], availW: 260, fontPx: 10, titles: [titles[1]], dots: [dots[1]] });
+  assert.equal(single.dropdown, false);
+  assert.equal(single.visible.length, 1);
+
+  // resolveTabDrop & resolveTabSlotDrop compute 1-based tab.move index, edge, and gap slot.
+  assert.deepEqual(P.resolveTabDrop(tabs, "t1", "t3"), { id: "t1", index: 3, edge: "after", slot: 3 });
+  assert.deepEqual(P.resolveTabDrop(tabs, "t4", "t2"), { id: "t4", index: 2, edge: "before", slot: 1 });
+  assert.equal(P.resolveTabDrop(tabs, "t2", "t2"), null);
+  assert.equal(P.resolveTabDrop(tabs, "missing", "t2"), null);
+
+  assert.deepEqual(P.resolveTabSlotDrop(tabs, "t1", 3), { id: "t1", index: 3, slot: 3 });
+  assert.deepEqual(P.resolveTabSlotDrop(tabs, "t4", 1), { id: "t4", index: 2, slot: 1 });
+  assert.equal(P.resolveTabSlotDrop(tabs, "t2", 1), null);
+  assert.equal(P.resolveTabSlotDrop(tabs, "t2", 2), null);
+});
+
+test("blocked-seen tracker clears blocked alerts on focus/refocus and updates space status without hiding background blocks", async () => {
+  const { createBlockedSeenTracker } = await import(pathToFileURL(blockedSeenModule));
+  const tracker = createBlockedSeenTracker();
+
+  // Background agent is blocked: stays blocked for both agent and space.
+  const bgAgents = [
+    { address: "t1", space: "s1", status: "blocked", focused: false, seq: 5, since: 1000 },
+    { address: "t2", space: "s2", status: "working", focused: true, seq: 2, since: 900 },
+  ];
+  const spaceList = [
+    { id: "s1", status: "blocked" },
+    { id: "s2", status: "working" },
+  ];
+  tracker.sync(bgAgents);
+  assert.equal(tracker.effectiveAgentStatus(bgAgents[0]), "blocked");
+  assert.deepEqual(
+    tracker.effectiveSpaces(spaceList, bgAgents).map((s) => s.status),
+    ["blocked", "working"],
+  );
+
+  // Focusing the blocked agent (or Ctrl-C while already focused) acknowledges that seq -> idle.
+  const focusedBlocked = [
+    { address: "t1", space: "s1", status: "blocked", focused: true, seq: 5, since: 1000 },
+    { address: "t2", space: "s2", status: "working", focused: false, seq: 2, since: 900 },
+  ];
+  tracker.sync(focusedBlocked);
+  assert.equal(tracker.effectiveAgentStatus(focusedBlocked[0]), "idle");
+  assert.deepEqual(
+    tracker.effectiveSpaces(spaceList, focusedBlocked).map((s) => s.status),
+    ["idle", "working"],
+  );
+
+  // Switching away to another pane and refocusing keeps that seq acknowledged.
+  const switchedAway = [
+    { address: "t1", space: "s1", status: "blocked", focused: false, seq: 5, since: 1000 },
+    { address: "t2", space: "s2", status: "working", focused: true, seq: 2, since: 900 },
+  ];
+  tracker.sync(switchedAway);
+  assert.equal(tracker.effectiveAgentStatus(switchedAway[0]), "idle");
+  assert.equal(tracker.effectiveSpaces(spaceList, switchedAway)[0].status, "idle");
+
+  // A new blocked seq while unfocused alerts again.
+  const newBlock = [
+    { address: "t1", space: "s1", status: "blocked", focused: false, seq: 6, since: 2000 },
+  ];
+  tracker.sync(newBlock);
+  assert.equal(tracker.effectiveAgentStatus(newBlock[0]), "blocked");
+  assert.equal(tracker.effectiveSpaces([{ id: "s1", status: "blocked" }], newBlock)[0].status, "blocked");
+
+  // Transitioning out of blocked resets tracking.
+  tracker.sync([{ address: "t1", space: "s1", status: "working", focused: true, seq: 7, since: 3000 }]);
+  tracker.sync([{ address: "t1", space: "s1", status: "blocked", focused: false, seq: 8, since: 4000 }]);
+  assert.equal(tracker.effectiveAgentStatus({ address: "t1", space: "s1", status: "blocked", focused: false, seq: 8, since: 4000 }), "blocked");
+});
+
+test("Issue #87: Sootopolis Fly destination preserves ambient clear state and live Legends cardinality", async () => {
+  const SC = await import(pathToFileURL(scenesModule));
+  const root = path.join(import.meta.dirname, "..");
+
+  // 1. Sootopolis is exposed as a first-class Fly destination regardless of spaces/agents.
+  assert.equal(S.HOENN_MAP.destinations.sootopolis.locationKey, "legends");
+  assert.equal(S.flyDestinations().length, 1);
+  assert.equal(S.flyDestinations({ query: "sootopolis" }).length, 1);
+  assert.equal(S.flyDestinations({ query: "petalburg" }).length, 0);
+  assert.equal(S.flyDestinations({ townFilter: "sootopolis" }).length, 1);
+  assert.equal(S.flyDestinations({ townFilter: "petalburg" }).length, 0);
+
+  // 2. Ambient Fly visit with no valid interaction group uses clear weather and no staged legendaries.
+  const plainCast = [
+    { kind: "agent", address: "a1", space: "s1", status: "working", focused: true, title: "implement feature", labels: {} },
+  ];
+  const ambient = SC.resolveWorldView({
+    regionCast: plainCast,
+    focusedAddress: "a1",
+    spaceId: "s1",
+    flyDestination: { kind: "sootopolis", spaceId: "s1" },
+  });
+  assert.equal(ambient.id, "sootopolis");
+  assert.equal(ambient.locationKey, "legends");
+  assert.equal(ambient.ambientSootopolis, true);
+  assert.deepEqual(ambient.challengers, []);
+  assert.deepEqual(ambient.arbitrators, []);
+  const ambientWeather = SC.resolveWorldWeather({ kind: "drought", working: 3, blocked: 0, text: "Harsh sun" }, { ambientSootopolis: true });
+  assert.equal(ambientWeather.kind, "clear");
+  assert.equal(ambientWeather.allowed, false);
+
+  // 3. Invalid cardinality (1 challenger + 1 arbitrator) never manufactures Legends choreography.
+  const partialCast = [
+    { kind: "agent", address: "a1", space: "s1", status: "working", focused: true, labels: { "herdrmon.interaction": "challenge:x" } },
+    { kind: "agent", address: "a2", space: "s2", status: "working", focused: false, labels: { "herdrmon.interaction": "arbitrate:x" } },
+  ];
+  const partialAmbient = SC.resolveWorldView({
+    regionCast: partialCast,
+    focusedAddress: "a1",
+    spaceId: "s1",
+    flyDestination: { kind: "sootopolis", spaceId: "s1" },
+  });
+  assert.equal(partialAmbient.ambientSootopolis, true);
+  assert.equal(partialAmbient.id, "sootopolis");
+  assert.equal(SC.resolveScene(partialCast, { focusedAddress: "a1" }).id, "town");
+
+  // 4. Valid 2 challengers + 1 arbitrator preserves live Legends choreography even if flyDestination is set.
+  const legendsCast = [
+    { kind: "agent", address: "a1", space: "s1", status: "working", focused: true, labels: { "herdrmon.interaction": "challenge:x" } },
+    { kind: "agent", address: "a2", space: "s2", status: "working", focused: false, labels: { "herdrmon.interaction": "challenge:x" } },
+    { kind: "agent", address: "a3", space: "s3", status: "working", focused: false, labels: { "herdrmon.interaction": "arbitrate:x" } },
+  ];
+  const liveLegends = SC.resolveWorldView({
+    regionCast: legendsCast,
+    focusedAddress: "a1",
+    spaceId: "s1",
+    flyDestination: { kind: "sootopolis", spaceId: "s1" },
+  });
+  assert.equal(liveLegends.id, "legends");
+  assert.equal(liveLegends.source, "interaction");
+  assert.equal(liveLegends.ambientSootopolis, false);
+
+  // 5. Switching to a different space does not carry over another space's Fly destination,
+  // and flying between town and Sootopolis uses the normal trainer Fly transition.
+  const otherSpace = SC.resolveWorldView({
+    regionCast: plainCast,
+    focusedAddress: "a1",
+    spaceId: "s2",
+    flyDestination: { kind: "sootopolis", spaceId: "s1" },
+  });
+  assert.equal(otherSpace.id, "town");
+  assert.equal(otherSpace.ambientSootopolis, false);
+  assert.equal(
+    SC.sceneTransitionMode({ spaceId: "s1", mapKey: "petalburg", interior: false }, { spaceId: "s1", mapKey: "legends", interior: false }),
+    "fly",
+  );
+  assert.equal(
+    SC.sceneTransitionMode({ spaceId: "s1", mapKey: "legends", interior: false }, { spaceId: "s1", mapKey: "petalburg", interior: false }),
+    "fly",
+  );
+
+  // 6. Fly UI & Party clear flyDestination when navigating back to a normal space.
+  const flySource = fs.readFileSync(path.join(root, "mods", "herdrmon", "fly.js"), "utf8");
+  const partySource = fs.readFileSync(path.join(root, "mods", "herdrmon", "party.js"), "utf8");
+  assert.match(flySource, /hm-fly-pin-sootopolis/);
+  assert.match(flySource, /hm-fly-row-\$\{dest\.key\}/);
+  assert.match(flySource, /setShared\("herdrmon\.flyDestination", null\)/);
+  assert.match(partySource, /setShared\("herdrmon\.flyDestination", null\)/);
+});
+
+test("Issue #87: Sootopolis settings demo runs deterministically, respects reduced motion, and isolates live state", async () => {
+  const D = await import(pathToFileURL(demoScenesModule));
+  const C = await import(pathToFileURL(sceneChoreographyModule));
+  const S = await import(pathToFileURL(scenesModule));
+  const root = path.join(import.meta.dirname, "..");
+
+  // Animated timeline: duel (0..5039ms) -> Rayquaza clears sky (5040..7559ms) -> finished (>= 7560ms).
+  assert.deepEqual(D.sootopolisDemoStage({ elapsedMs: 0, animated: true }), { active: true, phase: "duel", tick: 0, forceRay: false, finished: false });
+  assert.deepEqual(D.sootopolisDemoStage({ elapsedMs: 4600, animated: true }), { active: true, phase: "duel", tick: 10, forceRay: false, finished: false });
+  assert.deepEqual(D.sootopolisDemoStage({ elapsedMs: 5040, animated: true }), { active: true, phase: "ray", tick: 12, forceRay: true, finished: false });
+  assert.deepEqual(D.sootopolisDemoStage({ elapsedMs: 7000, animated: true }), { active: true, phase: "ray", tick: 15, forceRay: true, finished: false });
+  assert.equal(D.sootopolisDemoStage({ elapsedMs: 7560, animated: true }).finished, true);
+
+  // Reduced-motion timeline: static duel -> static Rayquaza -> finished without loops/hops.
+  assert.deepEqual(D.sootopolisDemoStage({ elapsedMs: 0, animated: false }), { active: true, phase: "duel", tick: 0, forceRay: false, finished: false });
+  assert.deepEqual(D.sootopolisDemoStage({ elapsedMs: 2400, animated: false }), { active: true, phase: "ray", tick: 12, forceRay: true, finished: false });
+  assert.equal(D.sootopolisDemoStage({ elapsedMs: 4800, animated: false }).finished, true);
+
+  // Verify reduced-motion Rayquaza keyframe reveals Rayquaza and clears weather with motionActive=false.
+  const legendsCast = [
+    { kind: "agent", address: "a", space: "s1", status: "working", focused: true, species: "charmander", subs: [], labels: { "herdrmon.interaction": "challenge:demo" } },
+    { kind: "agent", address: "b", space: "s2", status: "working", focused: false, species: "mudkip", subs: [], labels: { "herdrmon.interaction": "challenge:demo" } },
+    { kind: "agent", address: "c", space: "s3", status: "working", focused: false, species: "bulbasaur", subs: [], labels: { "herdrmon.interaction": "arbitrate:demo" } },
+  ];
+  const legendsMap = {
+    town: [0, 0, 40, 40],
+    walk: [[1, 1]],
+    ground: [[3, 10]],
+    water: [[10, 5], [18, 10]],
+    scene: {
+      kind: "legends",
+      choreography: true,
+      allowEncounters: false,
+      terrainAnchors: {
+        groudon: { terrain: "ground", at: [3, 10] },
+        observer: { terrain: "water", at: [10, 5] },
+        rayquaza: { terrain: "air", at: [10, 10] },
+        kyogre: { terrain: "water", at: [18, 10] },
+      },
+      unique: ["groudon", "rayquaza", "kyogre", "observer"],
+      footprints: { groudon: [2, 2], rayquaza: [4, 4], kyogre: [2, 2] },
+    },
+  };
+  const compiled = C.compileSceneGeometry(legendsMap, legendsMap.scene);
+  const plan = C.planScene({ resolved: S.resolveScene(legendsCast, { focusedAddress: "a" }), map: { ...legendsMap, scene: compiled }, geometry: compiled, focusedPerson: legendsCast[0] });
+  const staticRay = C.sceneFrame(plan, 12, false, { forceRay: true });
+  assert.equal(staticRay.actors.find((a) => a.sprite === "rayquaza").hidden, false);
+  assert.equal(staticRay.actors.find((a) => a.sprite === "groudon").hidden, true);
+  assert.equal(staticRay.weather, null);
+  assert.equal(staticRay.motionActive, false);
+
+  // Settings UI exposes Play Sootopolis demo; World ignores stale startup tokens and isolates demo state.
+  const optionsSource = fs.readFileSync(path.join(root, "mods", "herdrmon", "options.js"), "utf8");
+  const worldSource = fs.readFileSync(path.join(root, "mods", "herdrmon", "world.js"), "utf8");
+  assert.match(optionsSource, /hm-opt-sootopolis-demo[\s\S]*Play Sootopolis demo/);
+  assert.match(worldSource, /ignoredDemoToken/);
+  assert.match(worldSource, /sootopolisDemoGen/);
+  assert.match(worldSource, /hm-sootopolis-demo-replay[\s\S]*hm-sootopolis-demo-exit/);
+  assert.doesNotMatch(worldSource, /hc\(\["label"/);
 });

@@ -3,6 +3,45 @@
 
 export const DEMO_SCENE_IDS = Object.freeze(["gym", "center", "house", "arena", "legends"]);
 
+export const SOOTOPOLIS_DEMO_TIMING = Object.freeze({
+  tickMs: 420,
+  duelTicks: 12,
+  rayTicks: 6,
+  totalMs: 18 * 420,
+  reducedDuelMs: 2400,
+  reducedTotalMs: 4800,
+});
+
+export function sootopolisDemoStage({ elapsedMs = 0, animated = true } = {}) {
+  const elapsed = Math.max(0, Number(elapsedMs) || 0);
+  if (!animated) {
+    if (elapsed >= SOOTOPOLIS_DEMO_TIMING.reducedTotalMs) {
+      return { active: false, phase: "done", tick: 12, forceRay: true, finished: true };
+    }
+    const phase = elapsed >= SOOTOPOLIS_DEMO_TIMING.reducedDuelMs ? "ray" : "duel";
+    return {
+      active: true,
+      phase,
+      tick: phase === "ray" ? 12 : 0,
+      forceRay: phase === "ray",
+      finished: false,
+    };
+  }
+  if (elapsed >= SOOTOPOLIS_DEMO_TIMING.totalMs) {
+    return { active: false, phase: "done", tick: 15, forceRay: true, finished: true };
+  }
+  const rawTick = Math.floor(elapsed / SOOTOPOLIS_DEMO_TIMING.tickMs);
+  const phase = rawTick >= SOOTOPOLIS_DEMO_TIMING.duelTicks ? "ray" : "duel";
+  const tick = phase === "ray" ? Math.min(15, rawTick) : rawTick;
+  return {
+    active: true,
+    phase,
+    tick,
+    forceRay: phase === "ray",
+    finished: false,
+  };
+}
+
 export function normalizeDemoScene(value) {
   const scene = String(value ?? "").toLowerCase();
   return DEMO_SCENE_IDS.includes(scene) ? scene : null;

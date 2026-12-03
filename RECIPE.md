@@ -14,8 +14,9 @@ One layout with three runtime palettes: no system title bar (traffic lights at 1
 background `#303030`, and theme `Herdrmon-Emerald` (terminal `#10241e` on `#e8f0e0`, accent
 `#f87050`). The selected Game color applies Emerald (`#186840`), Ruby (`#883028`), or Sapphire
 (`#184878`) chrome as well as the trainer outfit. Terminal text defaults to JetBrains Mono; Region
-title, pixel text, and UI text default to Silkscreen at 15 px, 13 px, and 10 px. Nothing resizes but
-the left column and the overworld. Art is baked ×4 and drawn ×2: one game pixel is 2 logical px.
+title and pixel text default to Silkscreen at 15 px and 13 px, and UI text defaults to JetBrains
+Mono at 10 px. Nothing resizes but the left column and the overworld. Art is baked ×4 and drawn ×2:
+one game pixel is 2 logical px.
 Top to bottom:
 
 1. **Left column** (`party`, 340 px, 240–460), spanning full window height on the selected Game color:
@@ -26,16 +27,17 @@ Top to bottom:
        `#f8d038` and "agents in this space";
      - one **card per agent** of the shown space (`#2a5890`, the focused one `#f87050` with a
        `#a83820` border, gold border on hover): the partner's party icon (64 px), then the tab name
-       (16 px, cut at 20), `COMBUSKEN  Lv 17  ·  Claude Code` (Silkscreen, 10 px UI base), a status chip (8 px dot and
+       (16 px, cut at 20), `COMBUSKEN  Lv 17  ·  Claude Code` (JetBrains Mono, 10 px UI base), a status chip (8 px dot and
        word: Working `#58d080`, Needs you! `#f85838`, Done `#f8d038`, Idle `#9098b0`) and
        `+3 sub-agents` in gold. No agent: "No agent in this space yet. Start one and its Pokémon
        joins the team.";
      - `TOWNSFOLK` and one row per shell: its townsperson sprite, the tab name, `running cargo` or
        `idle shell`;
-     - `SPACES` (toolbar with larger orange `Fly` and `+ New` actions): workspaces grouped by repository (collapsible
+     - `SPACES` (toolbar with larger orange `Fly` and `+ New` actions): workspaces grouped by repository (left-side `▸` / `▾` disclosure arrows for collapsible
        linked worktrees under their main checkout or a ghost repo row), repo colour stripes,
-       unusual git state (`branch`, `↑n`, `↓n`, `*n`), optional Gym PR badge (`★#N` / `✓#N` / `⚔#N` /
-       `✕#N` / `#N`), machine grouping when remotes exist, drag-to-reorder, keyboard navigation
+       semantic Git chips (green `✓`, sky-blue `↑n`, amber `●n` / `↓n`, red `!n`) with
+       staged/modified/untracked/conflict/upstream details on hover, optional Gym PR badge
+       (`★#N` / `✓#N` / `⚔#N` / `✕#N` / `#N`), machine grouping when remotes exist, drag-to-reorder, keyboard navigation
        (`↑`/`↓`/`←`/`→`/`Enter`), and right-click context menu. Scrolls.
 2. **Right column** (`workspace`):
    - **Top bar** (40 px, selected Game color, drags the window; `pl: 10` when `party` is shown, `84` when hidden):
@@ -45,11 +47,12 @@ Top to bottom:
      - The **player**: three 13 px knobs ⏮ ⏯ ⏭ (`#183c68`, 2 px `#303030` border, `#286098` on hover),
        the track dropdown (`♪ paused` / `♪`, `006 LITTLEROOT TOWN`, `▾`, clipped at 20), and the volume
        controls (`🔊`/`🔈`/`🔇`, `−`, percentage, `+`). Shows a README hint when no soundtrack is indexed.
-     - Three compact **Files**, **Changes**, and **Git** knobs open the current space's remembered
-       BAG / POKéNAV / read-only SAVE journal panel.
+     - Optional compact **Files** and **Changes** knobs open the current space's remembered BAG /
+       POKéNAV panel. Both are hidden by default, independently enabled in **Herdrmon ▾**, and
+       progressively compacted/hidden before they can crowd tabs.
      - On the right: the weather line (14 px, `The sunlight is extremely harsh!` in `#ffd070`,
        `It started to rain heavily!` in `#a8d0ff`), a red `N needs you!` chip (`#f85838`, opacity
-       pulsing 0.55–1 every 900 ms) when agents wait, `N working` (Silkscreen UI), the clock `HH:MM`
+       pulsing 0.55–1 every 900 ms) when agents wait, `N working` (JetBrains Mono UI), the clock `HH:MM`
        (16 px), a `Herdrmon ▾` settings button, and `Settings` for Herdr's own preferences.
    - **Middle row**, 6 px padding:
      - **Terminal**, inside the text window frame: four 16 px blocks draw the frame's sides around
@@ -59,8 +62,8 @@ Top to bottom:
        a shell, its townsperson and the program (`ZSH`); then `tab · folder` (13 px `#707070`, cut at
        48) and four cream buttons ▸ ▾ □ ✕.
      - **Utility panel** (`utility-panel`, hidden initially, 368 px, 280–900): a stack containing
-       Herdr's `files` and `changes` mods plus Herdrmon's `git` role. Opening from `Hidden` panes
-       restores `Split`; the selected/open state is persisted per space in `herdrmon.panels`.
+       Herdr's `files` and `changes` mods. Opening from `Hidden` panes restores `Split`; the
+       selected/open state is persisted per space in `herdrmon.panels`.
    - **Overworld** (340 px, min 160): the shown space's town, the full map image at 32 px per map
      block on `#0e1e1a`, everyone standing in it. A white text window at the bottom (8 px in) shows
      messages.
@@ -73,20 +76,21 @@ Top to bottom:
   Linked git worktrees inherit their parent repository's town and display a route (`Route 101`…
   `Route 134`); closed spaces are pruned from `herdrmon.towns` when machines finish loading so town
   slots stay reusable.
-- **Worktrees & Town Map (Fly)**: `gitStore` (`git.js`) hydrates from a bounded 200-entry
-  `localStorage`/live cache (`herdrmon.git.v1`)
-  for instant frame-0 grouping, runs Phase 1 (`git rev-parse --show-toplevel --git-common-dir`) in
+- **Worktrees & Town Map (Fly)**: `gitStore` (`git.js`) hydrates from a bounded 200-entry,
+  versioned `localStorage` cache (`herdrmon.git.v2`, importing legacy v1) for instant frame-0
+  grouping and stale-while-revalidate status/PR badges. It canonicalizes checkout aliases and
+  persists PR snapshots by repository + branch, then runs Phase 1
+  (`git rev-parse --show-toplevel --git-common-dir`) in
   a parallel pool of 10 (~20–40 ms) followed by Phase 2 (`git status --porcelain=v2 --branch`) in a
   pool of 6, and watches local `.git` directories (`watchFolder`). With explicit `PRs on`
   (`herdrmon.net === true`; default off), it additionally runs direct `gh pr view` and
   non-interactive `git fetch --quiet` without `direnv`. `Fly` (`fly.js`, 660×480 popup)
   draws the Hoenn map with interactive town pins and a filterable list.
-- **Files / Changes / SAVE journal**: `ctrl-shift-1/2/3` (or top-bar knobs) toggle one utility
-  panel beside the terminal and remember the choice per space. Files and Changes are Herdr's
+- **Files / Changes**: `ctrl-shift-1/2` (or enabled top-bar knobs) toggle one utility panel beside
+  the terminal and remember the choice per space. The knobs are independently default-off through
+  `herdrmon.panelShortcuts`; shortcuts remain active when hidden. Files and Changes are Herdr's
   shipped keep-alive mods, so their folder/diff scanning may continue after the panel is first
   opened and hidden; Changes can run `git add -A` / `git commit` when its actions are clicked.
-  Herdrmon's SAVE role is read-only and runs only while both its panel and window are visible:
-  `git rev-parse --show-toplevel`, then `git log --all -n 200` in the focused local or remote cwd.
 - **Agents are trainers with a partner.** The trainer class is hashed from the terminal address
   (Brendan, May, Expert, Psychic, Hex Maniac…). The 9 main agents default to the 9 Gen 1–3
   starters: Claude Code Charmander → Charmeleon (16) → Charizard (36), Codex Mudkip, Cursor
@@ -117,9 +121,12 @@ Top to bottom:
   eight baked maps (Route 117, Gym, Center, Rest House, Lab, Mart, Arena, Sootopolis). Use
   `hc label <terminal> herdrmon.scene=gym`; interaction labels are
   `challenge:<group>` / `arbitrate:<group>`. `sceneTransitionMode()` reserves Fly for outdoor map
-  changes; interiors enter/exit without flying indoors. Edition-driven choreography co-renders the
+  changes; interiors use a brief fade followed by a collision-checked run from the baked entrance
+  instead of flying indoors. Edition-driven choreography co-renders the
   verified Gym Leader face-off, Center machine cues, House rest/roam paths, all Arena participants,
   and identity-preserving Groudon/Kyogre/Rayquaza arbitration without ordinary scene encounters.
+  The Legends scene follows Emerald's event coordinates and phases: Groudon on its isolated rock,
+  Kyogre and the surfing trainer on water under rain, then airborne Rayquaza intervening.
 - **Shells are townsfolk**, dressed for what runs: a hiker builds (cargo, npm, make…), a scientist
   tests (vitest, pytest…), an artist edits (nvim, emacs…), a fisherman watches logs (tail, htop…), a
   sailor runs docker/kubectl/ssh, a cameraman git/lazygit, Nurse Joy any `doctor`.
@@ -149,7 +156,7 @@ Top to bottom:
   controls at the top (`⏮`/`⏯`/`⏭`, `🔊`/`−`/`+` with curved gain for `afplay -v`), the town's
   theme, and the track list (↑ ↓ Enter Esc); `Settings` runs `app.settings`.
 - **Commands** (`herdrmon.<name>`, from keys or `herdr-app do`): `play`, `next`, `prev`, `stop`,
-  `tracks`, `theme`, `fly`, `sprites`, `files`, `changes`, `git`, `volume_up`, `volume_down`,
+  `tracks`, `theme`, `fly`, `sprites`, `files`, `changes`, `volume_up`, `volume_down`,
   `mute`, `rayquaza`, `animations`, `frame`, `keys`.
   `KEYS.json` suggests ctrl-shift-p . , m y f s up down 0 r a o k, plus
   ctrl-shift-j / b for `layout.toggle` of `world` / `party`, in canonical `layout:herdrmon`
@@ -163,7 +170,7 @@ Top to bottom:
 - **Layout** `layouts/herdrmon.json`: a row of `party` (340 px column of `party-head` 40 px
   `window_drag` and `party-body`) and `workspace` (column of `bar` 40 px `window_drag`, `middle` row
   wrapping `arena` column of `frame-top`, row `frame-left` / `main` / `frame-right`, `frame-bottom`,
-  plus hidden `utility-panel` (`utility-stack`: `utility-files`, `utility-changes`, `utility-git`),
+  plus hidden `utility-panel` (`utility-stack`: `utility-files`, `utility-changes`),
   the frame blocks 16 px, and `world` 340 px). `main` is `{"tab": "active"}` with a
   `pane.header` mod (30 px, top, always shown) and `lone: true`. Every other block is the
   `herdrmon` mod with `props.role` and `props.edition: "emerald"`.
@@ -179,7 +186,6 @@ Top to bottom:
   - `scenes.js`: pure activity / interaction → location resolution;
   - `scene-choreography.js`: pure edition geometry compilation, reservations, facing, and static/animated scene phases;
   - `field.js`: pure collision-safe placement, multi-pasture paging, and BFS shared by World/Sanctuary;
-  - `history.js` + `history-model.js`: visible-only, read-only SAVE journal and pure Git graph parsing;
   - `panels.js`: versioned per-space utility-panel state;
   - `pane.js`: the pane headers;
   - `Frame` in `main.js`: one side of the text window frame (`props.side`);
@@ -205,7 +211,7 @@ Top to bottom:
   `setAgentOrder` (the overworld's order), `checking`, `appHome`, `readTextFile`, `exec`, `watchFolder`,
   `layout`, `window`,
   `localStorage`, `hc`, `Input`, `ScrollHandle`, `FocusHandle`, `blockShown`.
-- **Programs**: local `git` (`rev-parse`, `status`, and visible SAVE journal `log --all -n 200`) by default; direct `gh pr view` and
+- **Programs**: local `git` (`rev-parse` and `status`) by default; direct `gh pr view` and
   non-interactive `git fetch --quiet` only after opt-in via `PRs on`
   (`shared("herdrmon.net") === true`); and the music player (`hc run --bg
   --no-parent --no-notify --rm --name herdrmon-music -- sh mods/herdrmon/play.sh <mp3> <vol> <from>
@@ -220,7 +226,7 @@ Top to bottom:
   metatiles and map layout (plus its walkable grid and town rectangle), overworld sheets, party
   icons and battle sprites recoloured with the game's palettes, the 20 text window frames, field
   effects (`!`, heart, sparkle, tall grass), 12 towns plus eight location maps with asserted
-  non-empty walk components and compiled scene anchors/zones (`sceneVer: 3`), and `manifest.js`
+  non-empty walk components and compiled scene/terrain anchors/zones (`sceneVer: 5`), and `manifest.js`
   listing them.
   `tools/editions/emerald.mjs` derives sparse map directories from upstream `layouts.json` metadata
   and includes the primary building tileset used by interiors.
@@ -262,7 +268,7 @@ Top to bottom:
   terminal/space/repository metadata, runs local `git`, and uses `hc`/platform players for requested
   playback or replies. `gh` and `git fetch` are default-off; no `direnv`, home Music/Downloads scan,
   ROM, BIOS, or soundtrack is implicit. Files/Changes may keep scanning the selected folder after
-  first open; SAVE journal execution is skipped while hidden. Screenshot generation uses only a
+  first open. Screenshot generation uses only a
   temporary fixture repository and never opens these panels on the source checkout.
 - **Hidden panes and reply retention:** only while panes are `Hidden`, agent speech polling reads up
   to 160 lines from each non-idle agent terminal and tracked shell-result polling reads up to 80
@@ -297,7 +303,7 @@ Top to bottom:
   5 s each.
 - `kit.js` defines the party screen's status tags (`PAR`, `SLP`, `LV↑`) and an HP bar, but no role
   draws them yet: states are shown as the coloured status chip.
-- `props.demo: true` on `bar`, `party`, `world`, and `git` replaces live data with fixed fixtures;
+- `props.demo: true` on `bar`, `party`, and `world` replaces live data with fixed fixtures;
   an optional static `world.props.demoScene` selects Gym, Center, House, Arena, or Legends without
   reading or relabelling terminals. `tools/screenshots.sh` creates an isolated temporary Git
   repository, stages the demo in the running window, retakes screenshots, then restores the
@@ -317,8 +323,8 @@ Top to bottom:
 - Three working agents bring the drought, two blocked ones the rain; `herdr-app do
   herdrmon.rayquaza` flies Rayquaza across with its message.
 - `Frame N` changes the frame around the terminal, the sign and the message box together.
-- Files, Changes, and Git open/close beside the terminal from both bar controls and keys, remember
-  the choice independently per space, and Git performs no execution while hidden.
+- Files and Changes open/close beside the terminal from keys and enabled bar controls, remember
+  the choice independently per space, and default to no visible top-bar controls.
 - The eight scene maps and Route 117 Sanctuary bake with non-empty walk grids; compiled actor/effect
   anchors and zones validate, invalid scene plans fail closed, and dense Sanctuary casts page
   without overlapping entity tiles.

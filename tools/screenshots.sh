@@ -15,11 +15,12 @@
 #   2. creates an isolated fixture Git repository, then opens a uniquely named throwaway space there,
 #      tab "fix login" (the demo's focused agent),
 #      whose shell shows a simulated Claude Code session;
-#   3. shoots preview.png (frame 1), docs/panels.png (fixture SAVE journal),
+#   3. shoots preview.png (frame 1), docs/panels.png (fixture Changes panel),
 #      docs/overworld.png (Hidden panes / overworld-only speech bubbles),
-#      docs/sprites.png (Agent Sprites picker), docs/fly.png (Hoenn Town Map), docs/sanctuary.png
-#      (Pokémon Sanctuary meadow), docs/emulator.png (GB/GBC/GBA emulator launcher), docs/rayquaza.png
-#      (frame 5 with Rayquaza's flyover), docs/rayquaza.gif, docs/scenes.gif (activity scenes),
+#      docs/sprites.png (Agent Sprites picker), docs/fly.png (Hoenn Town Map with Sootopolis),
+#      docs/sanctuary.png (Pokémon Sanctuary meadow), docs/emulator.png (GB/GBC/GBA emulator
+#      launcher), docs/sootopolis.png (Playable Sootopolis demo), docs/rayquaza.png (frame 5 with
+#      Rayquaza's flyover), docs/rayquaza.gif, docs/scenes.gif (activity scenes),
 #      and docs/demo.gif (full walkthrough);
 #   4. builds/optimizes the GIFs and shrinks PNGs when ImageMagick `magick` is available;
 #   5. closes that space, deletes the demo layout, and restores your layout, space and frame.
@@ -45,6 +46,7 @@ SPRITES=${OUT:+$OUT/sprites.png}; SPRITES=${SPRITES:-$REPO/docs/sprites.png}
 FLY=${OUT:+$OUT/fly.png}; FLY=${FLY:-$REPO/docs/fly.png}
 SANCTUARY=${OUT:+$OUT/sanctuary.png}; SANCTUARY=${SANCTUARY:-$REPO/docs/sanctuary.png}
 EMULATOR=${OUT:+$OUT/emulator.png}; EMULATOR=${EMULATOR:-$REPO/docs/emulator.png}
+SOOTOPOLIS=${OUT:+$OUT/sootopolis.png}; SOOTOPOLIS=${SOOTOPOLIS:-$REPO/docs/sootopolis.png}
 DEMO="$HOME_DIR/layouts/Herdrmon-Demo.json"
 SCENE_LAYOUT_PREFIX="$HOME_DIR/layouts/Herdrmon-Demo-Scene"
 FRAMES_DIR=$(mktemp -d /tmp/herdrmon-frames.XXXXXX)
@@ -73,6 +75,7 @@ restore() {
   status=$?
   trap - EXIT
   rm -rf "$FRAMES_DIR" "$DEMO_DIR" "$FIXTURE_DIR"
+  herdr-app do herdrmon.sootopolis_demo_stop >/dev/null 2>&1 || true
   herdr-app do overlay.close >/dev/null 2>&1 || true
   herdr-app do layout.switch '{"name":"Herdrmon-Demo"}' >/dev/null 2>&1 && nap 1 && {
     herdr-app do layout.show '{"id":"middle"}' >/dev/null 2>&1 || true
@@ -101,7 +104,7 @@ node -e '
 const fs = require("fs"), [src, dst, prefix] = process.argv.slice(1), l = JSON.parse(fs.readFileSync(src));
 (function walk(n) {
   for (const p of [n.content?.props, n.content?.pane?.header?.content?.props]) {
-    if (p && ["bar", "party-head", "party", "pane", "world", "git"].includes(p.role)) p.demo = true;
+    if (p && ["bar", "party-head", "party", "pane", "world"].includes(p.role)) p.demo = true;
   }
   (n.children || []).forEach(walk);
 })(l);
@@ -159,19 +162,16 @@ nap 0.25; herdr-app shot "$DEMO_DIR/01-hero-c.png" >/dev/null
 nap 0.25; herdr-app shot "$DEMO_DIR/01-hero-d.png" >/dev/null
 shrink_png "$HERO"
 
-# 2. Side panels. Files and Changes only ever see the isolated fixture; Git is demo-only.
-herdr-app do layout.select '{"stack":"utility-stack","child":"utility-files"}' >/dev/null
-herdr-app do layout.show '{"id":"utility-panel"}' >/dev/null
-nap 0.8
-herdr-app shot "$DEMO_DIR/02-files.png" >/dev/null
+# 2. Side panels. Files and Changes only ever see the isolated fixture.
 herdr-app do layout.select '{"stack":"utility-stack","child":"utility-changes"}' >/dev/null
-nap 0.8
-herdr-app shot "$DEMO_DIR/02-changes.png" >/dev/null
-herdr-app do layout.select '{"stack":"utility-stack","child":"utility-git"}' >/dev/null
-nap 0.8
+herdr-app do layout.show '{"id":"utility-panel"}' >/dev/null
+nap 2.0
 herdr-app shot "$PANELS" >/dev/null
-cp "$PANELS" "$DEMO_DIR/02-git.png"
+cp "$PANELS" "$DEMO_DIR/02-changes.png"
 shrink_png "$PANELS"
+herdr-app do layout.select '{"stack":"utility-stack","child":"utility-files"}' >/dev/null
+nap 1.5
+herdr-app shot "$DEMO_DIR/02-files.png" >/dev/null
 herdr-app do layout.hide '{"id":"utility-panel"}' >/dev/null
 nap 0.3
 
@@ -194,10 +194,20 @@ nap 0.25
 herdr-app do herdrmon.overworld >/dev/null
 nap 0.6
 
-# 5. Herdrmon options menu
-herdr-app do herdrmon.options >/dev/null
+# 5. Herdrmon settings menu (Look, Work, Tools)
+herdr-app do herdrmon.options:look >/dev/null
 nap 0.6
-herdr-app shot "$DEMO_DIR/04-options.png" >/dev/null
+herdr-app shot "$DEMO_DIR/04-options-look.png" >/dev/null
+herdr-app do overlay.close >/dev/null
+nap 0.2
+herdr-app do herdrmon.options:work >/dev/null
+nap 0.5
+herdr-app shot "$DEMO_DIR/04-options-work.png" >/dev/null
+herdr-app do overlay.close >/dev/null
+nap 0.2
+herdr-app do herdrmon.options:tools >/dev/null
+nap 0.5
+herdr-app shot "$DEMO_DIR/04-options-tools.png" >/dev/null
 herdr-app do overlay.close >/dev/null
 nap 0.25
 
@@ -237,6 +247,21 @@ shrink_png "$EMULATOR"
 herdr-app do overlay.close >/dev/null
 nap 0.3
 
+# 9b. Playable Sootopolis demo (Groudon & Kyogre clash -> Rayquaza clears the sky)
+herdr-app do herdrmon.sootopolis_demo >/dev/null
+nap 1.2
+herdr-app shot "$SOOTOPOLIS" >/dev/null
+cp "$SOOTOPOLIS" "$DEMO_DIR/08b-sootopolis-duel-a.png"
+shrink_png "$SOOTOPOLIS"
+nap 0.5
+herdr-app shot "$DEMO_DIR/08b-sootopolis-duel-b.png" >/dev/null
+nap 3.8
+herdr-app shot "$DEMO_DIR/08b-sootopolis-ray-a.png" >/dev/null
+nap 0.5
+herdr-app shot "$DEMO_DIR/08b-sootopolis-ray-b.png" >/dev/null
+herdr-app do herdrmon.sootopolis_demo_stop >/dev/null
+nap 0.3
+
 # 10. Gym, Pokémon Center, Rest House, Battle Arena, and Legends activity scenes.
 for scene in Gym Center House Arena Legends; do
   herdr-app do layout.switch "{\"name\":\"Herdrmon-Demo-Scene-$scene\"}" >/dev/null
@@ -272,10 +297,12 @@ if command -v magick >/dev/null 2>&1; then
 
   magick -loop 0 \
     -delay 28 "$DEMO_DIR"/01-hero-*.png \
-    -delay 130 "$DEMO_DIR/02-git.png" \
+    -delay 110 "$DEMO_DIR/02-files.png" "$DEMO_DIR/02-changes.png" \
     -delay 30 "$DEMO_DIR"/02-overworld-*.png \
-    -delay 130 "$DEMO_DIR/03-reply.png" "$DEMO_DIR/04-options.png" "$DEMO_DIR/05-sprites.png" "$DEMO_DIR/06-fly.png" "$DEMO_DIR/07-sanctuary.png" "$DEMO_DIR/08-emulator.png" \
-    "$DEMO_DIR/09-scene-gym.png" "$DEMO_DIR/09-scene-center.png" "$DEMO_DIR/09-scene-house.png" "$DEMO_DIR/09-scene-arena.png" "$DEMO_DIR/09-scene-legends.png" \
+    -delay 110 "$DEMO_DIR/03-reply.png" "$DEMO_DIR/04-options-look.png" "$DEMO_DIR/04-options-work.png" "$DEMO_DIR/04-options-tools.png" \
+    -delay 130 "$DEMO_DIR/05-sprites.png" "$DEMO_DIR/06-fly.png" "$DEMO_DIR/07-sanctuary.png" "$DEMO_DIR/08-emulator.png" \
+    -delay 45 "$DEMO_DIR/08b-sootopolis-duel-a.png" "$DEMO_DIR/08b-sootopolis-duel-b.png" "$DEMO_DIR/08b-sootopolis-ray-a.png" "$DEMO_DIR/08b-sootopolis-ray-b.png" \
+    -delay 140 "$DEMO_DIR/09-scene-gym.png" "$DEMO_DIR/09-scene-center.png" "$DEMO_DIR/09-scene-house.png" "$DEMO_DIR/09-scene-arena.png" "$DEMO_DIR/09-scene-legends.png" \
     -delay 18 "$FRAMES_DIR/f-02.png" "$FRAMES_DIR/f-04.png" "$FRAMES_DIR/f-06.png" "$FRAMES_DIR/f-08.png" "$FRAMES_DIR/f-10.png" "$FRAMES_DIR/f-12.png" "$FRAMES_DIR/f-14.png" "$FRAMES_DIR/f-16.png" \
     -filter Point -resize 1280x720 -layers OptimizeFrame -layers OptimizeTransparency "$DEMO_GIF"
 else

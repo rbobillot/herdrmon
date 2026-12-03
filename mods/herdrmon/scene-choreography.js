@@ -23,6 +23,17 @@ export function boundsOverlap(a, b) {
   return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 }
 
+export function isTerrainTile(map, terrain, tile) {
+  const [x, y] = Array.isArray(tile) ? tile : [tile?.x, tile?.y];
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  if (terrain === "air") {
+    const [ox, oy, w, h] = map?.town ?? [];
+    return [ox, oy, w, h].every(Number.isFinite)
+      && x >= ox && x < ox + w && y >= oy && y < oy + h;
+  }
+  return (map?.[terrain] ?? []).some(([tx, ty]) => tx === x && ty === y);
+}
+
 function assertFinitePair(value, label) {
   if (!Array.isArray(value) || value.length !== 2 || !value.every(Number.isFinite)) {
     throw new Error(`invalid scene coordinate: ${label}`);
@@ -38,6 +49,7 @@ export function compileSceneGeometry(map, spec) {
     choreography: spec.choreography === true,
     allowEncounters: spec.allowEncounters !== false,
     anchors: {},
+    terrainAnchors: {},
     zones: {},
     effects: {},
     footprints: { ...(spec.footprints ?? {}) },
@@ -55,6 +67,17 @@ export function compileSceneGeometry(map, spec) {
     const anchor = { x: ox + local[0], y: oy + local[1] };
     if (!isWalkTile(map, anchor)) throw new Error(`scene anchor is not walkable: ${spec.kind}.${name}=${anchor.x},${anchor.y}`);
     geometry.anchors[name] = anchor;
+  }
+  for (const [name, terrainSpec] of Object.entries(spec.terrainAnchors ?? {})) {
+    const terrain = terrainSpec?.terrain;
+    const local = terrainSpec?.at;
+    if (typeof terrain !== "string" || !terrain) throw new Error(`invalid scene terrain: ${spec.kind}.${name}`);
+    assertFinitePair(local, `${spec.kind}.${name}`);
+    const anchor = { x: ox + local[0], y: oy + local[1] };
+    if (!isTerrainTile(map, terrain, anchor)) {
+      throw new Error(`scene anchor is not ${terrain}: ${spec.kind}.${name}=${anchor.x},${anchor.y}`);
+    }
+    geometry.terrainAnchors[name] = { ...anchor, terrain };
   }
   for (const [name, zone] of Object.entries(spec.zones ?? {})) {
     const rect = zone?.rect;
@@ -94,15 +117,18 @@ export function compileSceneGeometry(map, spec) {
   }
   const unique = new Set();
   for (const name of spec.unique ?? []) {
-    const anchor = geometry.anchors[name];
+    const anchor = geometry.anchors[name] ?? geometry.terrainAnchors[name];
     if (!anchor) throw new Error(`scene unique anchor is missing: ${spec.kind}.${name}`);
     const key = keyOf(anchor.x, anchor.y);
     if (unique.has(key)) throw new Error(`scene anchors overlap: ${spec.kind}.${name}`);
     unique.add(key);
   }
   const fixedFootprints = Object.entries(geometry.footprints)
-    .filter(([name]) => geometry.anchors[name])
-    .map(([name, footprint]) => ({ name, bounds: boundsFor(geometry.anchors[name], footprint) }));
+    .filter(([name]) => geometry.anchors[name] ?? geometry.terrainAnchors[name])
+    .map(([name, footprint]) => ({
+      name,
+      bounds: boundsFor(geometry.anchors[name] ?? geometry.terrainAnchors[name], footprint),
+    }));
   for (let i = 0; i < fixedFootprints.length; i++) {
     for (let j = i + 1; j < fixedFootprints.length; j++) {
       if (boundsOverlap(fixedFootprints[i].bounds, fixedFootprints[j].bounds)) {
@@ -114,10 +140,15 @@ export function compileSceneGeometry(map, spec) {
 }
 
 function completePlan(plan, map) {
-  if (!plan?.player?.anchor || !isWalkTile(map, plan.player.anchor)) return null;
+  if (!plan?.player?.anchor || (plan.player.terrain
+    ? !isTerrainTile(map, plan.player.terrain, plan.player.anchor)
+    : !isWalkTile(map, plan.player.anchor))) return null;
+  if (plan.entrance && !isWalkTile(map, plan.entrance)) return null;
   const bases = new Set();
   for (const actor of plan.actors) {
-    if (!actor?.anchor || !isWalkTile(map, actor.anchor)) return null;
+    if (!actor?.anchor || (actor.terrain
+      ? !isTerrainTile(map, actor.terrain, actor.anchor)
+      : !isWalkTile(map, actor.anchor))) return null;
     const key = keyOf(actor.anchor.x, actor.anchor.y);
     if (bases.has(key)) return null;
     bases.add(key);
@@ -130,12 +161,18 @@ function completePlan(plan, map) {
   const footprints = [
     ...plan.actors.map((actor) => ({
       id: actor.id,
+      phase: actor.phase ?? null,
       bounds: boundsFor(actor.anchor, actor.footprint ?? [1, 1]),
     })),
-    { id: plan.player.id, bounds: boundsFor(plan.player.anchor, plan.player.footprint ?? [1, 1]) },
+    {
+      id: plan.player.id,
+      phase: plan.player.phase ?? null,
+      bounds: boundsFor(plan.player.anchor, plan.player.footprint ?? [1, 1]),
+    },
   ];
   for (let i = 0; i < footprints.length; i++) {
     for (let j = i + 1; j < footprints.length; j++) {
+      if (footprints[i].phase && footprints[j].phase && footprints[i].phase !== footprints[j].phase) continue;
       if (boundsOverlap(footprints[i].bounds, footprints[j].bounds)) return null;
     }
   }
@@ -161,11 +198,12 @@ function actor(id, person, anchor, face, extra = {}) {
 }
 
 function planGym(resolved, map, geometry, focusedPerson, townInfo) {
-  const { leader, partner, player } = geometry.anchors;
-  if (!leader || !partner || !player || !focusedPerson) return null;
+  const { leader, partner, player, entrance } = geometry.anchors;
+  if (!leader || !partner || !player || !entrance || !focusedPerson) return null;
   return completePlan({
     id: "gym",
     cue: resolved.cue ?? "verification",
+    entrance: { ...entrance },
     actors: [
       actor("focused-partner", focusedPerson, partner, faceToward(partner.x, partner.y, leader.x, leader.y), {
         type: "partner",
@@ -193,12 +231,13 @@ function planGym(resolved, map, geometry, focusedPerson, townInfo) {
 }
 
 function planCenter(resolved, map, geometry, focusedPerson) {
-  const { nurse, partner, player } = geometry.anchors;
+  const { nurse, partner, player, entrance } = geometry.anchors;
   const machine = geometry.effects.machineBalls;
-  if (!nurse || !partner || !player || !machine || !focusedPerson) return null;
+  if (!nurse || !partner || !player || !entrance || !machine || !focusedPerson) return null;
   return completePlan({
     id: "center",
     cue: resolved.cue ?? "recovery",
+    entrance: { ...entrance },
     actors: [
       actor("focused-partner", focusedPerson, partner, faceToward(partner.x, partner.y, nurse.x, nurse.y), {
         type: "partner",
@@ -254,7 +293,8 @@ function planCenter(resolved, map, geometry, focusedPerson) {
 }
 
 function planHouse(resolved, map, geometry, focusedPerson) {
-  if (!focusedPerson || !geometry.anchors.player || !geometry.zones.rest || !geometry.zones.roam) return null;
+  if (!focusedPerson || !geometry.anchors.player || !geometry.anchors.entrance
+    || !geometry.zones.rest || !geometry.zones.roam) return null;
   const used = new Set();
   const playerAnchor = reserveAnchor(map, geometry.anchors.player, used);
   const parentAnchor = reserveZone(map, geometry.zones.rest, 1, used)?.[0];
@@ -297,6 +337,7 @@ function planHouse(resolved, map, geometry, focusedPerson) {
   return completePlan({
     id: "house",
     cue: resolved.cue ?? "rest",
+    entrance: { ...geometry.anchors.entrance },
     actors,
     player: {
       id: "scene-player",
@@ -315,7 +356,7 @@ function planHouse(resolved, map, geometry, focusedPerson) {
 
 function planArena(resolved, map, geometry, focusedPerson) {
   if (!resolved?.focusedRoot || !geometry.zones.focused || !geometry.zones.opposing
-    || !geometry.zones.neutral || !geometry.zones.player) return null;
+    || !geometry.zones.neutral || !geometry.zones.player || !geometry.anchors.entrance) return null;
   const focusedSide = resolved.challengers.filter((entry) => entry.rootAddress === resolved.focusedRoot);
   const opposing = resolved.challengers.filter((entry) => entry.rootAddress !== resolved.focusedRoot);
   if (!focusedSide.length || !opposing.length) return null;
@@ -354,6 +395,7 @@ function planArena(resolved, map, geometry, focusedPerson) {
   return completePlan({
     id: "arena",
     cue: "challenge",
+    entrance: { ...geometry.anchors.entrance },
     actors,
     player: {
       id: "scene-player",
@@ -371,7 +413,7 @@ function planArena(resolved, map, geometry, focusedPerson) {
 }
 
 function planLegends(resolved, map, geometry, focusedPerson) {
-  const { groudon, rayquaza, kyogre, observer } = geometry.anchors;
+  const { groudon, observer, rayquaza, kyogre } = geometry.terrainAnchors ?? {};
   if (resolved.challengers.length !== 2 || resolved.arbitrators.length !== 1
     || !groudon || !rayquaza || !kyogre || !observer) return null;
   const [first, second] = resolved.challengers;
@@ -382,15 +424,19 @@ function planLegends(resolved, map, geometry, focusedPerson) {
     actors: [
       actor(`legend-${first.address}`, first.person, groudon, "right", {
         type: "walker", sprite: "groudon", role: "challenge",
+        terrain: "ground", phase: "duel",
         footprint: geometry.footprints.groudon ?? [2, 2],
       }),
       actor(`legend-${official.address}`, official.person, rayquaza, "down", {
         type: "walker", sprite: "rayquaza", role: "arbitrate",
+        terrain: "air", phase: "ray",
         footprint: geometry.footprints.rayquaza ?? [4, 4],
       }),
       actor(`legend-${second.address}`, second.person, kyogre, "left", {
         type: "walker", sprite: "kyogre", role: "challenge",
+        terrain: "water", phase: "duel",
         footprint: geometry.footprints.kyogre ?? [2, 2],
+        visualOffset: geometry.visualOffsets.kyogre ?? [0, 0],
       }),
     ],
     player: {
@@ -398,10 +444,12 @@ function planLegends(resolved, map, geometry, focusedPerson) {
       person: focusedPerson,
       anchor: { ...observer },
       face: faceToward(observer.x, observer.y, groudon.x, groudon.y),
-      footprint: geometry.footprints.observer ?? [1, 2],
+      footprint: [1, 1],
+      terrain: "water",
+      phase: "duel",
     },
     effects: [],
-    cameraTile: { ...rayquaza },
+    cameraTile: { x: 31, y: 41 },
     allowEncounters: geometry.allowEncounters,
     motionActive: true,
     suppressWeather: true,
@@ -418,8 +466,10 @@ export function planScene({ resolved, map, geometry = map?.scene, focusedPerson 
   return null;
 }
 
-export function sceneFrame(plan, tick = 0, animated = true) {
+export function sceneFrame(plan, tick = 0, animated = true, { forceRay = false } = {}) {
   if (!plan) return null;
+  const legendsPhase = plan.id === "legends" ? Math.abs(Math.floor(tick)) % 16 : 0;
+  const rayActive = plan.id === "legends" && (forceRay || (animated && legendsPhase >= 12));
   const actors = plan.actors.map((entry) => {
     const path = entry.path?.length ? entry.path : [entry.anchor];
     const anchor = animated && entry.mode === "roam" ? path[Math.abs(Math.floor(tick)) % path.length] : path[0];
@@ -427,10 +477,18 @@ export function sceneFrame(plan, tick = 0, animated = true) {
     const face = next && (next.x !== anchor.x || next.y !== anchor.y)
       ? faceToward(anchor.x, anchor.y, next.x, next.y)
       : entry.face;
-    const pixelOffsetY = entry.sprite === "rayquaza" && animated
-      ? [-64, -32, -12, 0][Math.abs(Math.floor(tick)) % 4]
+    const pixelOffsetX = plan.id === "legends" && !rayActive
+      ? entry.sprite === "groudon" && legendsPhase === 4 ? 8
+        : entry.sprite === "kyogre" && legendsPhase === 9 ? -8
+          : 0
       : 0;
-    return { ...entry, anchor: { ...anchor }, face, pixelOffsetY };
+    const pixelOffsetY = entry.sprite === "rayquaza"
+      ? (animated ? [-16, -12, -8, -12][Math.abs(Math.floor(tick)) % 4] : -8)
+      : 0;
+    const hidden = plan.id === "legends"
+      ? (rayActive ? entry.phase !== "ray" : entry.phase === "ray")
+      : false;
+    return { ...entry, anchor: { ...anchor }, face, hidden, pixelOffsetX, pixelOffsetY };
   });
   let active = [];
   if (plan.id === "center") {
@@ -455,6 +513,8 @@ export function sceneFrame(plan, tick = 0, animated = true) {
     ...plan,
     actors,
     effects,
+    playerHidden: plan.id === "legends" && rayActive,
+    weather: plan.id === "legends" && !rayActive ? "rain" : null,
     motionActive: animated && plan.motionActive,
   };
 }

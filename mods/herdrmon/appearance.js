@@ -37,7 +37,7 @@ export const needsCompactColorPicker = (size) => Number(size) >= COMPACT_COLOR_P
 export const FONT_DEFAULTS = Object.freeze({
   region: Object.freeze({ family: "Silkscreen", size: 15 }),
   pixel: Object.freeze({ family: "Silkscreen", size: 13 }),
-  ui: Object.freeze({ family: "Silkscreen", size: 10 }),
+  ui: Object.freeze({ family: "JetBrains Mono", size: 10 }),
 });
 
 // Existing component sizes were authored against these bases. Keep them stable when defaults change.

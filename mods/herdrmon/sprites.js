@@ -7,7 +7,7 @@ import { div, image } from "gpui-kit";
 import { Input, InputState, ScrollHandle } from "gpui-base";
 import { agents, appHome, checking, closeOverlay, exec, knownAgents, pickFiles, props, setShared } from "herdr";
 import { P, clip, customSprite, front, icon, partnerIcon, txt, uiFont, uiSz, upper } from "./kit.js";
-import { monGen, monLabel } from "./editions/pokedex.js";
+import { monLabel } from "./editions/pokedex.js";
 import { customPartners, partnerOf } from "./model.js";
 
 const DEFAULT_NAMES = {
@@ -239,20 +239,22 @@ export default class Sprites {
     const key = `${this.X.key}|${this.tab}|${q}`;
     if (this._monsKey === key) return this._monsList;
     const dex = this.X.pokedex ?? [];
-    const genFilter = this.tab === "1" ? 1 : this.tab === "2" ? 2 : this.tab === "3" ? 3 : null;
-    const out = [];
     const cap = checking() ? 4 : dex.length;
-    for (let i = 0; i < dex.length; i++) {
+    const start = this.tab === "2" ? 151 : this.tab === "3" ? 251 : 0;
+    const end = Math.min(dex.length, this.tab === "1" ? 151 : this.tab === "2" ? 251 : dex.length);
+    const out = [];
+    for (let i = start; i < end; i++) {
       const sp = dex[i];
       const num = i + 1;
-      const gen = monGen(i);
-      if (genFilter && gen !== genFilter) continue;
+      const gen = i < 151 ? 1 : i < 251 ? 2 : 3;
       if (q) {
-        const label = monLabel(sp).toLowerCase();
+        const label = monLabel(sp);
         const numStr = String(num).padStart(3, "0");
-        if (!sp.includes(q) && !label.includes(q) && !numStr.includes(q) && String(num) !== q) continue;
+        if (!sp.includes(q) && !label.toLowerCase().includes(q) && !numStr.includes(q) && String(num) !== q) continue;
+        out.push({ sp, num, gen, label });
+      } else {
+        out.push({ sp, num, gen });
       }
-      out.push({ sp, num, gen, label: monLabel(sp) });
       if (out.length >= cap) break;
     }
     this._monsKey = key;
@@ -322,6 +324,7 @@ export default class Sprites {
     };
 
     const monCard = ({ sp, num, gen, label }) => {
+      const textLabel = label ?? monLabel(sp);
       const bound = !selPartner.customFile && (selOverride?.kind === "mon" ? selOverride.species === sp : selPartner.species === sp);
       return div().id(`hm-sp-mon-${sp}`).w(86).h(84).flex_none().flex().flex_col().items_center().justify_between().p(4).rounded(5).cursor_pointer()
         .bg(bound ? P.pick : "#2f6dad")
@@ -333,7 +336,7 @@ export default class Sprites {
           .child(div().font_family(ui).text_size(uiSz(8.5)).text_color(bound ? P.gold : "#a8c0d8").child(`G${gen}`)))
         .child(icon(X, sp, bound, `hm-sp-mi-${sp}`, 1))
         .child(div().w_full().flex().justify_center().truncate()
-          .child(div().font_family(ui).text_size(uiSz(10.5)).text_color(P.paper).truncate().child(clip(label, 11))));
+          .child(div().font_family(ui).text_size(uiSz(10.5)).text_color(P.paper).truncate().child(clip(textLabel, 11))));
     };
 
     const customCard = (item) => {

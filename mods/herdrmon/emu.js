@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { appHome, checking, closeOverlay, exec, focused, hc, keys, openOverlay, panes, pickFiles, props, readTextFile, run, setShared, shared, spaces, terminals, window, writeTextFile } from "herdr";
-import { P, animPref, clip, frame, frameT, paneMode, setPaneMode, txt, uiFont, uiSz, upper } from "./kit.js";
+import { P, animPref, armOverlayToggle, clip, frame, frameT, paneMode, setPaneMode, toggleOverlay, txt, uiFont, uiSz, upper } from "./kit.js";
 import * as music from "./music.js";
 
 export const EMU_KEY = "herdrmon.emu";
@@ -383,11 +383,11 @@ export async function undockToWindow(X) {
 }
 
 export function openEmulatorLauncher(X, { demo = false } = {}) {
-  openOverlay({ mod: "herdrmon", props: { role: "emulator", edition: X.key, demo }, kind: "dialog", modal: true, width: 640, height: 560 });
+  toggleOverlay("emulator", () => ({ mod: "herdrmon", props: { role: "emulator", edition: X.key, demo }, kind: "dialog", modal: true, width: 640, height: 560 }));
 }
 
 export function openEmuKeys(X) {
-  openOverlay({ mod: "herdrmon", props: { role: "keys", edition: X.key, scope: "emu" }, kind: "dialog", width: 660, height: 560 });
+  toggleOverlay("keys", () => ({ mod: "herdrmon", props: { role: "keys", edition: X.key, scope: "emu" }, kind: "dialog", width: 660, height: 560 }));
 }
 
 export function renderEmuControls(X, cur, { demo = false, inTab = false, pane = null, zoomed = false, onFocus = null } = {}) {
@@ -400,10 +400,10 @@ export function renderEmuControls(X, cur, { demo = false, inTab = false, pane = 
       run("pane.focus", { terminal: cur.terminal });
     }
   };
-  const btn = (id, label, onClick, { tip = null, active = false } = {}) => div().id(id).flex_none().px(6).py(1).rounded(3)
+  const btn = (id, label, onClick, { tip = null, active = false, onMouseDown = null } = {}) => div().id(id).flex_none().px(6).py(1).rounded(3)
     .bg(active ? P.pick : P.seaLo).border(1).border_color(active ? P.gold : P.line).cursor_pointer()
     .hover((s) => s.bg(active ? P.pick : P.sea).border_color(P.gold))
-    .on_mouse_down("left", stop)
+    .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); onMouseDown?.(e, cx); })
     .when(!!tip, (e) => e.tooltip(tip))
     .on_click(onClick)
     .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(label));
@@ -419,12 +419,12 @@ export function renderEmuControls(X, cur, { demo = false, inTab = false, pane = 
   };
 
   return div().flex().items_center().gap(4).flex_none()
-    .child(btn(`${idPfx}-rom`, "ROM", () => { if (!demo) openEmulatorLauncher(X); }, { tip: "Switch ROM or emulator settings" }))
+    .child(btn(`${idPfx}-rom`, "ROM", () => { if (!demo) openEmulatorLauncher(X); }, { tip: "Switch ROM or emulator settings", onMouseDown: () => { if (!demo) armOverlayToggle("emulator"); } }))
     .child(btn(`${idPfx}-save`, "Save", () => { if (!demo) { keepFocus(); sendCtrl("save:1"); } }, { tip: "Quick save state (slot 1)" }))
     .child(btn(`${idPfx}-load`, "Load", () => { if (!demo) { keepFocus(); sendCtrl("load:1"); } }, { tip: "Quick load state (slot 1)" }))
     .child(btn(`${idPfx}-spd`, `${cur.speed || 1}×`, sendAndSync("speed_up"), { tip: "Cycle speed (+ / - in game)" }))
     .child(btn(`${idPfx}-mute`, cur.muted ? "🔇" : "🔊", sendAndSync("toggle_mute"), { active: !!cur.muted, tip: cur.muted ? "Unmute" : "Mute" }))
-    .child(btn(`${idPfx}-keys`, "Keys", () => { if (!demo) openEmuKeys(X); }, { tip: "View emulator controls" }))
+    .child(btn(`${idPfx}-keys`, "Keys", () => { if (!demo) openEmuKeys(X); }, { tip: "View emulator controls", onMouseDown: () => { if (!demo) armOverlayToggle("keys"); } }))
     .when(!inTab, (e) => e.child(btn(`${idPfx}-tab`, "⧉ Tab", () => { if (!demo) dockToTab(X); }, { tip: "Move game into a tab next to your agents" })))
     .when(inTab, (e) => e.child(btn(`${idPfx}-win`, "⧉ Win", () => { if (!demo) undockToWindow(X); }, { tip: "Pop out into a floating Frame N window" })))
     .when(inTab && !!pane, (e) => e.child(btn(`${idPfx}-zoom`, zoomed ? "▫" : "□", () => { if (!demo) run("pane.zoom", { pane }); }, { tip: zoomed ? "Restore split view" : "Zoom emulator pane" })))

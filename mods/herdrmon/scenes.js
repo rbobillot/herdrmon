@@ -179,6 +179,45 @@ export function resolveScene(regionCast, { focusedAddress = null } = {}) {
   };
 }
 
+export function resolveWorldView({ regionCast = [], focusedAddress = null, spaceId = null, flyDestination = null } = {}) {
+  const resolved = resolveScene(regionCast, { focusedAddress });
+  const visitingSootopolis = flyDestination?.kind === "sootopolis"
+    && (!flyDestination.spaceId || !spaceId || flyDestination.spaceId === spaceId);
+  if (visitingSootopolis && resolved.id !== "legends") {
+    return {
+      id: "sootopolis",
+      cue: null,
+      source: "fly",
+      locationKey: "legends",
+      reason: "fly",
+      challengers: [],
+      arbitrators: [],
+      participants: resolved.participants,
+      ambientSootopolis: true,
+      suppressWeather: true,
+    };
+  }
+  return {
+    ...resolved,
+    ambientSootopolis: false,
+    suppressWeather: resolved.id === "legends",
+  };
+}
+
+export function resolveWorldWeather(baseWeather, { ambientSootopolis = false, frame = null, interior = false, sceneMap = false } = {}) {
+  if (ambientSootopolis) {
+    return { kind: "clear", working: baseWeather?.working ?? 0, blocked: baseWeather?.blocked ?? 0, text: "", allowed: false };
+  }
+  const allowed = !frame?.suppressWeather && (!interior || !sceneMap);
+  return {
+    kind: baseWeather?.kind ?? "clear",
+    working: baseWeather?.working ?? 0,
+    blocked: baseWeather?.blocked ?? 0,
+    text: baseWeather?.text ?? "",
+    allowed,
+  };
+}
+
 export function sceneTransitionMode(previous, next) {
   if (previous
     && next

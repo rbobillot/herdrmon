@@ -8,7 +8,7 @@
 
 import { div, image } from "gpui-kit";
 import { checking, focused, hc, nextCommand, openOverlay, panes, playSound, run, setAgentOrder, setShared, settings, shared, spaces, window } from "herdr";
-import { D, P, STATE, txt, uiFont, uiSz, upper, clip, walker, walkerSize, icon, partnerIcon, effect, flick, koStars, renderAttack, shinySparkle, textWindow, pick, front, animOn, shouldHop, blockShown, setPaneMode } from "./kit.js";
+import { D, P, STATE, txt, uiFont, uiSz, upper, clip, walker, walkerSize, icon, partnerIcon, effect, flick, koStars, renderAttack, shinySparkle, textWindow, pick, front, animOn, shouldHop, blockShown, paneMode, setPaneMode } from "./kit.js";
 import { pickAttack } from "./attacks.js";
 import { colorway } from "./appearance.js";
 import { extractLastAgentMessage, extractShellCommandResult } from "./speech.js";
@@ -17,16 +17,20 @@ import { isShiny } from "./shiny.js";
 import { monLabel } from "./editions/pokedex.js";
 import { gitStore } from "./git.js";
 import { bfsPath, faceToward, placeCast } from "./field.js";
-import { resolveScene, sceneTransitionMode } from "./scenes.js";
+import { resolveScene, resolveWorldView, resolveWorldWeather, sceneTransitionMode } from "./scenes.js";
 import { planScene, sceneFrame } from "./scene-choreography.js";
-import { normalizeDemoScene } from "./demo-scenes.js";
+import { SOOTOPOLIS_DEMO_TIMING, normalizeDemoScene, sootopolisDemoStage } from "./demo-scenes.js";
 
 const T = 16 * D; // one map block on screen
 const MSG_MS = 5000;
+const SOOTOPOLIS_DEMO_KEY = "herdrmon.sootopolisDemo";
+const FLY_DEST_KEY = "herdrmon.flyDestination";
 const FLY_SWOOP_MS = 850;
 const FLY_JUMP_MS = 300;
 const FLY_DEPART_MS = 500;
 const FLY_TOTAL_MS = FLY_SWOOP_MS + FLY_JUMP_MS + FLY_DEPART_MS;
+const DOOR_FADE_MS = 260;
+const DOOR_RUN_DELAY_MS = 120;
 
 function playerLook() {
   const gender = shared("herdrmon.trainerGender") === "may" ? "may" : "brendan";
@@ -54,6 +58,7 @@ export default class World {
     this.wasBusy = false;
     this.visible = window()?.visible !== false;
     this.player = null;  // { spaceId, townKey, targetAddr, x, y, face, mode, path, stepMs, startedAt, tx, ty, endFace }
+    this.doorFade = null; // { startedAt, until } for interior map changes
     this.animLoop = false;
     this.speech = {};    // address -> { text, status, at }
     this.speechTargets = [];
@@ -72,7 +77,11 @@ export default class World {
     this.sceneResolved = { id: "town", cue: null, locationKey: null, reason: "town", participants: [], challengers: [], arbitrators: [] };
     this.scenePending = null;
     this.scenePendingN = 0;
+    this.sceneStartedAt = Date.now();
     this.sceneMotionActive = false;
+    this.sootopolisDemo = null;
+    this.sootopolisDemoGen = 0;
+    this.ignoredDemoToken = checking() ? null : (shared(SOOTOPOLIS_DEMO_KEY)?.token ?? null);
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
     if (!checking()) {
       // Messages expire on their own: redraw once a second only while one is up or due, and watch visibility.
@@ -108,6 +117,8 @@ export default class World {
         for (;;) {
           const c = await nextCommand();
           if (c === "rayquaza" && !this.ray) { this.fly(cx); cx.notify(); }
+          else if (c === "sootopolis_demo") { this.startSootopolisDemo(); cx.notify(); }
+          else if (c === "sootopolis_demo_stop") { this.stopSootopolisDemo(); cx.notify(); }
           else if (c === "reply") {
             const fs = focused(), allSpaces = this.demo ? [] : spaces();
             const spaceId = this.demo ? "demo" : fs?.space ?? allSpaces.find((s) => s.active)?.id;
@@ -247,9 +258,12 @@ export default class World {
     if (this.animLoop || this.demo || checking()) return;
     this.animLoop = true;
     const step = (c) => {
+      const now = Date.now();
       const playerMoving = this.player && this.player.mode !== "idle";
       const townsfolkFlying = this.townsfolkFlies.length > 0;
-      if ((!playerMoving && !townsfolkFlying) || !animOn("world")) {
+      const doorMoving = !!this.doorFade && now < this.doorFade.until;
+      if ((!playerMoving && !townsfolkFlying && !doorMoving) || !animOn("world")) {
+        if (!doorMoving) this.doorFade = null;
         this.animLoop = false;
         return;
       }
@@ -305,7 +319,7 @@ export default class World {
     this.wasBusy = busy;
   }
 
-  say(text, from) { this.msgs.push({ text, from, until: from + MSG_MS }); this.msgs = this.msgs.slice(-4); }
+  say(text, from, extra = {}) { this.msgs.push({ text, from, until: from + MSG_MS, ...extra }); this.msgs = this.msgs.slice(-4); }
 
   fly(cx) {
     this.ray = { phase: 0 };
@@ -314,10 +328,136 @@ export default class World {
     this.say("RAYQUAZA flew across the sky. The weather cleared!", Date.now());
   }
 
-  close() { this.unsub?.(); }
+  startSootopolisDemo() {
+    const cur = shared(SOOTOPOLIS_DEMO_KEY);
+    const restorePaneMode = cur?.restorePaneMode ?? (!blockShown("world") && paneMode() === "maximized" ? "maximized" : null);
+    if (!blockShown("world") && paneMode() === "maximized") setPaneMode("split");
+    setShared(SOOTOPOLIS_DEMO_KEY, {
+      action: "play",
+      token: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      restorePaneMode,
+    });
+  }
+
+  stopSootopolisDemo({ writeShared = true } = {}) {
+    const restore = this.sootopolisDemo?.restorePaneMode ?? shared(SOOTOPOLIS_DEMO_KEY)?.restorePaneMode ?? null;
+    this.sootopolisDemoGen++;
+    this.sootopolisDemo = null;
+    this.msgs = this.msgs.filter((m) => !m.demo);
+    if (writeShared && shared(SOOTOPOLIS_DEMO_KEY)) setShared(SOOTOPOLIS_DEMO_KEY, null);
+    if (restore) setPaneMode(restore);
+  }
+
+  syncSootopolisDemo(cx, now, animated) {
+    const cmd = shared(SOOTOPOLIS_DEMO_KEY);
+    if (!cmd || cmd.action !== "play") {
+      if (this.sootopolisDemo) this.stopSootopolisDemo({ writeShared: false });
+      return null;
+    }
+    if (cmd.token === this.ignoredDemoToken) return null;
+    if (!this.sootopolisDemo || this.sootopolisDemo.token !== cmd.token) {
+      const gen = ++this.sootopolisDemoGen;
+      this.msgs = this.msgs.filter((m) => !m.demo);
+      this.sootopolisDemo = {
+        token: cmd.token,
+        startedAt: now,
+        gen,
+        restorePaneMode: cmd.restorePaneMode ?? null,
+        rayAnnounced: false,
+      };
+      this.say("A clash of titans awakens in Sootopolis!", now, { demo: true });
+      if (animated) {
+        const tickStep = (c) => {
+          if (this.sootopolisDemo?.gen !== gen) return;
+          c.notify();
+          c.timer.after(210, tickStep);
+        };
+        cx.timer.after(210, tickStep);
+      } else {
+        cx.timer.after(SOOTOPOLIS_DEMO_TIMING.reducedDuelMs, (c) => {
+          if (this.sootopolisDemo?.gen === gen) c.notify();
+        });
+        cx.timer.after(SOOTOPOLIS_DEMO_TIMING.reducedTotalMs + 20, (c) => {
+          if (this.sootopolisDemo?.gen !== gen) return;
+          this.stopSootopolisDemo({ writeShared: true });
+          c.notify();
+        });
+      }
+    }
+    const stage = sootopolisDemoStage({ elapsedMs: now - this.sootopolisDemo.startedAt, animated });
+    if (stage.finished) {
+      this.stopSootopolisDemo({ writeShared: true });
+      return null;
+    }
+    if (stage.phase === "ray" && !this.sootopolisDemo.rayAnnounced) {
+      this.sootopolisDemo.rayAnnounced = true;
+      this.msgs = this.msgs.filter((m) => !m.demo);
+      this.say("RAYQUAZA descended from the sky! The weather cleared!", now, { demo: true });
+    }
+    return stage;
+  }
+
+  renderSootopolisDemo({ X, town, frame, focusedPerson, anim, now, cx }) {
+    const z = Number(settings().zoom ?? 1) || 1;
+    const vw = this.size.width / z, vh = this.size.height / z, mw = town.w * T, mh = town.h * T;
+    const baseAt = frame.cameraTile ?? { x: 31, y: 41 };
+    const at = { x: baseAt.x, y: baseAt.y + 1.5 };
+    const camX = mw <= vw ? Math.round((mw - vw) / 2) : Math.round(Math.max(0, Math.min(mw - vw, at.x * T - vw / 2)));
+    const camY = mh <= vh ? Math.round((mh - vh) / 2) : Math.round(Math.max(0, Math.min(mh - vh, at.y * T - vh / 2)));
+    const look = focusedPerson ? playerLook() : null;
+    const playerState = frame.player?.anchor ? {
+      x: frame.player.anchor.x,
+      y: frame.player.anchor.y,
+      face: frame.player.face ?? "down",
+      mode: "idle",
+      surf: frame.player.terrain === "water",
+    } : null;
+    const drawList = frame.actors.filter((a) => !a.hidden).map((sceneActor) => ({ kind: "scene-actor", y: sceneActor.anchor.y, sceneActor }));
+    if (playerState && focusedPerson && !frame.playerHidden) {
+      drawList.push({ kind: "player", y: playerState.y, p: focusedPerson, ps: playerState, look });
+    }
+    drawList.sort((a, b) => a.y - b.y);
+    const mapEl = div().id("hm-map").absolute().left(-camX).top(-camY).w(mw).h(mh)
+      .child(image(`${X.dir}/${town.file}`).absolute().left(0).top(0).w(mw).h(mh))
+      .children(drawList.map((item) => item.kind === "player"
+        ? this.renderPlayer(item.p, item.ps, item.look, anim)
+        : this.renderSceneActor(item.sceneActor, anim)))
+      .children(this.renderSceneEffects(frame, anim));
+    const msg = this.msgs.find((m) => m.demo && m.from <= now && m.until > now);
+    const ui = uiFont();
+    return div().id("hm-world").relative().size_full().overflow_hidden().bg(P.night)
+      .on_size_change((size, c) => { this.size = size; c.notify(); })
+      .child(mapEl)
+      .when(frame.weather === "rain", (e) => e.children(this.rain(vw, vh, anim, false)))
+      .child(div().id("hm-sootopolis-demo-badge").absolute().left(10).top(10).px(8).py(4).bg("#000000c0").border(2).border_color(P.gold)
+        .child(txt("SOOTOPOLIS · LEGENDS (DEMO)", { size: 13, color: P.paper, shadow: P.line })))
+      .child(div().id("hm-sootopolis-demo-controls").absolute().right(10).top(10).flex().items_center().gap(6)
+        .child(div().id("hm-sootopolis-demo-replay").px(8).py(3).rounded(3).bg(P.seaLo).border(2).border_color(P.gold).cursor_pointer()
+          .hover((s) => s.bg(P.seaHi))
+          .on_mouse_down("left", (_e, c) => c.stop_propagation())
+          .on_click((_e, c) => { this.startSootopolisDemo(); c.notify(); })
+          .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).child("Replay")))
+        .child(div().id("hm-sootopolis-demo-exit").px(8).py(3).rounded(3).bg(P.blocked).border(2).border_color(P.line).cursor_pointer()
+          .hover((s) => s.bg("#e84838"))
+          .on_mouse_down("left", (_e, c) => c.stop_propagation())
+          .on_click((_e, c) => { this.stopSootopolisDemo({ writeShared: true }); c.notify(); })
+          .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.paper).child("Exit"))))
+      .when(!!msg, (e) => e.child(div().absolute().left(8).right(8).bottom(8).child(
+        textWindow(X, this.frameN(), txt(msg.text, { size: 16 }).whitespace_normal()))));
+  }
+
+  close() {
+    this.unsub?.();
+    this.sootopolisDemoGen++;
+    this.sootopolisDemo = null;
+    if (!checking() && shared(SOOTOPOLIS_DEMO_KEY)) setShared(SOOTOPOLIS_DEMO_KEY, null);
+  }
 
   // Computes player travel: Run on one map, Fly between outdoor maps, and enter interiors without Fly.
-  syncPlayer(spaceId, townKey, interior, walkSet, entityTiles, target, targetSpot, anim, now, cx) {
+  syncPlayer(spaceId, townKey, interior, walkSet, entityTiles, target, targetSpot, anim, now, cx, {
+    entrance = null,
+    endFace: forcedEndFace = null,
+  } = {}) {
     const mapState = { spaceId, townKey, interior: !!interior };
     if (!target || !targetSpot) {
       if (spaceId) {
@@ -327,7 +467,7 @@ export default class World {
     }
 
     const { x: tx, y: ty } = targetSpot.trainerSpot;
-    const endFace = faceToward(tx, ty, targetSpot.x, targetSpot.y);
+    const endFace = forcedEndFace ?? faceToward(tx, ty, targetSpot.x, targetSpot.y);
 
     if (this.demo || checking() || !anim || !this.player) {
       this.player = { ...mapState, targetAddr: target.address, mode: "idle", x: tx, y: ty, tx, ty, face: endFace, endFace, path: null, stepMs: 125, startedAt: now };
@@ -346,10 +486,38 @@ export default class World {
           { spaceId, mapKey: townKey, interior },
         );
         if (transition === "fly") {
+          this.doorFade = null;
           this.player = { ...mapState, targetAddr: target.address, mode: "fly", x: tx, y: ty, tx, ty, face: "left", endFace, path: null, stepMs: 125, startedAt: now };
           this.ensureAnimTicker(cx);
         } else {
-          this.player = { ...mapState, targetAddr: target.address, mode: "idle", x: tx, y: ty, tx, ty, face: endFace, endFace, path: null, stepMs: 125, startedAt: now };
+          this.doorFade = { startedAt: now, until: now + DOOR_FADE_MS };
+          const ex = Number(entrance?.x), ey = Number(entrance?.y);
+          const path = interior && Number.isFinite(ex) && Number.isFinite(ey)
+            ? (bfsPath(walkSet, ex, ey, tx, ty, entityTiles) ?? bfsPath(walkSet, ex, ey, tx, ty))
+            : null;
+          if (path && path.length > 1) {
+            const steps = path.length - 1;
+            const stepMs = Math.max(55, Math.min(95, Math.round(760 / steps)));
+            const face = faceToward(path[0][0], path[0][1], path[1][0], path[1][1]);
+            this.player = {
+              ...mapState,
+              targetAddr: target.address,
+              mode: "run",
+              x: ex,
+              y: ey,
+              tx,
+              ty,
+              face,
+              endFace,
+              path,
+              stepMs,
+              delayMs: DOOR_RUN_DELAY_MS,
+              startedAt: now,
+            };
+          } else {
+            this.player = { ...mapState, targetAddr: target.address, mode: "idle", x: tx, y: ty, tx, ty, face: endFace, endFace, path: null, stepMs: 125, startedAt: now };
+          }
+          this.ensureAnimTicker(cx);
         }
       } else {
         const sx = Math.round(cur.x), sy = Math.round(cur.y);
@@ -377,9 +545,9 @@ export default class World {
     const p = this.player;
     if (!p) return null;
     if (p.mode === "run" && p.path && p.path.length > 1) {
-      const elapsed = now - p.startedAt;
+      const elapsed = Math.max(0, now - p.startedAt - (p.delayMs ?? 0));
       const total = (p.path.length - 1) * p.stepMs;
-      if (elapsed >= total) {
+      if (now - p.startedAt >= total + (p.delayMs ?? 0)) {
         p.mode = "idle";
         p.x = p.tx; p.y = p.ty; p.face = p.endFace; p.path = null;
         return { x: p.tx, y: p.ty, face: p.endFace, mode: "idle", progress: 0 };
@@ -456,7 +624,8 @@ export default class World {
   }
 
   stableScene(next, cx) {
-    if (this.demo) {
+    if (this.demo || next.source === "fly" || this.sceneResolved.source === "fly") {
+      if (next.id !== this.sceneResolved.id) this.sceneStartedAt = Date.now();
       this.sceneResolved = next;
       this.scenePending = null;
       return next;
@@ -474,6 +643,7 @@ export default class World {
       cx.timer.after(300, (c) => {
         if (this.scenePending?.token !== token) return;
         this.sceneResolved = this.scenePending.resolved;
+        this.sceneStartedAt = Date.now();
         this.scenePending = null;
         c.notify();
       });
@@ -490,8 +660,28 @@ export default class World {
         .child(div().id("hm-check-world-cast").absolute().left(24).top(24).px(8).py(5).bg(P.sea).border(2).border_color(P.gold)
           .child(txt("TRAINER + TREECKO", { size: 13, color: P.paper, shadow: P.line })));
     }
+    const now = Date.now(), rayAnim = animOn("world");
+    const demoStage = !checking() ? this.syncSootopolisDemo(cx, now, rayAnim) : null;
+    if (demoStage) {
+      const demoCastList = cast(X, { demo: true, demoScene: "legends" });
+      const demoResolved = resolveScene(demoCastList, { focusedAddress: demoCastList[0]?.address ?? null });
+      const demoTownMap = X.art.locations?.legends;
+      const demoFocused = demoCastList[0] ?? null;
+      const demoPlan = demoTownMap ? planScene({ resolved: demoResolved, map: demoTownMap, focusedPerson: demoFocused, townInfo: demoTown(X) }) : null;
+      const demoFrame = demoPlan ? sceneFrame(demoPlan, demoStage.tick, rayAnim, { forceRay: demoStage.forceRay }) : null;
+      if (demoTownMap && demoFrame) {
+        return this.renderSootopolisDemo({
+          X, town: demoTownMap, frame: demoFrame, focusedPerson: demoFocused, anim: rayAnim, now, cx,
+        });
+      }
+    }
     const fs = focused(), allSpaces = this.demo ? [] : spaces(), ps = this.demo ? [] : panes();
     const spaceId = this.demo ? "demo" : fs?.space ?? allSpaces.find((s) => s.active)?.id;
+    const rawFlyDest = this.demo ? null : shared(FLY_DEST_KEY);
+    if (rawFlyDest?.spaceId && spaceId && rawFlyDest.spaceId !== spaceId) {
+      setShared(FLY_DEST_KEY, null);
+    }
+    const flyDest = rawFlyDest?.spaceId && spaceId && rawFlyDest.spaceId !== spaceId ? null : rawFlyDest;
     const localList = cast(X, { space: spaceId, demo: this.demo, demoScene: this.demoScene });
     const regionList = this.demo ? localList : cast(X);
     this.observe(localList, cx);
@@ -499,9 +689,10 @@ export default class World {
     const assignedTowns = this.demo ? {} : towns(X, allSpaces, gitStore.snapshot(), ps);
     const townInfo = this.demo ? demoTown(X) : (assignedTowns[spaceId] ?? X.towns[0]);
     const focusedAddress = localList.find((person) => person.focused)?.address ?? fs?.terminal ?? null;
-    const nextResolved = resolveScene(regionList, { focusedAddress });
+    const nextResolved = resolveWorldView({ regionCast: regionList, focusedAddress, spaceId, flyDestination: flyDest });
     let resolved = this.stableScene(nextResolved, cx);
     let sceneId = resolved.id;
+    let ambientSootopolis = !!resolved.ambientSootopolis;
     let locationKey = resolved.locationKey ?? (sceneId === "route" ? "route117" : sceneId);
     let locationInfo = sceneId === "town" ? null : X.locations?.find((location) => location.key === locationKey);
     let sceneMap = locationInfo ? X.art.locations?.[locationInfo.key] : null;
@@ -514,14 +705,15 @@ export default class World {
         ?? regionList.find((person) => person.address === focusedAddress)
         ?? null;
     const sceneTownInfo = focusedPerson?.space ? (assignedTowns[focusedPerson.space] ?? townInfo) : townInfo;
-    const choreographed = town.scene?.choreography === true;
+    const choreographed = !ambientSootopolis && town.scene?.choreography === true;
     let scenePlan = choreographed
       ? planScene({ resolved, map: town, focusedPerson, townInfo: sceneTownInfo })
       : null;
     // Required scripted casts fail closed to the assigned town; no participant is duplicated or dropped.
     if (choreographed && !scenePlan) {
-      resolved = { id: "town", cue: null, locationKey: null, reason: "fallback", participants: [], challengers: [], arbitrators: [] };
+      resolved = { id: "town", cue: null, locationKey: null, reason: "fallback", participants: [], challengers: [], arbitrators: [], ambientSootopolis: false };
       sceneId = "town";
+      ambientSootopolis = false;
       locationKey = null;
       locationInfo = null;
       sceneMap = null;
@@ -532,7 +724,7 @@ export default class World {
     const activityList = focusedPerson ? [focusedPerson] : [];
     const requestedList = scenePlan
       ? []
-      : sceneId === "town" ? localList : activityList;
+      : (sceneId === "town" || ambientSootopolis) ? localList : activityList;
     const placed = scenePlan
       ? { out: {}, walkSet: new Set((town.walk ?? []).map(([x, y]) => `${x},${y}`)), entityTiles: new Set(scenePlan.entityTiles) }
       : this.demo
@@ -543,21 +735,42 @@ export default class World {
     const z = Number(settings().zoom ?? 1) || 1;
     const vw = this.size.width / z, vh = this.size.height / z, mw = town.w * T, mh = town.h * T;
 
-    const w = weather(regionList), now = Date.now(), rayAnim = animOn("world"), anim = rayAnim && !this.ray;
-    const frame = scenePlan ? sceneFrame(scenePlan, Math.floor(now / 420), anim) : null;
+    const w = weather(regionList), anim = rayAnim && !this.ray;
+    const sceneTick = Math.floor(Math.max(0, now - this.sceneStartedAt) / 420);
+    const frame = scenePlan ? sceneFrame(scenePlan, sceneTick, anim) : null;
     this.sceneMotionActive = !!scenePlan?.motionActive;
     const target = scenePlan
       ? focusedPerson
       : list.find((p) => p.focused) ?? list.find((p) => p.kind === "agent") ?? list[0] ?? null;
     const look = target ? playerLook() : null;
-    const rawTargetSpot = target ? spots[target.address] : null;
+    const rawTargetSpot = frame?.player?.anchor
+      ? {
+          x: frame.player.anchor.x,
+          y: frame.player.anchor.y,
+          trainerSpot: frame.player.anchor,
+        }
+      : target ? spots[target.address] : null;
     const allowEncounters = frame?.allowEncounters ?? town.scene?.allowEncounters ?? true;
     const targetSpot = target && rawTargetSpot && target.kind === "agent" && rawTargetSpot.encounterActive && allowEncounters
       ? { ...rawTargetSpot, trainerSpot: rawTargetSpot.battleTrainerSpot ?? rawTargetSpot.trainerSpot }
       : rawTargetSpot;
-    const playerState = frame
-      ? { x: frame.player.anchor.x, y: frame.player.anchor.y, face: frame.player.face, mode: "idle", progress: 0 }
-      : this.syncPlayer(spaceId, mapKey, interior, walkSet, entityTiles, target, targetSpot, anim, now, cx);
+    const playerState = this.syncPlayer(
+      spaceId,
+      mapKey,
+      interior,
+      walkSet,
+      entityTiles,
+      target,
+      targetSpot,
+      anim,
+      now,
+      cx,
+      {
+        entrance: scenePlan?.entrance ?? town.scene?.anchors?.entrance ?? null,
+        endFace: frame?.player?.face ?? null,
+      },
+    );
+    if (playerState && frame?.player?.terrain === "water") playerState.surf = true;
     const townsfolkFlies = frame
       ? []
       : this.syncTownsfolkFlies(`${spaceId}:${mapKey}`, list, spots, rayAnim, now, cx);
@@ -566,7 +779,8 @@ export default class World {
     // Camera: on the focused person (or target), else the middle of the town; never past the map's edge.
     const me = target;
     const [ox, oy, tw, th] = town.town;
-    const at = frame?.cameraTile
+    const at = frame && playerState?.mode === "run" ? playerState
+      : frame?.cameraTile
       ?? (this.demo ? { x: 33, y: 20 } : (me && spots[me.address]) ? spots[me.address] : { x: ox + tw / 2, y: oy + th / 2 });
     const camX = mw <= vw ? Math.round((mw - vw) / 2) : Math.round(Math.max(0, Math.min(mw - vw, at.x * T - vw / 2)));
     const camY = mh <= vh ? Math.round((mh - vh) / 2) : Math.round(Math.max(0, Math.min(mh - vh, at.y * T - vh / 2)));
@@ -642,11 +856,12 @@ export default class World {
 
     // Entities sort by their feet so lower ones draw in front; flying trainer & townsfolk render above ground entities.
     const drawList = frame
-      ? frame.actors.map((sceneActor) => ({ kind: "scene-actor", y: sceneActor.anchor.y, sceneActor }))
+      ? frame.actors.filter((sceneActor) => !sceneActor.hidden)
+        .map((sceneActor) => ({ kind: "scene-actor", y: sceneActor.anchor.y, sceneActor }))
       : list
         .filter((p) => !(p.kind === "shell" && flyingInAddrs.has(p.address)))
         .map((p) => ({ kind: p.kind, y: spots[p.address].y, p }));
-    if (playerState && target && playerState.mode !== "fly") {
+    if (playerState && target && playerState.mode !== "fly" && !frame?.playerHidden) {
       drawList.push({ kind: "player", y: playerState.y, p: target, ps: playerState, look });
     }
     drawList.sort((a, b) => a.y - b.y);
@@ -664,15 +879,23 @@ export default class World {
       .when(!!(playerState && target && playerState.mode === "fly"), (e) => e.children(this.renderFly(target, playerState, look)))
       .when(overworldOnly && !frame, (e) => e.children(this.renderSpeechBubbles(list, spots, camX, camY, vw, vh, anim, now, cx)));
 
-    const weatherAllowed = !frame?.suppressWeather && (!interior || !sceneMap);
+    const worldWeather = resolveWorldWeather(w, { ambientSootopolis, frame, interior, sceneMap: !!sceneMap });
+    const weatherAllowed = worldWeather.allowed;
+    const doorOpacity = this.doorFade && now < this.doorFade.until
+      ? Math.max(0, Math.min(0.94, ((this.doorFade.until - now) / DOOR_FADE_MS) * 0.94))
+      : 0;
+    const sceneLabel = ambientSootopolis ? "SOOTOPOLIS CITY" : locationInfo?.name;
     return div().id("hm-world").relative().size_full().overflow_hidden().bg(P.night)
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
       .child(anim ? mapEl.transition("left", { duration: 700, easing: "ease-out" }).transition("top", { duration: 700, easing: "ease-out" }) : mapEl)
-      .when(!!sceneMap, (e) => e.child(div().absolute().left(10).top(10).px(8).py(4).bg("#000000b0").border(2).border_color(P.gold)
-        .child(txt(locationInfo.name, { size: 13, color: P.paper, shadow: P.line }))))
-      .when(weatherAllowed && w.kind === "drought", (e) => e.children(this.drought(vw, vh, anim)))
-      .when(weatherAllowed && w.kind === "rain", (e) => e.children(this.rain(vw, vh, anim)))
+      .when(!!sceneMap && !!sceneLabel, (e) => e.child(div().absolute().left(10).top(10).px(8).py(4).bg("#000000b0").border(2).border_color(P.gold)
+        .child(txt(sceneLabel, { size: 13, color: P.paper, shadow: P.line }))))
+      .when(frame?.weather === "rain", (e) => e.children(this.rain(vw, vh, anim, false)))
+      .when(weatherAllowed && worldWeather.kind === "drought", (e) => e.children(this.drought(vw, vh, anim)))
+      .when(weatherAllowed && worldWeather.kind === "rain", (e) => e.children(this.rain(vw, vh, anim)))
       .when(weatherAllowed && !!this.ray, (e) => e.children(this.rayquaza(vw, vh, rayAnim)))
+      .when(doorOpacity > 0, (e) => e.child(div().id("hm-door-fade").absolute().left(0).right(0).top(0).bottom(0)
+        .bg(P.line).opacity(doorOpacity)))
       .when(!!msg, (e) => e.child(div().absolute().left(8).right(8).bottom(8).child(
         textWindow(X, this.frameN(), txt(msg.text, { size: 16 }).whitespace_normal()))));
   }
@@ -916,6 +1139,9 @@ export default class World {
     const top = Math.round((ps.y + 1) * T - sh);
     const focus = (_e, cx) => this.focusEntity(target, cx);
     return div().id("hm-player").absolute().left(left).top(top).cursor_pointer().on_click(focus)
+      .when(ps.surf, (e) => e.child(div().absolute().left(Math.round(sw * 0.12)).bottom(-2)
+        .w(Math.round(sw * 0.76)).h(Math.max(8, Math.round(sh * 0.28))).rounded(99)
+        .bg("#101828d8").border(2).border_color("#78a8c8a8")))
       .child(walker(X, key, ps.face, anim && running, `hm-player-w-${key}`, D, { period: 240, shoeKey }));
   }
 
@@ -1046,18 +1272,20 @@ export default class World {
     const X = this.X;
     const { x, y } = actor.anchor;
     const [offX, offY] = actor.visualOffset ?? [0, 0];
+    const shiftX = actor.pixelOffsetX ?? 0;
+    const shiftY = actor.pixelOffsetY ?? 0;
     const focus = actor.person?.kind ? (_e, cx) => this.focusEntity(actor.person, cx) : null;
     let left, top, body;
     if (actor.type === "walker") {
       const { w, h } = walkerSize(X, actor.sprite);
-      left = Math.round(x * T + (T - w) / 2 + offX);
-      top = Math.round((y + 1) * T - h + offY + (actor.pixelOffsetY ?? 0));
+      left = Math.round(x * T + (T - w) / 2 + offX + shiftX);
+      top = Math.round((y + 1) * T - h + offY + shiftY);
       body = walker(X, actor.sprite, actor.face, anim && actor.mode === "roam", `${actor.id}-walker`);
     } else {
       const scale = actor.scale ?? D;
       const size = 32 * scale;
-      left = Math.round(x * T + (T - size) / 2 + offX);
-      top = Math.round((y + 1) * T - size + 4 + offY + (actor.pixelOffsetY ?? 0));
+      left = Math.round(x * T + (T - size) / 2 + offX + shiftX);
+      top = Math.round((y + 1) * T - size + 4 + offY + shiftY);
       const hop = anim && actor.role === "challenge" ? "fast" : false;
       body = actor.type === "partner"
         ? partnerIcon(X, actor.person, hop, `${actor.id}-icon`, scale, actor.face)
@@ -1080,7 +1308,7 @@ export default class World {
     }
     if (actor.role && actor.person) {
       const label = actor.person.tabName || actor.person.name || actor.person.address;
-      out.push(div().id(`${actor.id}-name`).absolute().left(left - 32).top((y + 1) * T + 2).w(96).flex().justify_center()
+      out.push(div().id(`${actor.id}-name`).absolute().left(left - 32).top((y + 1) * T + 2 + offY + shiftY).w(96).flex().justify_center()
         .child(div().px(3).bg("#000000b8").child(txt(clip(upper(label), 13), { size: 10, color: P.paper, shadow: "#000000" }))));
     }
     return div().absolute().left(0).top(0).children(out);
@@ -1304,7 +1532,7 @@ export default class World {
     ];
   }
 
-  rain(vw, vh, anim) {
+  rain(vw, vh, anim, showKyogre = true) {
     const drops = Array.from({ length: Math.ceil(vw / 40) }, (_, i) => i);
     return [
       div().absolute().left(0).top(0).w(vw).h(vh).bg("#1838781e"),
@@ -1314,7 +1542,9 @@ export default class World {
           ? d.loop("top", { from: -20 - (i % 5) * 30, to: vh, period: 500 + (i % 4) * 90, easing: "linear" })
           : d.top(((i * 67) % Math.max(60, Math.round(vh) - 20)));
       }),
-      div().absolute().right(24).bottom(12).child(this.big("kyogre", 0, 1, 900, anim)).opacity(0.85),
+      ...(showKyogre
+        ? [div().absolute().right(24).bottom(12).child(this.big("kyogre", 0, 1, 900, anim)).opacity(0.85)]
+        : []),
     ];
   }
 
