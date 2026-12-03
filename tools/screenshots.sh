@@ -96,6 +96,7 @@ for layout_backup in "${SCENE_LAYOUT_PREFIX}-"*.json; do
   [ -f "$layout_backup" ] && cp "$layout_backup" "$LAYOUT_BACKUP_DIR/"
 done
 
+# shellcheck disable=SC2016 # JavaScript template literals are evaluated by Node.
 node -e '
 const fs = require("fs"), [src, dst, prefix] = process.argv.slice(1), l = JSON.parse(fs.readFileSync(src));
 (function walk(n) {
