@@ -19,8 +19,7 @@ import {
   installSubagentHooks,
   uninstallSubagentHooks,
 } from "./subagents-install.mjs";
-import { parseHcSendTargets as hookSend } from "./subagents-hook.mjs";
-import { parseHcSendTargets as modSend } from "../mods/herdrmon/interactions.js";
+import { parseTalkRecord } from "../mods/herdrmon/interactions.js";
 
 const HOOK_SCRIPT = path.join(import.meta.dirname, "subagents-hook.mjs");
 const CURSOR_COMPAT_HOOK_SCRIPT = path.join(import.meta.dirname, "cursor-subagents-hook.mjs");
@@ -36,27 +35,12 @@ function runHook(event, { appHome, terminalId = "t1hr", args = [], script = HOOK
   });
 }
 
-test("standalone and mod hc send parsers agree on literal shell and argv grammar", () => {
-  assert.equal(hookSend.toString(), modSend.toString());
-  for (const [command, expected] of [
-    ["hc send --wait --force --json --timeout 9 --if idle machine/t7 'hello world'", ["machine/t7"]],
-    ["hc send --if=working --timeout=7 'peer name' ';'", ["peer name"]],
-    ["(hc send a x && hc send b 'pipe | or ;') || hc send c x | hc send d x\nhc send e x; hc send a x", ["a", "b", "c", "d", "e"]],
-    ["B=1 bash -lc 'hc send first \"a; b\"; sh -c \"hc send second hi\"'", ["first", "second"]],
-    ['zsh -c "hc send third \\"text with spaces\\""', ["third"]],
-    [["/usr/bin/bash", "-l", "-c", "hc send -- t1 '-message'"], ["t1"]],
-    [["hc", "send", "--", "-target", "-message"], ["-target"]],
-    ["hc send -h; hc send --help; hc send --wait; hc send --timeout machine/t7; hc send t7 ''", []],
-    ["hc send --timeout 7 t1; hc send --if --force t1 x; hc send --unknown t1 x; hc send t1 a b", []],
-    ["echo 'hc send fake message'; echo hc send fake message; hc recv a b; # hc send fake x\nhc send real y", ["real"]],
-    ["hc send self hi; hc send \"$HC_TERMINAL_ID\" text; hc send 'x' 'hc send other command'", ["x"]],
-    ["hc send a ping >/dev/null 2>&1; (hc send b 123 &>>log); hc send c '123'>log; hc send > not-a-target payload", ["a", "b", "c"]],
-    ["cat <<EOF\nhc send quote x\nEOF", []],
-    ["echo $(hc send expanded x)", []],
-  ]) {
-    assert.deepEqual(hookSend(command, "self"), expected);
-    assert.deepEqual(modSend(command, "self"), expected);
-  }
+test("v1 attempts, future and expired deliveries are never talk edges", () => {
+  const row = { version: 2, kind: "talk", from: "t1", to: "t3", at: 1 };
+  assert.deepEqual(parseTalkRecord(row, 30_000), row);
+  assert.equal(parseTalkRecord(row, 30_001), null);
+  assert.equal(parseTalkRecord(row, 0), null);
+  assert.equal(parseTalkRecord({ ...row, version: 1 }, 5), null);
 });
 
 test("installed shell shim writes isolated, content-free talk records from a foreign cwd", { skip: process.platform === "win32" }, () => {
@@ -74,18 +58,19 @@ test("installed shell shim writes isolated, content-free talk records from a for
       assert.equal(res.status, 0, res.stderr);
       assert.equal(res.stdout.trim(), "{}");
     };
-    const send = { hook_event_name: "PreToolUse", tool_name: "Bash",
-      tool_input: { command: `hc send --wait machine/t7 'only for the peer'; hc send t1hr ignored` } };
+    const send = { hook_event_name: "PostToolUse", tool_name: "Bash", session_id: "claude-1",
+      tool_input: { command: `hc send --force --if idle machine/t7 'only for the peer; &'` },
+      tool_response: { stdout: '{"turn":2,"started":null,"status":null}', stderr: "", interrupted: false } };
     const app = path.join(config, "herdr-app"), talkDir = path.join(app, "herdrmon-talk", "t1hr");
     run(send);
     const first = fs.readdirSync(talkDir);
     assert.equal(first.length, 1);
     const row = JSON.parse(fs.readFileSync(path.join(talkDir, first[0]), "utf8"));
-    assert.deepEqual(row, { kind: "talk", version: 1, from: "t1hr", to: "machine/t7", at: row.at });
+    assert.deepEqual(row, { kind: "talk", version: 2, from: "t1hr", to: "machine/t7", at: row.at });
     assert.ok(Date.now() - row.at >= 0 && Date.now() - row.at < 5_000);
     assert.equal(fs.existsSync(path.join(app, "herdrmon-subagents")), false);
     fs.writeFileSync(path.join(talkDir, "stale.json"), JSON.stringify({ ...row, at: row.at - 61_000 }));
-    run({ hook_event_name: "PreToolUse", tool_name: "exec_command", tool_input: { cmd: ["sh", "-c", "hc send p1 ping"] } });
+    run({ ...send, tool_input: { command: "hc send t3 hi" } });
     const files = fs.readdirSync(talkDir).sort();
     assert.equal(files.length, 2);
     assert.ok(files.includes(first[0]) && !files.includes("stale.json"));
@@ -99,6 +84,121 @@ test("installed shell shim writes isolated, content-free talk records from a for
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("shell hooks require a completed direct delivery, never an attempted or ambiguously successful command", (t) => {
+  const appHome = fs.mkdtempSync(path.join(os.tmpdir(), "hook-delivery-"));
+  t.after(() => fs.rmSync(appHome, { recursive: true, force: true }));
+  const dir = path.join(appHome, "herdrmon-talk", "t1hr");
+  const cursor = { hook_event_name: "postToolUse", tool_name: "Shell",
+    conversation_id: "cursor-1", tool_input: { command: 'hc send --json t2 "private text"' },
+    tool_output: JSON.stringify({ exitCode: 0, stdout: "private output", stderr: "" }) };
+  const codex = { hook_event_name: "PostToolUse", tool_name: "Bash", tool_use_id: "call_1", session_id: "s",
+    tool_input: { command: "hc send remote/t7 secret" },
+    tool_response: '{"turn":3,"started":true,"wait":null,"status":"working"}' };
+  const run = (event, agent = "cursor") => {
+    const res = runHook(event, { appHome, args: ["--agent", agent] });
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(res.stdout.trim(), "{}");
+  };
+  for (const hook_event_name of ["preToolUse", "postToolUseFailure"]) run({ ...cursor, hook_event_name });
+  for (const command of [
+    "hc send t2 hi || true", "exit 0 && hc send t2 hi", "false && hc send t2 hi; true",
+    "hc send t2 hi | cat", "hc send t2 hi &", "hc send t2 hi >file", "hc send t2 hi\ntrue",
+    "sh -nc 'hc send t2 hi'", 'hc send "$TARGET" hi', "hc send t2 $TEXT", "hc send t2 `echo hi`",
+    "echo 'hc send t2 hi'", "hc send t2 {hi,bye}", "hc send --wait t2 hi", "hc send --help t2 hi",
+    "hc --skill", "hc send --if --help t2 hi", "hc send t2 ''", "hc send t1hr hi",
+    "HC_TERMINAL_ID=t2 hc send t3 hi", "FAKE=/opt/bin/hc send t3 hi",
+  ]) run({ ...cursor, tool_input: { command } });
+  for (const fields of [{ run_in_background: true }, { block_until_ms: 0 }, { env: { HC_SOCKET: "/elsewhere" } }]) {
+    run({ ...cursor, tool_input: { ...cursor.tool_input, ...fields } });
+  }
+  for (const output of [null, {}, { exitCode: 1 }, { exitCode: null }, { exitCode: 0, interrupted: true },
+    { status: "running", exitCode: 0 }, { backgroundTaskId: "job", exitCode: 0 }, { error: "denied", exitCode: 0 }]) {
+    run({ ...cursor, tool_output: JSON.stringify(output) });
+  }
+  for (const raw of ["", "Permission denied", '{"exitCode":0}', '{"error":{"kind":"blocked"}}']) {
+    run({ ...codex, tool_response: raw }, "codex");
+  }
+  run({ ...codex, tool_target_is_remote: true }, "codex");
+  assert.equal(fs.existsSync(dir), false, "no attempt should create a record");
+  run(cursor);
+  run(codex, "codex");
+  run({ ...codex, tool_name: "exec_command", tool_input: { cmd: ["hc", "send", "--", "t9", "-hi"] } }, "codex");
+  const records = fs.readdirSync(dir).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f))));
+  assert.deepEqual(records.map((r) => r.to).sort(), ["remote/t7", "t2", "t9"]);
+  for (const r of records) assert.deepEqual(r, { kind: "talk", version: 2, from: "t1hr", to: r.to, at: r.at });
+});
+
+test("pane-scoped hc passes through the real process and records only fresh successful sends", { skip: process.platform === "win32" }, (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "native-delivery-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const bin = path.join(tmp, "bin"), scoped = path.join(tmp, "selected pane"), cwd = path.join(tmp, "foreign cwd");
+  for (const dir of [bin, scoped, cwd]) fs.mkdirSync(dir);
+  const adapter = path.join(import.meta.dirname, "native-bin", "hc");
+  fs.symlinkSync(adapter, path.join(scoped, "hc"));
+  const real = path.join(bin, "hc");
+  fs.writeFileSync(real, `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+if (args[0] === "ls") {
+  const swapped = fs.existsSync("swapped");
+  console.log(JSON.stringify({ terminals: [{ name: "peer", state: "live", address: swapped ? "t9" : "t7" }] }));
+} else if (process.env.DIE) {
+  process.kill(process.pid, "SIGTERM");
+} else {
+  if (process.env.SWAP) fs.writeFileSync("swapped", "");
+  process.stdout.write(JSON.stringify([args, fs.readFileSync(0, "utf8"), process.cwd(), process.env.TEST_VALUE]));
+  process.stderr.write("native stderr");
+  process.exitCode = Number(process.env.TEST_CODE || 0);
+}`, { mode: 0o755 });
+  const app = path.join(tmp, "app"), env = { ...process.env, HC_TERMINAL_ID: "t1",
+    HERDR_APP_HOME: app, PATH: [scoped, path.dirname(adapter), bin, process.env.PATH].join(path.delimiter), TEST_VALUE: "intact" };
+  delete env.HERDRMON_REAL_HC;
+  const invoke = (args, extra = {}) => spawnSync("hc", args,
+    { env: { ...env, ...extra }, cwd, input: "stdin stays native", encoding: "utf8", timeout: 5000 });
+  const dir = path.join(app, "herdrmon-talk", "t1");
+  const rows = () => fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f)))) : [];
+  const direct = ["send", "--if=idle", "--force", "machine/t2", "private $() text\nsecond line"];
+  const ok = invoke(direct);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.stderr, "native stderr");
+  assert.deepEqual(JSON.parse(ok.stdout), [direct, "stdin stays native", fs.realpathSync(cwd), "intact"]);
+  assert.equal(invoke(["send", "--wait", "peer", "via alias"], { HERDRMON_REAL_HC: real }).status, 0);
+  assert.deepEqual(rows().map((r) => r.to).sort(), ["machine/t2", "t7"]);
+  // The fake CLI returns success for its help/no-ops too.
+  for (const args of [["send", "--help", "t7", "text"], ["wait", "t7"], ["send", "unknown", "text"]]) {
+    assert.equal(invoke(args).status, 0);
+  }
+  assert.equal(invoke(direct, { TEST_CODE: "19" }).status, 19);
+  assert.equal(invoke(direct, { DIE: "1" }).signal, "SIGTERM");
+  assert.equal(invoke(direct, { HC_TERMINAL_ID: "" }).status, 0);
+  assert.equal(invoke(direct, { HC_SOCKET: "other", HC_TERMINAL_SOCKET: "own" }).status, 0);
+  assert.equal(invoke(["send", "peer", "alias reassigned"], { SWAP: "1" }).status, 0);
+  // Advance wall time after every read: a long send --wait completion isn't a new delivery.
+  const clock = path.join(tmp, "clock.cjs");
+  fs.writeFileSync(clock, "let now = Date.now(); Date.now = () => (now += 31000);");
+  assert.equal(invoke(["send", "--wait", "t2", "long turn"], { NODE_OPTIONS: `--require "${clock}"` }).status, 0);
+  const failed = spawnSync("/bin/sh", ["-c", "hc send t8 'oops' || true"],
+    { cwd, env: { ...env, TEST_CODE: "1" }, encoding: "utf8" });
+  assert.equal(failed.status, 0);
+  assert.deepEqual(rows().map((r) => r.to).sort(), ["machine/t2", "t7"], "no masked or stale delivery");
+  for (const r of rows()) assert.deepEqual(r, { kind: "talk", version: 2, from: "t1", to: r.to, at: r.at });
+});
+
+test("direct adapter invocation requires neither an executable shim nor shell configuration", (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "direct-hc-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  // Node itself is a native executable on every platform; use the local script as its send verb.
+  fs.writeFileSync(path.join(tmp, "send"), `process.stdout.write(JSON.stringify(process.argv.slice(2)))`);
+  const env = { ...process.env, HERDRMON_REAL_HC: process.execPath, HC_TERMINAL_ID: "t5", HERDR_APP_HOME: tmp };
+  const args = ["t7", "a & b \"quoted\""];
+  const r = spawnSync(process.execPath, [path.join(import.meta.dirname, "native-bin", "hc"), "send", ...args],
+    { cwd: tmp, env, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), args);
+  const dir = path.join(tmp, "herdrmon-talk", "t5");
+  assert.equal(fs.readdirSync(dir).length, 1);
 });
 
 test("parseSubagentTranscript extracts Cursor prompt, tools, replies, and turn_ended", () => {
@@ -483,6 +583,7 @@ test("subagents-install wires Cursor, Claude Code, and Codex idempotently while 
     assert.equal(claudeCfg.hooks.PreToolUse.length, 2);
     assert.equal(claudeCfg.hooks.PreToolUse[0].matcher, "Bash");
     assert.equal(claudeCfg.hooks.PreToolUse[1].matcher, "Agent|Task|Bash");
+    assert.equal(claudeCfg.hooks.PostToolUse[0].matcher, "Agent|Task|Bash");
     assert.equal(claudeCfg.hooks.SubagentStart.length, 1);
     assert.equal(fs.existsSync(path.join(fakeHome, ".claude", "settings.json.herdrmon-bak")), true);
 
@@ -493,9 +594,16 @@ test("subagents-install wires Cursor, Claude Code, and Codex idempotently while 
     const codexCfgPath = path.join(fakeHome, ".codex", "hooks.json");
     const codexCfg = JSON.parse(fs.readFileSync(codexCfgPath, "utf8"));
     assert.equal(codexCfg.hooks.PreToolUse[0].matcher, "spawn_agent|Agent|Task|shell|exec_command");
-    codexCfg.hooks.PreToolUse[0].matcher = "spawn_agent|Agent|Task";
+    assert.match(codexCfg.hooks.PostToolUse[0].matcher, /\bBash\b/);
+    codexCfg.hooks.PostToolUse[0].matcher = "spawn_agent|Agent|Task";
+    claudeCfg.hooks.PostToolUse[0].matcher = "Agent|Task";
+    fs.writeFileSync(path.join(fakeHome, ".claude", "settings.json"), JSON.stringify(claudeCfg));
     fs.writeFileSync(codexCfgPath, JSON.stringify(codexCfg));
-    assert.deepEqual(doctorSubagentHooks({ home: fakeHome }).find((row) => row.agent === "codex").missingEvents, ["PreToolUse"]);
+    for (const { missingEvents } of doctorSubagentHooks({ home: fakeHome, cursor: false })) {
+      assert.deepEqual(missingEvents, ["PostToolUse"]);
+    }
+    installSubagentHooks({ home: fakeHome });
+    for (const { missingEvents } of doctorSubagentHooks({ home: fakeHome })) assert.deepEqual(missingEvents, []);
 
     uninstallSubagentHooks({ home: fakeHome });
     const claudeAfter = JSON.parse(fs.readFileSync(path.join(fakeHome, ".claude", "settings.json"), "utf8"));

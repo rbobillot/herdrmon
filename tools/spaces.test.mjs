@@ -290,6 +290,22 @@ function roleWithStubs(name, globals) {
   });
 }
 
+test("visiting another town does not release a still-rostered recalled Pokémon from its ball", () => {
+  let state = Balls.createBallState(), now = 0;
+  const town = (scope, address, status) => {
+    const id = Balls.monBallId(address);
+    state = Balls.trackBallActors(state, { scope, surface: scope, enabled: true, ready: new Set([""]), now: ++now,
+      actors: [{ id, address, kind: "mon", terminal: true, who: { status }, spot: { x: 1, y: 1 }, ball: "great" }] });
+    return Balls.ballIsHidden(state, id);
+  };
+  assert.equal(town("rustboro", "host", "working"), false);
+  assert.equal(town("rustboro", "host", "idle"), true);
+  assert.equal(town("petalburg", "peer", "idle"), false);
+  assert.equal(town("rustboro", "host", "idle"), true, "same appearance; changing space is not a restart");
+  town("rustboro", "host", "blocked");
+  assert.equal(state.fx.get("mon:host")?.kind, "in", "an active prompt must reappear even if the working transition was missed");
+});
+
 test("the 16-bit ball draw covers all weighted non-Safari balls, with a 1/4096 Master Ball", () => {
   const { BALL_WEIGHTS, ballFromDraw16 } = Balls;
   const hits = {};
@@ -380,7 +396,7 @@ const atBall = (previous, people, spots, now, options = {}) => Balls.trackBallAc
   enabled: true, scope: "s", surface: "map", ready: new Set([""]), now, actors: Balls.ballActorsOf(people, spots), ...options,
 });
 
-test("new visible actors wait at most 320 ms for Bar; fallback is locked through recall and rapid return", () => {
+test("new visible actors wait at most 320 ms for Bar; recall locks its ball and a rapid return starts a new appearance", () => {
   const { createBallState, BALL_WAIT_MS, BALL_IN_MS, BALL_OUT_MS, ballIsArriving } = Balls;
   const first = ballPerson("a", null), second = ballPerson("b", null);
   const placed = { a: ballSpot(1), b: ballSpot(2) };
@@ -409,9 +425,11 @@ test("new visible actors wait at most 320 ms for Bar; fallback is locked through
   assert.equal(s.fx.get("mon:b").ball, fallback);
   s = atBall(s, [rolled, nextB], placed, 827);
   assert.equal(s.fx.get("mon:b").kind, "in");
-  assert.equal(s.fx.get("mon:b").ball, fallback);
+  assert.equal(s.prev.get("mon:b").gen, 1);
+  const secondBall = s.fx.get("mon:b").ball;
   s = atBall(s, [rolled], { a: placed.a }, 900);
   assert.equal(s.fx.get("mon:b").kind, "out");
+  assert.equal(s.fx.get("mon:b").ball, secondBall);
   assert.equal(atBall(s, [rolled], { a: placed.a }, 900 + BALL_OUT_MS).fx.size, 0);
 });
 
@@ -491,7 +509,8 @@ test("readiness baselines each machine independently and disables both FX maps w
   s = atBall(s, [local], spots, 4);
   assert.equal(s.fx.has("mon:dev/new"), false, "disconnect cancels in-progress ghost");
   s = atBall(s, [local], spots, 5, { enabled: false });
-  assert.deepEqual(s, Balls.createBallState());
+  assert.equal(s.fx.size + s.pending.size + s.prev.size, 0);
+  assert.equal(s.field.get("mon:local").status, "idle");
 });
 
 test("cast propagates persisted balls to agents, KO, terminal children, and hook actors", () => {
@@ -712,7 +731,7 @@ test("dialogue pauses non-demo notices only for their actual overlap and queues 
 });
 
 function dialogueWorldFixture({ demo = false, demoGreet = false, check = false, live = false,
-  storage, readRows, read, sharedState = new Map(), worldProps = {}, evolutionLive = false, interactionsLive = false,
+  storage, readRows, read, inputGeneration, sharedState = new Map(), worldProps = {}, evolutionLive = false, interactionsLive = false,
 } = {}) {
   let active = "t1", activeSpace = "s", split = live, hasFocus = false, focusCalls = 0, stops = 0;
   let now = 0, visible = true, worldShown = true, anim = false, mapKey = "town", scene = "town";
@@ -823,11 +842,13 @@ function dialogueWorldFixture({ demo = false, demoGreet = false, check = false, 
       : assert.fail("dialogue checked live terminals"),
     setAgentOrder: () => { if (!live) assert.fail("dialogue touched agent order"); },
     setShared: (key, value) => {
+      if (live && key === Balls.FIELD_KEY) { sharedState.set(key, value); return; }
       if (!evolutionLive) assert.fail("dialogue wrote shared state");
       writes.push([key, value]);
       sharedState.set(key, value);
     },
-    terminalRows: (...args) => readRows ? readRows(...args) : assert.fail("unexpected attached terminal read"),
+    host: { terminalInputGeneration: inputGeneration },
+    terminalRows: (...args) => readRows ? readRows(...args) : null,
     hc: (...args) => read ? read(...args) : assert.fail("unexpected terminal subprocess"),
     ...(live ? { Date: { now: () => now } } : {}),
     ...(storage ? { sessionStorage: storage } : {}),
@@ -938,6 +959,8 @@ test("World observes a parallel crossing before the level write and drives sprit
   f.render(expiry);
   assert.equal(f.nodes.has("hm-dialogue"), false);
   assert.deepEqual(f.nodes.get("hm-t1-pi").kids, ["combusken", true]);
+  assert.ok(f.nodes.has("test-ball-out-mon:t2"), "the still-idle sibling recalls after its evolution");
+  f.render(expiry + Balls.BALL_OUT_MS);
   assert.equal(f.world.animTimer, null);
 });
 
@@ -1179,7 +1202,8 @@ function sanctuarySkyFixture() {
     syncEvolutionWake() {},
     settings: () => ({}), props: () => ({}), shared: (key) => sharedState.get(key), readRolls, ROLLS_KEY,
     shinyOdds: () => shinyOddsOf(sharedState.get("herdrmon.shinyOdds")),
-    setShared: () => assert.fail("Sanctuary must not publish regional flights"),
+    subagentsStore: { subscribe() {} },
+    setShared: (key, value) => { assert.equal(key, Balls.FIELD_KEY); sharedState.set(key, value); },
     window: () => ({ visible: state.window }), sanctuaryTabShown: () => state.tab,
     spaces: () => [{ id: "s", active: true }], sanctuarySpace: () => null, terminals: () => [], machines: () => [{ layout: "ready" }],
     placePastures: (people) => [{ out: Object.fromEntries(people.map(({ address }, i) => [address, { x: 4 + i, y: 7 }])) }],
@@ -2010,9 +2034,9 @@ test("greeting choices reply to or open the newcomer, regardless of which pane h
 });
 
 test("World watches attached terminal rows first, falls back to hc, and bounds prompt reads", async () => {
-  const start = () => {
+  const start = (initialText = "$ ") => {
     const rowCalls = [], hcCalls = [];
-    let text = "$ ", attached = true, pending;
+    let text = initialText, attached = true, pending;
     const f = dialogueWorldFixture({
       live: true,
       readRows: (address, from, count) => {
@@ -2034,19 +2058,25 @@ test("World watches attached terminal rows first, falls back to hc, and bounds p
     };
   };
   const visible = start();
+  assert.deepEqual(visible.rowCalls, [["t2", 0, 0], ["t2", 17, 128]], "baseline captured at discovery");
   assert.equal(visible.after.at(-1).ms, 250);
-  await visible.sample();
-  assert.deepEqual(visible.rowCalls, [["t2", 0, 0], ["t2", 17, 128]]);
-  assert.equal(visible.after.at(-1).ms, 450);
   visible.setText("$ pwd");
   await visible.sample();
-  assert.equal(visible.world.dialogue, null);
+  assert.equal(visible.world.dialogue, null, "typing before the first timer counts");
   assert.deepEqual(visible.hcCalls, []);
   assert.equal(visible.focusCalls(), 0);
 
+  const startup = start("");
+  startup.setText("$ ");
+  await startup.sample();
+  assert.ok(startup.world.dialogue?.greeting, "the initial shell prompt is not a keystroke");
+
   const hidden = start();
   hidden.setAttached(false);
+  hidden.setText("differently serialized prompt");
   await hidden.sample();
+  assert.ok(hidden.world.dialogue?.greeting, "switching readers is not a keystroke");
+  assert.equal(hidden.after.at(-1).ms, 450);
   hidden.setText("$ pwd");
   await hidden.sample();
   assert.deepEqual(hidden.hcCalls, Array.from({ length: 2 }, () => ["read", "t2", "--lines", "12", "--json"]));
@@ -2054,7 +2084,7 @@ test("World watches attached terminal rows first, falls back to hc, and bounds p
 
   const unchanged = start();
   for (let i = 0; i < Dialogue.GREET_WATCH_MAX; i++) await unchanged.sample();
-  assert.equal(unchanged.rowCalls.length, 2 * Dialogue.GREET_WATCH_MAX);
+  assert.equal(unchanged.rowCalls.length, 2 * (1 + Dialogue.GREET_WATCH_MAX));
   assert.equal(unchanged.after.length, Dialogue.GREET_WATCH_MAX);
   assert.equal(unchanged.world.greet.watch, null);
   assert.ok(unchanged.world.dialogue?.greeting);
@@ -2070,6 +2100,57 @@ test("World watches attached terminal rows first, falls back to hc, and bounds p
   await inFlight;
   assert.ok(race.world.dialogue?.engaged, "a read begun before the text click cannot close the engaged box");
   assert.equal(race.after.length, 2);
+});
+
+test("greetings observe scoped input generations, including before arrival and with echo off", async () => {
+  const start = (anim = false) => {
+    const calls = [], counts = new Map();
+    const f = dialogueWorldFixture({ live: true,
+      inputGeneration(address) { calls.push(address); return counts.get(address) ?? 0; },
+      readRows() { calls.push("rows"); }, read() { calls.push("subprocess"); },
+    });
+    f.setAnim(anim);
+    f.setPeople(shell("before"));
+    f.render();
+    return { ...f, calls, counts, arrive() { f.setPeople(shell("before"), shell("new")); f.render(1); } };
+  };
+  const f = start();
+  f.setActive("new");
+  f.arrive();
+  assert.equal(f.world.dialogue?.text, Dialogue.GREETING_TEXT);
+  f.counts.set("before", 3);
+  await f.after.at(-1).fn(f.cx);
+  assert.ok(f.world.dialogue?.greeting, "another terminal does not dismiss the greeting");
+  f.counts.set("new", 1);
+  await f.after.at(-1).fn(f.cx);
+  assert.equal(f.world.dialogue, null, "no terminal redraw or echoed character is required");
+  assert.equal(f.world.greet.watch, null);
+  assert.equal(f.focusCalls(), 0);
+  assert.ok(f.calls.every((call) => call === "new"), "no output or private input was read");
+
+  const kept = start();
+  kept.setActive("before");
+  kept.counts.set("before", 5);
+  kept.arrive();
+  assert.ok(kept.world.dialogue?.greeting, "the previous shell's history is not new typing");
+  kept.counts.set("before", 6);
+  await kept.after.at(-1).fn(kept.cx);
+  assert.equal(kept.world.dialogue, null, "continuing to type in the pane that kept focus dismisses the welcome");
+  assert.equal(kept.focusCalls(), 0);
+
+  const early = start();
+  early.counts.set("new", 1);
+  early.arrive();
+  assert.equal(early.world.dialogue, null, "typing before the first newcomer render suppresses the greeting");
+  assert.equal(early.after.length, 0);
+  const fly = start(true);
+  fly.arrive();
+  assert.ok(fly.world.greet.pending);
+  fly.counts.set("new", 1);
+  fly.render(5000);
+  assert.equal(fly.world.greet.pending, null);
+  assert.equal(fly.world.dialogue, null, "typing while the NPC flies in must not leave a late welcome");
+  assert.equal(fly.focusCalls(), 0);
 });
 
 test("working, agent conversion, or disappearance immediately closes a greeting", () => {
@@ -2124,7 +2205,7 @@ test("160px Split fits greeting text and both choices; engaging keeps the box an
 test("demoGreet uses a local static fixture; default demo and check never read terminal rows or greeting storage", () => {
   let reads = 0;
   const count = () => { reads++; return null; };
-  const options = { storage: { getItem: count, setItem: count }, readRows: count, read: count };
+  const options = { storage: { getItem: count, setItem: count }, readRows: count, read: count, inputGeneration: count };
   const demo = dialogueWorldFixture({ ...options, demo: true });
   const check = dialogueWorldFixture({ ...options, demo: true, demoGreet: true, check: true });
   const optIn = dialogueWorldFixture({ ...options, demo: true, demoGreet: true });
@@ -2790,7 +2871,7 @@ test("scene resolver keeps ordinary work in town and handles explicit scenes and
 const interactionActor = (address, fields = {}) => ({ address, kind: "agent", status: "working",
   name: "Agent", species: "treecko", subs: [], space: "s", ...fields });
 const labeled = (role, group = "g") => ({ "herdrmon.interaction": `${role}:${group}` });
-const talkAt = (from, to, at) => ({ kind: "talk", version: 1, from, to, at });
+const talkAt = (from, to, at) => ({ kind: "talk", version: 2, from, to, at });
 
 test("referees anchor Arena fleets without expanding Legends' exact real-arbitration cast", async () => {
   const { resolveScene } = await import(pathToFileURL(scenesModule));
@@ -2829,7 +2910,7 @@ test("referees anchor Arena fleets without expanding Legends' exact real-arbitra
   assert.equal(resolveScene([explicit, donePeer], { focusedAddress: explicit.address }).id, "lab");
 });
 
-test("talk graph stages only a clean fleet; it keeps every edge and faces the most recent visible peer", async () => {
+test("talk graph stages connected fleets, keeps every edge and faces the most recent visible peer", async () => {
   const { resolveScene } = await import(pathToFileURL(scenesModule));
   const cast = [interactionActor("a", { title: "review this" }), ...["b", "c", "d"].map((id) => interactionActor(id))];
   const now = 2_000, edges = [talkAt("a", "b", now), talkAt("a", "c", now), talkAt("b", "d", now - 1)];
@@ -2851,7 +2932,7 @@ test("talk graph stages only a clean fleet; it keeps every edge and faces the mo
   assert.equal(rowOf("d"), rowOf("b"));
   assert.notEqual(rowOf("a"), rowOf("d"));
   assert.deepEqual(plan.links, arena.links);
-  assert.equal(scene([...edges, talkAt("b", "c", now)]).id, "town", "an odd cycle cannot stage a fleet");
+  assert.equal(scene([...edges, talkAt("b", "c", now)]).id, "arena", "an odd cycle is still a fleet");
   assert.equal(scene(edges, "outside").id, "town");
   assert.equal(scene([edges[0]]).id, "town");
   assert.equal(scene([edges[0]], "a", now + Ix.TALK_TTL_MS).id, "gym");
@@ -2865,6 +2946,30 @@ test("talk graph stages only a clean fleet; it keeps every edge and faces the mo
   assert.equal(Ix.interactionFacing(newer, visible, { now: now + 1 }).facing.get("a"), "left");
   visible.delete("b");
   assert.equal(Ix.interactionFacing(ix, visible, { now }).facing.get("a"), "left", "a hidden newer peer is never used");
+});
+
+test("native Windows receipt scanning needs Node but not POSIX mkdir or find", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "hm hook store "));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const installed = path.join(home, "mods", "herdrmon");
+  fs.mkdirSync(installed, { recursive: true });
+  fs.copyFileSync(path.join(import.meta.dirname, "../mods/herdrmon/hook-files.cjs"), path.join(installed, "hook-files.cjs"));
+  const Store = roleWithStubs("subagents", { ...Ix, appHome: () => home, checking: () => false,
+    window: () => ({ platform: "windows" }), readTextFile: (p) => fs.promises.readFile(p, "utf8"),
+    exec: async (cmd, argv) => {
+      assert.equal(cmd, "node");
+      return { code: 0, stdout: execFileSync(process.execPath, Array.from(argv), { encoding: "utf8" }) };
+    } });
+  const store = new Store({ now: () => 110 });
+  assert.equal(await store.ensureDir(), true);
+  const dir = path.join(store.talkDir(), "t1");
+  fs.mkdirSync(path.join(dir, "nested"), { recursive: true });
+  const receipt = talkAt("t1", "t2", 100);
+  fs.writeFileSync(path.join(dir, "ok.json"), JSON.stringify(receipt));
+  fs.writeFileSync(path.join(dir, "nested", "ignore.json"), JSON.stringify(receipt));
+  store.tokens.add({});
+  await store.scanTalk();
+  assert.deepEqual(Array.from(store.talkRecords.values(), (v) => v.to), ["t2"]);
 });
 
 test("talk store watches isolated folders and expires once, without a file event or animation tick", async () => {
@@ -2883,7 +2988,7 @@ test("talk store watches isolated folders and expires once, without a file event
       return task;
     },
   } };
-  const Store = roleWithStubs("subagents", { ...Ix, appHome: () => "/app", checking: () => checking,
+  const Store = roleWithStubs("subagents", { ...Ix, appHome: () => "/app", checking: () => checking, window: () => ({ platform: "macos" }),
     exec: async (cmd, [path]) => { filesystem++; return { code: 0,
       stdout: cmd === "find" && path.endsWith("herdrmon-talk") ? [...rows.keys()].join("\n") : "" }; },
     readTextFile: async (file) => { filesystem++; return JSON.stringify(rows.get(file)); },
@@ -3350,7 +3455,17 @@ test("scene choreography plans verified, unique actors and deterministic static 
       player: { rect: [7, 1, 1, 1], min: 1 },
     },
   });
-  assert.equal(C.planScene({ resolved: arenaResolved, map: denseArenaMap, focusedPerson: arenaPeople[0] }), null);
+  const dense = [0, 1].map((page) => C.planScene({ resolved: arenaResolved, map: denseArenaMap, focusedPerson: arenaPeople[0], page }));
+  for (const [i, plan] of dense.entries()) {
+    assert.equal(plan.id, "arena");
+    assert.equal(plan.page, i);
+    assert.equal(plan.pages, 2);
+    assert.ok(plan.offPage.length > 0);
+    assert.equal(plan.actors.find((a) => a.role === "arbitrate").side, "neutral");
+    allBasesWalk(plan, denseArenaMap);
+    noFootprintOverlap(plan);
+  }
+  assert.deepEqual(new Set(dense.flatMap((plan) => plan.actors.map((a) => a.person.address))), new Set(["a", "b", "c", "d"]));
 });
 
 test("Sanctuary model filters, groups, and navigates spatially without changing the full herd", async () => {

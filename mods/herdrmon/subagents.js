@@ -2,13 +2,15 @@
 // plus shared interaction helpers for both hc run sub-agents and in-process subagents
 // across Cursor, Claude Code, Codex, OpenCode, and custom agent hooks.
 
-import { appHome, checking, exec, openOverlay, panes, readTextFile, run, terminals, watchFolder, hc } from "herdr";
+import { appHome, checking, exec, openOverlay, panes, readTextFile, run, terminals, watchFolder, window, hc } from "herdr";
 import { blockShown, setPaneMode } from "./kit.js";
 import { parseTalkRecord, resolveTalkRecords, TALK_TTL_MS } from "./interactions.js";
 import { isHookSubagent, parseSubagentTranscript, SUBAGENT_DONE_TTL_MS, subagentSourceLabel } from "./subagents-model.js";
 
 const RECONCILE_SILENT_MS = 20000;
 const TICK_MS = 2000;
+const windows = () => window()?.platform === "windows";
+const hookFiles = (action, ...paths) => exec("node", [`${appHome()}/mods/herdrmon/hook-files.cjs`, action, ...paths]);
 
 export class SubagentsStore {
   constructor({ now = Date.now } = {}) {
@@ -109,7 +111,8 @@ export class SubagentsStore {
   }
 
   async ensureDir() {
-    const pending = this.dirReady ??= exec("mkdir", ["-p", this.dir(), this.talkDir()])
+    const pending = this.dirReady ??= (windows() ? hookFiles("mkdir", this.dir(), this.talkDir())
+      : exec("mkdir", ["-p", this.dir(), this.talkDir()]))
       .then((r) => r?.code === 0, () => false);
     const ready = await pending;
     if (!ready && this.dirReady === pending) this.dirReady = null;
@@ -194,6 +197,10 @@ export class SubagentsStore {
   }
 
   async jsonFiles(dir) {
+    if (windows()) {
+      const res = await hookFiles("list", dir);
+      return res?.code === 0 ? JSON.parse(res.stdout) : null;
+    }
     const res = await exec("find", [dir, "-maxdepth", "2", "-type", "f", "-name", "*.json"]);
     return res?.code === 0 ? String(res.stdout ?? "").split(/\r?\n/).filter(Boolean) : null;
   }
@@ -338,7 +345,7 @@ export class SubagentsStore {
     this.lastDigest = this.digestOf(this.byParent);
     this.ver++;
     const file = `${this.dir()}/${parentAddr}/${subId}.json`;
-    try { await exec("rm", ["-f", file]); } catch { /* ignore */ }
+    try { await (windows() ? hookFiles("remove", file) : exec("rm", ["-f", file])); } catch { /* ignore */ }
   }
 }
 

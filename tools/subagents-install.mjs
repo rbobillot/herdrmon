@@ -37,7 +37,7 @@ const CURSOR_EVENTS = [
 
 const CLAUDE_EVENTS = [
   { event: "PreToolUse", matcher: "Agent|Task|Bash" },
-  { event: "PostToolUse", matcher: "Agent|Task" },
+  { event: "PostToolUse", matcher: "Agent|Task|Bash" },
   { event: "PostToolUseFailure", matcher: "Agent|Task" },
   { event: "SubagentStart" },
   { event: "SubagentStop" },
@@ -48,7 +48,7 @@ const CLAUDE_EVENTS = [
 
 const CODEX_EVENTS = [
   { event: "PreToolUse", matcher: "spawn_agent|Agent|Task|shell|exec_command" },
-  { event: "PostToolUse", matcher: "spawn_agent|Agent|Task" },
+  { event: "PostToolUse", matcher: "spawn_agent|Agent|Task|Bash|shell|shell_command|exec_command" },
   { event: "PostToolUseFailure", matcher: "spawn_agent|Agent|Task" },
   { event: "UserPromptSubmit" },
   { event: "Stop" },
@@ -212,7 +212,7 @@ function doctorCursor(home) {
   const configPath = join(cursorDir, "hooks.json");
   const cfg = existsSync(configPath) ? readJsonOrEmpty(configPath, {}) : {};
   const wired = CURSOR_EVENTS.filter(({ event }) =>
-    Array.isArray(cfg.hooks?.[event]) && cfg.hooks[event].some((e) => isHerdrmonCommand(e?.command)),
+    Array.isArray(cfg.hooks?.[event]) && cfg.hooks[event].some((e) => !e?.matcher && isHerdrmonCommand(e?.command)),
   ).map((e) => e.event);
   return {
     agent: "cursor",

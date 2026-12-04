@@ -401,7 +401,8 @@ export function fieldPartner(X, who, spot, face, { id, anim = false, evolving = 
 /** A non-interactive send-out or recall layer. All sprites share one foot anchor. */
 export function renderBallFx(X, fx, now, prefix) {
   const { actor: { id: actorId, who: actor }, spot, ball, at, kind } = fx;
-  const who = actor.evoDisplay ? { ...actor, evoDisplay: null, visualSpecies: null } : actor;
+  const who = spot.roleSpecies ? { species: spot.roleSpecies }
+    : actor.evoDisplay ? { ...actor, evoDisplay: null, visualSpecies: null } : actor;
   const f = ballFxFrame(kind, now - at), id = `${prefix}-ball-${actorId}`;
   const { x, y, face = "left", scale = D, terrain, waterScale = scale, offsetX = 0, offsetY = 0, footOffset = 4 } = spot;
   const cx = x * 16 * D + 8 * D + offsetX, feet = (y + 1) * 16 * D + footOffset + offsetY;

@@ -410,10 +410,82 @@ function arenaOrder(left, right, links) {
   };
 }
 
-function planArena(resolved, map, geometry, focusedPerson) {
+// A partition is a layout preference, never a condition for graph membership.
+// Keep a fitting bipartite layout intact. Otherwise page in breadth-first order,
+// reserving a real neighbor from the previous pages when starting a new page.
+function talkPage(resolved, lCap, rCap, page) {
+  const capacity = lCap + rCap;
+  const { participants, links, focus, sides } = resolved;
+  if (sides && sides.left.length <= lCap && sides.right.length <= rCap) return { sides };
+  const byId = new Map(participants.map((p) => [p.address, p]));
+  const peers = new Map(participants.map((p) => [p.address, []]));
+  for (const { a, b } of links) { peers.get(a).push(b); peers.get(b).push(a); }
+  for (const neighbors of peers.values()) neighbors.sort();
+  const queue = [focus], seen = new Set(queue);
+  for (let i = 0; i < queue.length; i++) for (const to of peers.get(queue[i])) {
+    if (!seen.has(to)) { seen.add(to); queue.push(to); }
+  }
+  const pages = [], placed = new Set();
+  for (let i = 0; i < queue.length;) {
+    const bridge = peers.get(queue[i]).find((a) => placed.has(a));
+    const slice = bridge ? [bridge] : [];
+    while (i < queue.length && slice.length < capacity) { placed.add(queue[i]); slice.push(queue[i++]); }
+    pages.push(slice);
+  }
+  const index = Math.max(0, Math.min(pages.length - 1, page));
+  const left = [], right = [], team = new Map();
+  for (const id of pages[index]) {
+    let favorLeft = 0;
+    for (const peer of peers.get(id)) favorLeft += team.get(peer) ?? 0;
+    const putLeft = !left.length || right.length >= rCap
+      || (left.length < lCap && (favorLeft > 0 || (favorLeft === 0 && left.length / lCap <= right.length / rCap)));
+    (putLeft ? left : right).push(byId.get(id));
+    team.set(id, putLeft ? -1 : 1);
+  }
+  const offPage = links.filter(({ a, b }) => team.has(a) !== team.has(b));
+  return { sides: { left, right, neutral: [], referee: null }, page: index, pages: pages.length, offPage };
+}
+
+// Declared sides have meaning (proposers, challengers, officials). Do not
+// rebalance roles to fill the floor: repeat the smaller team's last opponent
+// while paging the larger one. Every participant remains reachable.
+function declaredPage(resolved, zones, requested) {
+  const sides = resolved.sides;
+  if (!sides?.left?.length || !sides.right?.length || !Array.isArray(sides.neutral)) return null;
+  const teams = [sides.left, sides.right, [...sides.neutral, ...(sides.referee ? [sides.referee] : [])]];
+  const caps = [zones.focused.length, zones.opposing.length, zones.neutral.length];
+  if (teams.some((team, i) => team.length && !caps[i])) return null;
+  const pages = Math.max(...teams.map((team, i) => team.length ? Math.ceil(team.length / caps[i]) : 0));
+  if (pages <= 1) return { sides };
+  const index = Math.max(0, Math.min(requested, pages - 1));
+  const start = teams.reduce((first, team, i) => {
+    const member = team.findIndex((a) => a.address === (resolved.focus ?? resolved.focusedRoot));
+    return member === -1 ? first : Math.floor(member / caps[i]);
+  }, 0);
+  const offset = (index + start) % pages;
+  const [left, right, center] = teams.map((team, i) => {
+    if (team.length <= caps[i]) return team;
+    const from = Math.min(team.length - 1, offset * caps[i]);
+    return team.slice(from, from + caps[i]);
+  });
+  const visible = new Set([...left, ...right, ...center].map((a) => a.address));
+  return { page: index, pages, sides: { left, right, neutral: center.filter((a) => a !== sides.referee),
+    referee: center.includes(sides.referee) ? sides.referee : null },
+    offPage: (resolved.links ?? []).filter(({ a, b }) => visible.has(a) !== visible.has(b)) };
+}
+
+function planArena(resolved, map, geometry, focusedPerson, page) {
   if (!resolved?.focusedRoot || !geometry.zones.focused || !geometry.zones.opposing
     || !geometry.zones.neutral || !geometry.zones.player || !geometry.anchors.entrance) return null;
-  const sides = resolved.sides;
+  const entrance = geometry.anchors.entrance;
+  const available = (zone) => zone.filter((a) => a.x !== entrance.x || a.y !== entrance.y);
+  const zones = { focused: available(geometry.zones.focused), opposing: available(geometry.zones.opposing),
+    neutral: available(geometry.zones.neutral) };
+  if (!zones.focused.length || !zones.opposing.length) return null;
+  const staging = resolved.kind === "talk"
+    ? talkPage(resolved, zones.focused.length, zones.opposing.length, page)
+    : declaredPage(resolved, zones, page);
+  const sides = staging?.sides;
   if (!sides?.left?.length || !sides.right?.length || !Array.isArray(sides.neutral)
     || sides.left.length > geometry.zones.focused.length || sides.right.length > geometry.zones.opposing.length) return null;
   const { neutral, referee } = sides;
@@ -466,6 +538,9 @@ function planArena(resolved, map, geometry, focusedPerson) {
     },
     effects: [],
     links: resolved.links,
+    page: staging?.page ?? 0,
+    pages: staging?.pages ?? 1,
+    offPage: staging?.offPage ?? [],
     cameraTile: { x: mean("x"), y: mean("y") },
     allowEncounters: geometry.allowEncounters,
     motionActive: false,
@@ -519,12 +594,12 @@ function planLegends(resolved, map, geometry, focusedPerson) {
   }, map);
 }
 
-export function planScene({ resolved, map, geometry = map?.scene, focusedPerson = null, townInfo = null } = {}) {
+export function planScene({ resolved, map, geometry = map?.scene, focusedPerson = null, townInfo = null, page = 0 } = {}) {
   if (!resolved?.id || !map || !geometry || geometry.kind !== resolved.id) return null;
   if (resolved.id === "gym") return planGym(resolved, map, geometry, focusedPerson, townInfo);
   if (resolved.id === "center") return planCenter(resolved, map, geometry, focusedPerson);
   if (resolved.id === "house") return planHouse(resolved, map, geometry, focusedPerson);
-  if (resolved.id === "arena") return planArena(resolved, map, geometry, focusedPerson);
+  if (resolved.id === "arena") return planArena(resolved, map, geometry, focusedPerson, page);
   if (resolved.id === "legends") return planLegends(resolved, map, geometry, focusedPerson);
   return null;
 }

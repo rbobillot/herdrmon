@@ -1,0 +1,619 @@
+diff --git a/api/herdr.d.ts b/api/herdr.d.ts
+index f2fe5cf..092db51 100644
+--- a/api/herdr.d.ts
++++ b/api/herdr.d.ts
+@@ -269,6 +269,11 @@ export function setAgentOrder(addresses: string[]): null;
+  *  not on cursor motion or output. Start at the cursor with terminal.select and read selection.end. Live. */
+ export function terminals(): (Record<string, any> & TerminalSelectionState)[];
+
++/** Polls the count of nonempty user input batches forwarded by attached views of this address.
++ *  Null with no attached view. A new attachment starts at zero; a detach may lower the sum.
++ *  Reads do not subscribe to input or expose its contents or timing. */
++export function terminalInputGeneration(terminal: string): number | null;
++
+ /** Reads up to 128 rows from an attached terminal view, or returns null without a view.
+  *  from and count are nonnegative whole numbers. Row numbers match TerminalCell.
+  *  total includes the active screen. wrapped means the row wraps onto the next.
+diff --git a/crates/herdr-shell/src/action.rs b/crates/herdr-shell/src/action.rs
+index 6a25fe4..46aea76 100644
+--- a/crates/herdr-shell/src/action.rs
++++ b/crates/herdr-shell/src/action.rs
+@@ -32,15 +32,33 @@ use gpui::{Action, SharedString};
+ /// The `id` is the script's own string — `"save"`, `"workspace::toggle-left"`
+ /// — and it is the whole identity: two `ShellAction`s are equal when their ids
+ /// are, and a listener runs when the id it was registered for matches.
+-#[derive(Clone, Debug, PartialEq, Eq)]
++#[derive(Clone, Debug)]
+ pub struct ShellAction {
+     id: SharedString,
++    scripted: bool,
+ }
+
++impl PartialEq for ShellAction {
++    fn eq(&self, other: &Self) -> bool {
++        self.id == other.id
++    }
++}
++
++impl Eq for ShellAction {}
++
+ impl ShellAction {
+     /// Names one script action.
+     pub fn new(id: impl Into<SharedString>) -> Self {
+-        Self { id: id.into() }
++        Self { id: id.into(), scripted: false }
++    }
++
++    /// An explicit window.dispatch_action(), not an actual key binding or native menu.
++    pub fn scripted(id: impl Into<SharedString>) -> Self {
++        Self { id: id.into(), scripted: true }
++    }
++
++    pub fn is_scripted(&self) -> bool {
++        self.scripted
+     }
+
+     /// The script's own name for it.
+diff --git a/crates/herdr-shell/src/engine/quickjs/window_api.rs b/crates/herdr-shell/src/engine/quickjs/window_api.rs
+index 8e4ef57..d0685d8 100644
+--- a/crates/herdr-shell/src/engine/quickjs/window_api.rs
++++ b/crates/herdr-shell/src/engine/quickjs/window_api.rs
+@@ -153,7 +153,7 @@ pub(super) fn install(ctx: &Ctx<'_>) -> JsResult<()> {
+                 ));
+             }
+             write(&ctx, "window.dispatch_action()", |window, app| {
+-                window.dispatch_action(Box::new(ShellAction::new(action)), app);
++                window.dispatch_action(Box::new(ShellAction::scripted(action)), app);
+             })
+         }),
+     )?;
+diff --git a/defaults/herdr.d.ts b/defaults/herdr.d.ts
+index f2fe5cf..092db51 100644
+--- a/defaults/herdr.d.ts
++++ b/defaults/herdr.d.ts
+@@ -269,6 +269,11 @@ export function setAgentOrder(addresses: string[]): null;
+  *  not on cursor motion or output. Start at the cursor with terminal.select and read selection.end. Live. */
+ export function terminals(): (Record<string, any> & TerminalSelectionState)[];
+
++/** Polls the count of nonempty user input batches forwarded by attached views of this address.
++ *  Null with no attached view. A new attachment starts at zero; a detach may lower the sum.
++ *  Reads do not subscribe to input or expose its contents or timing. */
++export function terminalInputGeneration(terminal: string): number | null;
++
+ /** Reads up to 128 rows from an attached terminal view, or returns null without a view.
+  *  from and count are nonnegative whole numbers. Row numbers match TerminalCell.
+  *  total includes the active screen. wrapped means the row wraps onto the next.
+diff --git a/src/mods.rs b/src/mods.rs
+index fcbe5c5..d5d0967 100644
+--- a/src/mods.rs
++++ b/src/mods.rs
+@@ -936,6 +936,20 @@ fn read(reads: &RefCell<LiveReads>, key: &'static str, f: impl FnOnce(&Snapshot)
+     })
+ }
+
++fn terminal_input_generation(args: &herdr_shell::HostArguments) -> herdr_shell::HostResult {
++    let address = args.string(0)?;
++    // Sample all attached views, including floats and peeks, without subscribing to input.
++    let generation = herdr_shell::with_current_app(|cx| {
++        PANE_VIEWS.with_borrow(|views| {
++            views.values().filter_map(|view| view.upgrade()).filter_map(|view| {
++                let view = view.read(cx);
++                (view.address == address).then(|| view.input_generation()).flatten()
++            }).reduce(u64::saturating_add)
++        })
++    }).flatten();
++    Ok(generation.map_or(HostValue::Null, |n| HostValue::Number(n.min((1 << 53) - 1) as f64)))
++}
++
+ fn terminal_rows(args: &herdr_shell::HostArguments) -> herdr_shell::HostResult {
+     let terminal = args.string(0)?;
+     let from = u64::try_from(args.integer(1)?).map_err(|_| HostError::new("from must be nonnegative"))?;
+@@ -1543,6 +1557,7 @@ fn module(inst: Instance, copy: u64) -> HostModule {
+             Ok(HostValue::Null)
+         })
+         .function("terminals", reader(reads.clone(), "terminals", |s| &s.terminals))
++        .function("terminalInputGeneration", terminal_input_generation)
+         .function("terminalRows", terminal_rows)
+         .function("focused", reader(reads.clone(), "focused", |s| &s.focused))
+         .function("layout", reader(reads.clone(), "layout", |s| &s.layout))
+diff --git a/src/mods/render_tests.rs b/src/mods/render_tests.rs
+index 6e27679..98a437e 100644
+--- a/src/mods/render_tests.rs
++++ b/src/mods/render_tests.rs
+@@ -148,6 +148,7 @@ fn fixture(populated: bool, props: Value, update: Value) -> BTreeMap<String, Val
+     let mut values = BTreeMap::from([
+         ("props".into(), props),
+         ("checking".into(), json!(false)),
++        ("terminalInputGeneration".into(), Value::Null),
+         ("machines".into(), json!([{ "name": null, "layout": "ready" }])),
+         ("spaces".into(), json!([])), ("agents".into(), json!([])), ("terminals".into(), json!([])), ("terminalRows".into(), Value::Null), ("panes".into(), json!([])), ("focused".into(), Value::Null),
+         ("layout".into(), serde_json::from_str(include_str!("../../defaults/layouts/main.json")).unwrap()),
+diff --git a/src/terminal.rs b/src/terminal.rs
+index 0bcc60e..f3d8d4c 100644
+--- a/src/terminal.rs
++++ b/src/terminal.rs
+@@ -153,6 +153,7 @@ struct Grid {
+     vt: Vt,
+     core: Arc<Core>,
+     channel: Option<u32>,
++    input_generation: u64,
+     attach_ready: bool,
+     fit_ready: Option<async_channel::Sender<()>>,
+     cell: Size<Pixels>,
+@@ -287,6 +288,15 @@ pub fn initial_display(window: &Window) -> serde_json::Value {
+ }
+
+ impl Grid {
++    fn input(&mut self, bytes: &[u8], human: bool) {
++        if let Some(ch) = self.channel && !bytes.is_empty() {
++            self.core.input(ch, bytes);
++            if human {
++                self.input_generation = self.input_generation.saturating_add(1);
++            }
++        }
++    }
++
+     fn ready_to_attach(&mut self) {
+         self.attach_ready = true;
+         if let Some(ready) = self.fit_ready.take() {
+@@ -392,6 +402,7 @@ impl TerminalView {
+                 vt: Vt::new(size_hint.0.max(2), size_hint.1.max(1)),
+                 core: core.clone(),
+                 channel: None,
++                input_generation: 0,
+                 attach_ready: false,
+                 fit_ready: None,
+                 cell: size(px(9.0), px(18.0)),
+@@ -543,6 +554,7 @@ impl TerminalView {
+                     return None;
+                 }
+                 g.channel = Some(attached.channel);
++                g.input_generation = 0;
+                 // The theme or cell may have changed while the attach was in flight.
+                 let cell = device_cell(g.cell, g.scale);
+                 g.refresh_theme(&vt::theme(), cell);
+@@ -626,6 +638,13 @@ impl TerminalView {
+         }
+     }
+
++    #[cfg(test)]
++    pub(crate) fn attach_test_channel(&mut self, channel: u32, cx: &mut Context<Self>) {
++        let size = { let g = self.grid.borrow(); (g.vt.cols, g.vt.rows) };
++        let attached = crate::hc::Attached { channel, stream: async_channel::unbounded().1, terminal: Value::Null };
++        assert!(self.attached(Ok(attached), size, cx).is_some());
++    }
++
+     #[cfg(test)]
+     pub(crate) fn ingest_test_output(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
+         assert!(self.ingest([Stream::Data(bytes.to_vec())], cx));
+@@ -774,24 +793,27 @@ impl TerminalView {
+         self.shown_in.get() == FRAME.load(Ordering::Relaxed)
+     }
+
+-    fn send(&self, bytes: &[u8]) {
++    pub(crate) fn input_generation(&self) -> Option<u64> {
++        let g = self.grid.borrow();
++        g.channel.map(|_| g.input_generation)
++    }
++
++    fn send(&self, bytes: &[u8], human: bool) {
+         self.typed_at.set(Some(Instant::now()));
+         let mut g = self.grid.borrow_mut();
+-        if let Some(ch) = g.channel
+-            && !bytes.is_empty()
+-        {
++        if g.channel.is_some() && !bytes.is_empty() {
+             g.vt.scroll_to_bottom();
+-            g.core.input(ch, bytes);
++            g.input(bytes, human);
+         }
+     }
+
+-    fn paste_paths(&self, paths: impl IntoIterator<Item = String>) {
++    fn paste_paths(&self, paths: impl IntoIterator<Item = String>, human: bool) {
+         // Inside WSL the shell is a Unix one, whatever the window runs on.
+         let local_windows = cfg!(windows) && crate::wsl::active().is_none();
+         match drag_paths::quote_paths(paths, &self.address, local_windows) {
+             Ok(text) => {
+                 let bytes = self.grid.borrow().vt.paste_bytes(&text);
+-                self.send(&bytes);
++                self.send(&bytes, human && !text.is_empty());
+             }
+             Err(body) => drag_paths::unavailable(body),
+         }
+@@ -802,9 +824,9 @@ impl TerminalView {
+             Ok(same) => {
+                 self.focus.focus(window, cx);
+                 if same {
+-                    self.paste_paths(paths.paths.clone());
++                    self.paste_paths(paths.paths.clone(), true);
+                 } else {
+-                    self.dropped(paths.paths.iter().map(PathBuf::from).collect(), cx);
++                    self.dropped(paths.paths.iter().map(PathBuf::from).collect(), true, cx);
+                 }
+             }
+             Err(body) => drag_paths::unavailable(body),
+@@ -814,11 +836,11 @@ impl TerminalView {
+     /// Files dropped on the terminal: their paths typed in, quoted, as a paste
+     /// (agents read a dropped image that way). A terminal on another machine
+     /// gets each file copied there first (`hc put`), and its path there.
+-    fn dropped(&mut self, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
++    fn dropped(&mut self, paths: Vec<std::path::PathBuf>, human: bool, cx: &mut Context<Self>) {
+         if !self.address.contains('/') {
+             let paths = stage_temporary_screenshot(&paths).unwrap_or(paths);
+             if crate::wsl::active().is_none() {
+-                return self.paste_paths(paths.iter().map(|p| p.to_string_lossy().into_owned()));
++                return self.paste_paths(paths.iter().map(|p| p.to_string_lossy().into_owned()), human);
+             }
+             // Guest paths: the shell is inside the distribution, and wslpath
+             // spawns a process, so convert off the UI thread.
+@@ -827,18 +849,18 @@ impl TerminalView {
+                     paths.iter().map(|p| crate::wsl::linux_path_if_active(p)).collect::<Result<Vec<_>, _>>()
+                 }).await;
+                 let _ = this.update(cx, |this, _| match paths {
+-                    Ok(paths) => this.paste_paths(paths),
++                    Ok(paths) => this.paste_paths(paths, human),
+                     Err(e) => tracing::warn!("cannot paste dropped paths: {e}"),
+                 });
+             }).detach();
+             return;
+         }
+-        self.put_there(paths, false, cx);
++        self.put_there(paths, false, human, cx);
+     }
+
+     /// Copies files to this terminal's machine (`hc put`) and pastes their
+     /// paths there; `copies`: the local files were only for sending.
+-    fn put_there(&self, paths: Vec<std::path::PathBuf>, copies: bool, cx: &mut Context<Self>) {
++    fn put_there(&self, paths: Vec<std::path::PathBuf>, copies: bool, human: bool, cx: &mut Context<Self>) {
+         if let Err(body) = drag_paths::validate_upload(&paths) {
+             return drag_paths::unavailable(body);
+         }
+@@ -899,7 +921,7 @@ impl TerminalView {
+                 this.sending.retain(|(s, _)| *s != send);
+                 cx.notify();
+                 if !there.is_empty() {
+-                    this.paste_paths(there);
++                    this.paste_paths(there, human);
+                 }
+                 if let Some((title, body)) = refusal_notice(&refused) {
+                     cx.emit(TerminalEvent::Notice { title, body });
+@@ -911,39 +933,39 @@ impl TerminalView {
+
+     /// Text as a paste; copied files (Finder, a clipboard manager's image) as
+     /// if dropped; an image alone (a screenshot) as Ctrl+V pastes it.
+-    pub fn paste(&mut self, cx: &mut Context<Self>) {
++    pub fn paste(&mut self, human: bool, cx: &mut Context<Self>) {
+         let Some(item) = cx.read_from_clipboard() else { return };
+         if let Some(paths) = copied_files(&item) {
+-            self.dropped(paths, cx);
++            self.dropped(paths, human, cx);
+         } else if let Some(text) = item.text() {
+             let bytes = self.grid.borrow().vt.paste_bytes(&text);
+-            self.send(&bytes);
++            self.send(&bytes, human && !text.is_empty());
+         } else if item.entries().iter().any(|e| matches!(e, ClipboardEntry::Image(_))) {
+-            self.paste_image(cx);
++            self.paste_image(human, cx);
+         }
+     }
+
+     /// Ctrl+V: a remote image, clipboard text on Windows, or the key itself.
+-    pub fn paste_image(&mut self, cx: &mut Context<Self>) {
+-        if self.send_image(cx) {
++    pub fn paste_image(&mut self, human: bool, cx: &mut Context<Self>) {
++        if self.send_image(human, cx) {
+             return;
+         }
+         let text = if cfg!(windows) { cx.read_from_clipboard().and_then(|c| c.text()) } else { None };
+         let bytes = paste_image_fallback(&mut self.grid.borrow_mut().vt, text.as_deref());
+         if let Some(bytes) = bytes {
+-            self.send(&bytes);
++            self.send(&bytes, human && text.as_deref() != Some(""));
+         }
+     }
+
+     /// An agent on another machine reads that machine's clipboard, so this
+     /// one's image goes there as a file, and its path is pasted. A local
+     /// program reads the clipboard itself: nothing to do.
+-    fn send_image(&self, cx: &mut Context<Self>) -> bool {
++    fn send_image(&self, human: bool, cx: &mut Context<Self>) -> bool {
+         if !self.address.contains('/') {
+             return false;
+         }
+         let Some(path) = cx.read_from_clipboard().and_then(|item| image_file(&item)) else { return false };
+-        self.put_there(vec![path], true, cx);
++        self.put_there(vec![path], true, human, cx);
+         true
+     }
+
+@@ -1161,15 +1183,15 @@ impl TerminalView {
+         }
+     }
+
+-    fn send_key_event(&mut self, ev: &KeyDownEvent, force_alt: bool, cx: &mut Context<Self>) -> bool {
++    fn send_key_event(&mut self, ev: &KeyDownEvent, synthetic: bool, cx: &mut Context<Self>) -> bool {
+         let k = &ev.keystroke;
+         // Typing clears a selection, as in Herdr.
+         if !k.key.starts_with("shift") && !k.key.starts_with("control") && !k.key.starts_with("alt") {
+             self.clear_selection(cx);
+         }
+-        let bytes = key_bytes_with_alt_override(&mut self.grid.borrow_mut().vt, ev, force_alt);
++        let bytes = key_bytes_with_alt_override(&mut self.grid.borrow_mut().vt, ev, synthetic);
+         if let Some(bytes) = bytes {
+-            self.send(&bytes);
++            self.send(&bytes, !synthetic);
+             return true;
+         }
+         false
+@@ -1187,9 +1209,7 @@ impl TerminalView {
+         if g.vt.mouse_tracking() {
+             let ((x, y), size) = mouse_at(&g, ev.position);
+             let out = scroll_mouse_bytes(&mut g.vt, steps, ev.modifiers, x, y, size);
+-            if let Some(ch) = g.channel {
+-                g.core.input(ch, &out);
+-            }
++            g.input(&out, true);
+         } else if n == 0 {
+             return;
+         } else if g.vt.alt_screen() {
+@@ -1198,9 +1218,7 @@ impl TerminalView {
+             for _ in 0..n {
+                 out.extend(g.vt.encode_key(key, 0, 0, None, None));
+             }
+-            if let Some(ch) = g.channel {
+-                g.core.input(ch, &out);
+-            }
++            g.input(&out, true);
+         } else {
+             g.vt.scroll_viewport(if up { -(n as isize) } else { n as isize });
+         }
+@@ -1278,9 +1296,7 @@ impl TerminalView {
+         }
+         let any = !g.buttons_down.is_empty();
+         let bytes = g.vt.encode_mouse(action, b, mouse_mods(mods), x, y, size, any);
+-        if let Some(ch) = g.channel {
+-            g.core.input(ch, &bytes);
+-        }
++        g.input(&bytes, true);
+         true
+     }
+
+@@ -3122,7 +3138,7 @@ impl EntityInputHandler for TerminalView {
+         // be a way around that (see `key_down`); with the terminal focused,
+         // input methods type into the program as usual.
+         if !self.find_field_focused(window, cx) {
+-            self.send(text.as_bytes());
++            self.send(text.as_bytes(), true);
+         }
+         cx.notify();
+     }
+@@ -3229,12 +3245,12 @@ impl Render for TerminalView {
+                 // `send:<text>` bindings from keys.json type into this terminal.
+                 match a.id().strip_prefix("send:") {
+                     Some(_) if this.find_field_focused(window, cx) => cx.stop_propagation(),
+-                    Some(text) => this.send(text.as_bytes()),
++                    Some(text) => this.send(text.as_bytes(), !a.is_scripted()),
+                     None => cx.propagate(),
+                 }
+             }))
+             .on_key_down(cx.listener(Self::key_down))
+-            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.dropped(paths.paths().to_vec(), cx)))
++            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.dropped(paths.paths().to_vec(), true, cx)))
+             .on_drop(cx.listener(Self::dropped_from_mod))
+             .on_scroll(cx.listener(Self::scroll))
+             .when(self.link.is_some(), |d| d.cursor_pointer())
+@@ -3298,10 +3314,10 @@ impl Render for TerminalView {
+                     #[cfg(target_os = "linux")]
+                     if let Some(text) = _cx.read_from_primary().and_then(|item| item.text()).filter(|text| !text.is_empty()) {
+                         let bytes = this.grid.borrow().vt.paste_bytes(&text);
+-                        this.send(&bytes);
++                        this.send(&bytes, true);
+                     }
+                     #[cfg(target_os = "windows")]
+-                    this.paste(_cx);
++                    this.paste(true, _cx);
+                 }
+             }))
+             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
+@@ -4050,7 +4066,7 @@ mod tests {
+                         }
+                         this.terminal.update(cx, |terminal, cx| match action.id() {
+                             "terminal.copy" => { terminal.copy(cx); }
+-                            "terminal.paste" => terminal.paste(cx),
++                            "terminal.paste" => terminal.paste(true, cx),
+                             _ => cx.propagate(),
+                         });
+                     }))
+@@ -4176,7 +4192,7 @@ mod tests {
+                 div().key_context("Herdr").size_full()
+                     .on_action(cx.listener(|this, action: &herdr_shell::action::ShellAction, _, cx| {
+                         match action.id() {
+-                            "terminal.paste" => this.0.update(cx, |terminal, cx| terminal.paste(cx)),
++                            "terminal.paste" => this.0.update(cx, |terminal, cx| terminal.paste(true, cx)),
+                             "terminal.copy" => { this.0.update(cx, |terminal, cx| terminal.copy(cx)); }
+                             _ => cx.propagate(),
+                         }
+diff --git a/src/window.rs b/src/window.rs
+index 6ee39e0..090fef7 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -508,6 +508,8 @@ pub struct AppWindow {
+     person: settings::Person,
+     /// What the last command made or why it didn't (for callers that wait for it).
+     reply: Option<Value>,
++    /// Only true while dispatching a native key/menu action; mod and IPC commands are not typing.
++    native_binding: bool,
+     /// The `where` label last written per terminal address.
+     written_where: HashMap<String, String>,
+     /// `herdr.seen` turns written but not yet back from the core.
+@@ -637,6 +639,7 @@ impl AppWindow {
+             written_view: String::new(),
+             person: settings::Person::default(),
+             reply: None,
++            native_binding: false,
+             written_where: HashMap::new(),
+             written_seen: HashMap::new(),
+             looked: HashMap::new(),
+@@ -3201,6 +3204,12 @@ impl AppWindow {
+
+     // ---- commands ----------------------------------------------------------
+
++    fn with_binding(&mut self, native: bool, run: impl FnOnce(&mut Self)) {
++        let previous = std::mem::replace(&mut self.native_binding, native);
++        run(self);
++        self.native_binding = previous;
++    }
++
+     /// Runs a keys.json action string: `name`, `name:value` (the value fills
+     /// the command's first argument), `send:<text>`, or `<mod>.<command>`.
+     fn run_action(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
+@@ -3714,10 +3723,11 @@ impl AppWindow {
+                 return;
+             }
+             "terminal.copy" | "terminal.paste" | "terminal.paste_image" => {
++                let human = self.native_binding;
+                 if let Some(t) = self.focused_terminal(window, cx) {
+                     t.view.update(cx, |v, cx| match name {
+-                        "terminal.paste" => v.paste(cx),
+-                        "terminal.paste_image" => v.paste_image(cx),
++                        "terminal.paste" => v.paste(human, cx),
++                        "terminal.paste_image" => v.paste_image(human, cx),
+                         // A command, not a key: copy and leave the selection.
+                         _ => { let _ = v.copy(cx); }
+                     });
+@@ -6214,7 +6224,7 @@ impl Render for AppWindow {
+                     }
+                     return;
+                 }
+-                this.run_action(a.id(), w, cx);
++                this.with_binding(!a.is_scripted(), |this| this.run_action(a.id(), w, cx));
+             }))
+             .on_action(cx.listener(|this, a: &crate::keys::CommandBinding, w, cx| {
+                 match a.command() {
+@@ -6224,7 +6234,7 @@ impl Render for AppWindow {
+                             w.dispatch_action(action, cx);
+                             return;
+                         }
+-                        this.run_key(&name, args, w, cx);
++                        this.with_binding(true, |this| this.run_key(&name, args, w, cx));
+                     }
+                     Err(error) => this.command_error("Key binding", &error, w, cx),
+                 }
+@@ -8898,6 +8908,84 @@ export default class Probe extends View {
+         }
+     }
+
++    #[test]
++    fn terminal_input_generation_polls_attached_user_input() {
++        in_own_process("terminal_input_generation_bridge");
++    }
++
++    #[gpui::test]
++    fn terminal_input_generation_bridge(cx: &mut gpui::TestAppContext) {
++        use gpui::{ClipboardItem, EntityInputHandler};
++        use serde_json::json;
++        if !running_alone("terminal_input_generation_bridge") { return; }
++        let probe = r#"import { View, div } from "gpui-kit";
++import * as host from "herdr";
++export default class Probe extends View {
++  init(_, cx) {
++    cx.spawn(async () => {
++      for (;;) {
++        await host.nextCommand();
++        host.setShared("probe.input", ["t1", "t2"].map(a => host.terminalInputGeneration(a)));
++      }
++    });
++  }
++  render() { return div(); }
++}"#;
++        let (view, cx) = open_window(cx, "input-probe", probe, json!({
++            "id": "root", "type": "row", "children": [
++                {"id": "main", "type": "block", "content": {"tab": "active"}},
++                {"id": "probe", "type": "block", "content": {"mod": "input-probe"}}
++            ], "floating": [{"id":"float","content":{"terminal":"t1"}}]
++        }));
++        cx.update(|window, cx| view.update(cx, |this, cx| {
++            this.model.add_space("s1", "one", "", crate::model::Tab::new("a", "a", "pa", "t1"));
++            this.live.insert("t1".into(), json!({"address":"t1"}));
++            this.sync(window, cx);
++        }));
++        cx.run_until_parked();
++        let read = |cx: &mut gpui::VisualTestContext| {
++            assert!(crate::mods::send_command("input-probe", "read"));
++            cx.run_until_parked();
++            crate::mods::shared("probe.input").unwrap()
++        };
++        assert_eq!(read(cx), json!([null, null]));
++        let (pane, float) = view.update(cx, |this, _| (this.terms["pa"].view.clone(), this.terms["float:float"].view.clone()));
++        cx.update(|window, cx| {
++            pane.update(cx, |term, cx| {
++                term.attach_test_channel(1, cx);
++                term.focus_handle().focus(window, cx);
++            });
++            float.update(cx, |term, cx| term.attach_test_channel(2, cx));
++        });
++        assert_eq!(read(cx), json!([0, null]));
++        cx.update(|window, cx| pane.update(cx, |term, cx| {
++            // Output, a VT reply, and bracketed paste wrappers are not user data.
++            term.ingest_test_output(b"ready\x1b[?2048h\x1b[?2004h", cx);
++            term.replace_and_mark_text_in_range(None, "preedit", None, window, cx);
++            term.replace_text_in_range(None, "", window, cx);
++            cx.write_to_clipboard(ClipboardItem::new_string(String::new()));
++            term.paste(true, cx);
++            term.send_key("enter", cx).unwrap();
++        }));
++        cx.update(|window, cx| {
++            cx.write_to_clipboard(ClipboardItem::new_string("not empty".into()));
++            view.update(cx, |this, cx| this.run("terminal.paste", json!({}), window, cx));
++        });
++        assert_eq!(read(cx), json!([0, null]), "synthetic input must not advance the count");
++        cx.simulate_keystrokes("left");
++        assert_eq!(read(cx), json!([1, null]));
++        cx.update(|window, cx| float.update(cx, |term, cx| {
++            term.replace_text_in_range(None, "完成", window, cx);
++        }));
++        assert_eq!(read(cx), json!([2, null]), "includes another view of the same address");
++        cx.dispatch_action(herdr_shell::action::ShellAction::new("terminal.paste"));
++        assert_eq!(read(cx), json!([3, null]));
++        cx.dispatch_action(herdr_shell::action::ShellAction::scripted("terminal.paste"));
++        assert_eq!(read(cx), json!([3, null]));
++        pane.update(cx, |term, cx| term.attach_test_channel(3, cx));
++        assert_eq!(read(cx), json!([1, null]), "a fresh attachment starts at zero");
++    }
++
+     #[test]
+     fn terminal_rows_reads_the_current_view_without_reacting_to_output() {
+         in_own_process("terminal_rows_host_bridge");
+diff --git a/tests/fixtures/kitchen-sink/main.js b/tests/fixtures/kitchen-sink/main.js
+index ce5d08d..fab2308 100644
+--- a/tests/fixtures/kitchen-sink/main.js
++++ b/tests/fixtures/kitchen-sink/main.js
+@@ -111,6 +111,7 @@ import {
+   panes,
+   setAgentOrder,
+   terminals,
++  terminalInputGeneration,
+   terminalRows,
+   focused,
+   layout,
+@@ -439,6 +440,7 @@ export default class KitchenSink extends View {
+     void panes();
+     setAgentOrder(["t1"]);
+     void terminals();
++    void terminalInputGeneration("t1");
+     void terminalRows("t1", 0, 5);
+     void focused();
+     void layout();
+diff --git a/tests/kitchen_sink.rs b/tests/kitchen_sink.rs
+index c97aa5e..9075e7e 100644
+--- a/tests/kitchen_sink.rs
++++ b/tests/kitchen_sink.rs
+@@ -230,6 +230,7 @@ fn build_herdr_stub(state: Rc<RefCell<StubState>>) -> HostModule {
+                 "selection": null
+             }]),
+         ),
++        ("terminalInputGeneration", json!(0)),
+         ("terminalRows", json!({ "total": 1, "from": 0, "rows": ["ready"] })),
+         (
+             "focused",

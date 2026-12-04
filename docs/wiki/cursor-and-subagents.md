@@ -57,21 +57,35 @@ Path: `<herdr-home>/herdrmon-subagents/<HC_TERMINAL_ID>/<subagentId>.json` (atom
 
 Any external multiplexer hook or Herdr mod can write or consume this directory without cross-mod JS imports. See [the onboarding & prompt guide](../cursor-subagents-onboarding.md) for adopting this contract in `awesome-ai-setup`, `cursor-mux-status`, or custom Herdr mods.
 
-## Observed `hc send` activity
+## Confirmed `hc send` deliveries
 
-The standalone hook recognizes literal `hc send [OPTIONS] <TERMINAL> <TEXT>` in shell-tool
-PreToolUse input, including command chains, quoted shell wrappers and Codex command arrays.
-It does not execute or inspect terminal output, and a PreToolUse event is an observed attempt,
-not evidence of successful delivery. Claude's matcher is `Agent|Task|Bash` and Codex's is
-`spawn_agent|Agent|Task|shell|exec_command`; Cursor already receives shell events. Rerun the
-installer to widen older matchers (`doctor` flags a stale matcher).
+The sender must be identifiable by `HC_TERMINAL_ID`; a selected pane, terminal screen or
+observed change of status is not a sender. Herdr's event stream does not expose a delivery
+with both endpoints. There are two opt-in sender-side sources:
 
-Records are atomic per event in `<herdr-home>/herdrmon-talk/<safeTermId>/<eventId>.json`,
-separate from subagent lifecycle data. The only persisted fields are
-`{ kind: "talk", version: 1, from, to, at }` (sender, literal target and millisecond timestamp).
-There is no command or message text. The hook prunes that sender's records older than 60 seconds
-on subsequent shell calls. `<herdr-home>` uses `$HERDR_APP_HOME`, then `$XDG_CONFIG_HOME/herdr-app`,
-then `~/.config/herdr-app`.
+- **Agent post hooks:** Cursor `postToolUse` / Claude or Codex `PostToolUse` for a single
+  literal `hc send` to an address such as `t7` or `box/t7`. An explicit successful shell exit
+  or structured `hc` SendResult (Claude `tool_response.stdout`, Codex `Bash` raw JSON) confirms
+  delivery. Command chains, expansions, background/incomplete results, failures, reusable names,
+  and `--wait` are omitted; post hooks cannot tell when a waiting send delivered. Rerun
+  `node tools/subagents-install.mjs install` to migrate `PostToolUse` matchers (`doctor` detects
+  the old ones). `PreToolUse` no longer records talk.
+- **Unhooked native agents/shells:** [`tools/native-bin/hc`](../../tools/native-bin/hc) runs the
+  real executable with unchanged arguments and inherited stdio. A zero exit from the actual
+  send, independent of the enclosing shell's exit, confirms delivery. Named targets are recorded
+  by immutable address only if read-only `hc ls --json` identifies the same live terminal
+  immediately before and after the send. For `send --wait`, the timestamp is the start of the
+  call; a wait lasting 30 seconds or longer produces no fresh edge. The adapter does not invoke
+  `hc wait` or consume any notifications. See [pane-scoped setup](../cursor-subagents-onboarding.md#native-sends-without-provider-hooks).
+
+Neither source observes sends from an unintegrated desktop, external process or different
+pane. A person replying in the UI is not attributed to the currently focused agent.
+Atomic receipts in `<herdr-home>/herdrmon-talk/<encoded-sender>/<eventId>.json` contain
+only `{ kind: "talk", version: 2, from, to, at }`. No message, command or stdout is saved.
+The reader discards v1 (attempts), future events, and receipts at least 30 seconds old.
+Writing a receipt also removes sender records older than 60 seconds. `<herdr-home>` uses
+`$HERDR_APP_HOME`, otherwise `$XDG_CONFIG_HOME/herdr-app` or `~/.config/herdr-app` on Unix.
+On Windows the default is `%APPDATA%\herdr-app` (with the installer’s existing `.config` fallback).
 
 ## `SubagentsStore` & QuickJS Runtime Rules (`mods/herdrmon/subagents.js`)
 
@@ -81,7 +95,9 @@ then `~/.config/herdr-app`.
 - **Watch recovery & transcript reconciliation:** The store watches both `herdrmon-subagents/`
   and `herdrmon-talk/`, restarts failed watches, rescans every 4 s as a fallback, and calls
   `reconcileTranscripts()` on `"working"` subagents silent for `>= 20 s` (`RECONCILE_SILENT_MS`)
-  to catch transcript completion if a stop hook was missed.
+  to catch transcript completion if a stop hook was missed. On native Windows the store uses
+  the bundled `hook-files.cjs` with Node on `PATH` for directory creation and two-level receipt
+  scans; it does not depend on Unix `find` or `mkdir -p`.
 - **Talk resolution and expiry:** The reader rejects future or expired events; it resolves the
   target against live terminals by exact address (including `machine/t7`), unique name or pane
   ID. Add/delete/expiry update `ver`. One cancelable `cx.timer.after` is armed for the earliest

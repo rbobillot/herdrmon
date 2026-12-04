@@ -45,9 +45,10 @@ These core rules govern the overworld and are kept consistent across enhancement
 
 ### Poké Ball send-out & recall
 
-- In [#91](https://github.com/rbobillot/herdrmon/issues/91), a new visible agent or sub-agent arcs onto its tile in a closed Poké Ball. The half-open and open frames lead into a white flash and sparkles, then a growing silhouette crossfades to the full sprite. When the actor leaves the roster, a red beam recalls it into the same ball, which closes, wobbles, and fades. Both effects run for 500 ms. Custom or missing white art scales and fades the regular icon instead.
-- `trackBallActors()` diffs the active space's unfiltered cast or Sanctuary's full herd. Only a current spot can start a send-out; a recall keeps the actor's last rendered spot. Changing space or rejoining a machine establishes a silent baseline. Changing map, Sanctuary filter, or pasture drops effects from the old surface without treating still-live actors as newcomers.
-- A new visible Pokémon can wait up to 320 ms for Bar's ball roll. If it times out, it uses a deterministic fallback and keeps that ball for recall. Switching between a nested and kept terminal is silent, fainting cancels any send-out, revival sends out with the same ball, and a visible KO can be recalled at its KO spot. A rapid return cancels an active recall ghost.
+- In [#91](https://github.com/rbobillot/herdrmon/issues/91), a new visible agent or sub-agent arcs onto its tile in a closed Poké Ball. The half-open and open frames lead into a white flash and sparkles, then a growing silhouette crossfades to the full sprite. Completion or removal triggers a red beam at the last drawn spot; the same ball closes, wobbles, and fades. Both effects run for 500 ms. Custom or missing white art scales and fades the regular icon instead.
+- `trackBallActors()` separates the unfiltered regional roster from field presence. `done`, an observed raw `working → idle`, or a finished hook child recalls the actor once; expiry of a still-listed completed child does not replay the effect. A baseline idle Pokémon stays on the field. A scheduled evolution finishes before recall; a working child keeps its own sprite, battle and hit target even after the parent recalls.
+- World and Sanctuary share `herdrmon.fieldPresence` (version, actor identity, status, appearance generation, locked ball and, for hooks, the last lifecycle revision). An older hook snapshot in another view cannot revive a finished job. Per-view effects and placement never enter shared storage. Space changes and machine reconnections establish silent animation baselines; page/filter changes discard old-surface effects. With reduced motion or in a static demo the final field state is immediate; demo/check never write this key.
+- A new visible Pokémon waits at most 320 ms for Bar's ball roll, then locks a deterministic fallback. Actual resumed work cancels recall, advances the appearance generation and sends out once with a new weighted draw. Redraws and moving between views never reroll. A nested/kept handoff is silent; fainting and revival preserve the ball, and a visible KO can be recalled at its KO spot.
 - Placement, the player's path, and independent sub-agent/wild spots do not wait. World delays facing dialogue and disables sprite/emote clicks for the sending-out Pokémon. Townsfolk still use their own Fly choreography, and Rayquaza's flyover does not suppress recalls.
 
 ### Overworld evolutions
@@ -100,9 +101,14 @@ Computed by `weather(list)` across **all** agents in every space:
   Sootopolis Legends. Battle Arena takes at least three duelists in a focused group or
   proposer/challenger siblings with their parent as a synthetic referee. That referee never
   counts toward Legends. A local pair keeps Town ahead of an inferred solo activity.
-- Recent hook-observed `hc send` edges form a separate graph. A focused component of at least
-  three actors can stage in Arena only if every edge crosses a clean two-side partition. In Town
-  and scripted scenes, only actually placed peers face each other horizontally; recent talk
+- Recent `hc send` edges form a separate graph. Every connected focused component of at least
+  three actors can stage in Arena. A fitting bipartite graph keeps its sides; triangles and
+  skewed fleets use deterministic, capacity-aware sides with the focus on the first page.
+  Oversized fleets have clickable pages, including in reduced motion; declared fleets page
+  without changing which side a role belongs to. The page label lists
+  crossing endpoints on hover. Same-side links remain real links. In Town
+  and scripted scenes, only visible peers face each other horizontally; linked actors in one
+  column are staggered within their tiles, without moving collision anchors. Recent talk
   wins ties against declared links, and equally recent peers sort by address. Interacting actors
   skip their own wild encounter and use ordinary trainer routing. Dots link the final sprite
   centers under the sprites and entering a visible group shows `!` for 1.2 seconds.
@@ -122,7 +128,7 @@ Computed by `weather(list)` across **all** agents in every space:
   The later intervention phase hides the duel and player, clears the rain, and shows Rayquaza in
   the air. With reduced motion, the duelists retain their side poses without frame loops or lunges.
 - Gym, Center, House, Lab, Mart, Arena, and Legends disable ordinary wild encounters. Required
-  choreography that cannot place every actor fails closed to the assigned town rather than
+  choreography that cannot fit a valid plan (or a real page for an observed fleet) falls back to the assigned town rather than
   duplicating or omitting participants. Legends suppresses region weather overlays so role
   legendaries never duplicate weather Groudon/Kyogre/Rayquaza; the duel's rain is scene-owned.
 
@@ -177,7 +183,7 @@ Computed by `weather(list)` across **all** agents in every space:
 - **Opening a conversation:** In Hidden mode, facing an actor with something to say opens the box without taking keyboard focus. Clicking a faced sprite opens it immediately; clicking an unfaced sprite selects that terminal and opens its captured dialogue when the trainer arrives. Clicking a `…`, `?`, `!`, `♥`, `✓`, or `zZz` emote opens the box immediately without switching terminals. The sub-agent action bubble is separate.
 - **Reading and choices:** `#hm-dialogue` reuses the full-width bottom `textWindow()` and paginates two lines at a time; a blinking `▼` marks more pages (static when animations are off). Click the text to focus or advance it. The final page offers right-aligned `REPLY` (opens the reply input without leaving Hidden mode) and `OPEN PANES` (switches to Split and focuses that terminal). While the box holds focus, `↑`/`↓` move the `▶` cursor, `A`/`Enter`/`Space` advance or confirm, and `B`/`Esc` close it.
 - **New-shell greeting ([#94](https://github.com/rbobillot/herdrmon/issues/94)):** In visible Hidden and Split modes, a new shell in the active space says “Hello! What can I do for you?” with the same two choices. Once its machine is baselined, a batch picks the focused newcomer or the last one in that space. The greeting waits for the townsperson to land and the trainer to stand still (immediate with reduced motion), and never interrupts a conversation or pending talk. The trainer and newcomer visually turn to each other when both are on the map without changing selection or sprite-click behavior. Below 210 px in Split, the choice menu sits alongside the text when width allows; narrow layouts use tighter stacked boxes.
-- **Passive dismissal:** The box does not take focus. An outside press passes through to its original target, and terminal prompt changes, a working shell or agent conversion, focus moving to a third terminal, `herdrmon.reply`, or six seconds of display dismiss the welcome. Clicking the text engages the box, stops the prompt watch and clears its expiry; `Esc` then returns focus to the prior terminal. [State & Invariants](state-and-invariants.md) covers the machine baselines and bounded prompt reads.
+- **Passive dismissal:** The box does not take focus. An outside press passes through. With the optional [host input counter](../compat/terminal-input.md), even echo-off typing before the NPC lands suppresses the greeting. Stock Herdr 0.1.20 instead checks for visible prompt changes, starting at discovery; silent keystrokes are not observable. A working shell or agent conversion, focus moving to a third terminal, `herdrmon.reply`, or six seconds of display also dismiss it. Clicking the text engages the box and stops the input watch and expiry; `Esc` then returns focus to the prior terminal. See [State & Invariants](state-and-invariants.md).
 - **Agent speech and status:** `World.pollSpeech()` reads up to 160 lines per non-idle agent every `2.5 s` in visible Hidden mode (max four concurrent). `extractLastAgentMessage()` in `speech.js` strips TUI footers, spinners and tool blocks. A working agent with speech has a small `…` emote. `World` preserves terminal `rawStatus` and the selected text in the dialogue snapshot so `REPLY` can send with `--force` even after a blocked alert is acknowledged.
 - **Shell command tracking:** `Reply` captures a 40-line baseline, tags supported idle shells for exit codes, and records the run in `herdrmon.shellRuns`. `World.pollShells()` polls `hc get` and up to 80 terminal lines every `450 ms` while the tracked command runs in visible Hidden mode. `extractShellCommandResult()` strips the tag. Dialogue shows the captured command/output with `Running command…`, `✓ exit 0`, `✕ exit N`, or `Done` when the exit code is unavailable; an idle shell without an outcome says `<PROG> is ready.`
 

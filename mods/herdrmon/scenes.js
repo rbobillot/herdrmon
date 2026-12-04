@@ -83,7 +83,8 @@ export function bindSceneParticipants(regionCast, focusedAddress, index = buildI
   const owned = index.groups.filter((group) => group.participants.some((a) => a.rootAddress === focused.rootAddress));
   const group = owned.find((g) => g.participants.some((a) => a.address === focusedAddress && a.role !== "referee"))
     ?? (owned.length === 1 ? owned[0] : null);
-  return group && { ...group, focusedRoot: focused.rootAddress, sides: declaredSides(group, focused), links: declaredLinks(group, focused) };
+  return group && { ...group, focusedRoot: focused.rootAddress, focus: focused.address,
+    sides: declaredSides(group, focused), links: declaredLinks(group, focused) };
 }
 
 export function resolveScene(regionCast, { focusedAddress = null, talk = [], now, index = buildInteractionIndex(regionCast, { talk, now }) } = {}) {
@@ -103,7 +104,7 @@ export function resolveScene(regionCast, { focusedAddress = null, talk = [], now
   }
   const conversation = focused && talkComponent(index, focused);
   const fleet = binding?.duelists.length >= 3 || (binding?.duelists.length === 2 && binding.referee && binding.mixed)
-    ? binding : conversation?.participants.length >= 3 && conversation.sides ? conversation : null;
+    ? binding : conversation?.participants.length >= 3 ? conversation : null;
   if (fleet) {
     return { id: "arena", cue: "challenge", source: "interaction", locationKey: "arena", reason: "interaction", ...fleet };
   }

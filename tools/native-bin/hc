@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+// Opt in by prefixing ONLY the selected pane's PATH with this directory.
+// On Windows invoke `node /path/to/tools/native-bin/hc ...` directly.
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawn, spawnSync } = require("node:child_process");
+const { constants } = require("node:os");
+
+function realHc() {
+  const self = fs.realpathSync(__filename);
+  const override = process.env.HERDRMON_REAL_HC;
+  const name = process.platform === "win32" ? "hc.exe" : "hc";
+  const candidates = override ? [override] : (process.env.PATH ?? "").split(path.delimiter)
+    .map((dir) => path.resolve(dir, name));
+  for (const candidate of candidates) {
+    try {
+      if (!path.isAbsolute(candidate) || fs.realpathSync(candidate) === self || !fs.statSync(candidate).isFile()) continue;
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return candidate;
+    } catch { /* not an executable */ }
+  }
+}
+
+// Names are reusable. Observe their owner on BOTH sides of the send, on the same
+// machine. `ls` is read-only; `get` would acknowledge a child's news on its parent's behalf.
+function namedAddress(hc, target, isAddress) {
+  try {
+    const r = spawnSync(hc, ["ls", "--json"], { encoding: "utf8", timeout: 1000, stdio: ["ignore", "pipe", "ignore"] });
+    if (r.status !== 0) return null;
+    const prefix = target.slice(0, target.lastIndexOf("/") + 1);
+    const name = target.slice(prefix.length);
+    const rows = JSON.parse(r.stdout).terminals.filter((t) => t.state === "live" && t.name === name
+      && isAddress(t.address) && t.address.slice(0, t.address.lastIndexOf("/") + 1) === prefix);
+    return rows.length === 1 ? rows[0].address : null;
+  } catch { return null; }
+}
+
+async function main() {
+  const hc = realHc();
+  if (!hc) {
+    console.error("Herdrmon: real hc not found; set HERDRMON_REAL_HC to its absolute executable path.");
+    process.exitCode = 127;
+    return;
+  }
+  const { deliverySender, sendIntent, isAddress, recordDelivery } = await import("../subagents-hook.mjs");
+  const args = process.argv.slice(2), from = deliverySender(), send = from && sendIntent(args);
+  if (!send && process.platform !== "win32" && process.execve) {
+    process.execve(hc, [hc, ...args], process.env);
+  }
+  const named = send && !isAddress(send.to);
+  const to = named ? namedAddress(hc, send.to, isAddress) : send?.to;
+  const start = Date.now();
+  const child = spawn(hc, args, { stdio: "inherit" }); // preserve TTY, stdin, env, cwd and all output
+  const handlers = new Map();
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP", ...(process.platform === "win32" ? [] : ["SIGQUIT"])]) {
+    const forward = () => child.kill(sig);
+    handlers.set(sig, forward);
+    process.on(sig, forward);
+  }
+  const cleanup = () => {
+    for (const [sig, fn] of handlers) process.off(sig, fn);
+  };
+  child.once("error", (e) => {
+    cleanup();
+    console.error(`Herdrmon: could not execute hc (${e.code}).`);
+    process.exitCode = e.code === "ENOENT" ? 127 : 126;
+  });
+  child.once("exit", (code, signal) => {
+    cleanup();
+    if (signal) {
+      process.exitCode = 128 + constants.signals[signal];
+      process.kill(process.pid, signal);
+      return;
+    }
+    process.exitCode = code;
+    const completed = Date.now();
+    if (code !== 0 || !to) return;
+    try {
+      if (!named || namedAddress(hc, send.to, isAddress) === to) {
+        recordDelivery(from, to, send.wait ? start : completed);
+      }
+    } catch { /* an observation must never change the result of a native command */ }
+  });
+}
+
+void main();

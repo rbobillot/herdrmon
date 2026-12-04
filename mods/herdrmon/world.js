@@ -7,6 +7,7 @@
 //              town plays the Gen 3 Fly animation.
 
 import { div, image } from "gpui-kit";
+import * as host from "herdr";
 import { checking, focused, hc, machines, nextCommand, openOverlay, panes, playSound, run, setAgentOrder, setShared, settings, shared, spaces, terminalRows, terminals, window } from "herdr";
 import { D, P, STATE, txt, pxSz, uiFont, uiSz, upper, clip, walker, walkerSize, icon, partnerIcon, effect, flick, koStars, renderAttack, renderBallFx, renderEvolution, shinySparkle, textWindow, frameT, front, animOn, animPref, shouldHop, blockShown, paneMode, setPaneMode, rayquazaSprite, surfStack, swimmerKey, fieldPartner, waterRipple } from "./kit.js";
 import { pickAttack } from "./attacks.js";
@@ -18,7 +19,7 @@ import {
   GREET_WATCH_MAX, machineOfAddress, readyMachinesOf, normalizeGreeted, rememberGreeted, diffGreetingNewcomers, pickGreeting,
   greetingDisposition, makeGreetingSpec, greetingFocusLost, greetingTargetStale, promptSignature,
 } from "./dialogue.js";
-import { ballActorsOf, ballIsArriving, ballTickDelay, createBallState, monBallId, subBallId, trackBallActors } from "./balls.js";
+import { ballActorsOf, ballIsHidden, ballTickDelay, createBallState, FIELD_KEY, monBallId, subBallId, trackBallActors } from "./balls.js";
 import { cast, demoTown, towns, weather, levels, shinyOdds, START_LEVEL } from "./model.js";
 import {
   EVOLVING_KEY, EVERSTONE_KEY, EVO_DEMO_KEY, EVO_LEAD_MS, EVO_REVEAL_AT, EVO_TOTAL_MS, speciesAt,
@@ -33,7 +34,7 @@ import { dialogWithSubagent, openSubagentInspector, openSubagentPane, shortSubId
 import { bfsPath, evolutionAnchor, faceToward, fieldPresentation, placeCast } from "./field.js";
 import { resolveScene, resolveWorldView, resolveWorldWeather, sceneTransitionMode } from "./scenes.js";
 import { planScene, sceneFrame } from "./scene-choreography.js";
-import { buildInteractionIndex, fieldSpriteBox, interactionFacing, INTERACTION_CUE_MS, linkDots } from "./interactions.js";
+import { buildInteractionIndex, fieldSpriteBox, interactionFacing, interactionStagger, INTERACTION_CUE_MS, linkDots } from "./interactions.js";
 import { walkerCols, walkerFrames } from "./walker-frames.js";
 import { SOOTOPOLIS_DEMO_KEY, SOOTOPOLIS_DEMO_TIMING, normalizeDemoScene, sootopolisDemoPlaying, sootopolisDemoStage } from "./demo-scenes.js";
 import { FLIGHT_MS, SKY_FLIGHT_KEY, flightShiny, flightToShow, rayquazaMessage } from "./rayquaza.js";
@@ -72,7 +73,7 @@ const subFaceAt = (s, sub, target, player, encounters) => {
   }
   return target ? faceX(sub.x, target.x, s.x) : faceX(sub.x, player?.x ?? trainer?.x ?? s.x, s.trainerSpot?.x ?? sub.x);
 };
-const sceneBallId = (actor) => actor.type === "walker" || !actor.person ? null
+const sceneBallId = (actor) => !actor.person ? null
   : actor.subParent ? subBallId(actor.subParent, actor.person.address)
     : actor.person.kind === "agent" ? monBallId(actor.person.address) : null;
 const worldPartner = (p) => p?.evoDisplay
@@ -102,6 +103,37 @@ function writeGreetedStore(update) {
   if (!greetingStorageFailed && typeof sessionStorage !== "undefined") {
     try { sessionStorage.setItem(GREETED_KEY, JSON.stringify(next)); } catch { greetingStorageFailed = true; }
   }
+}
+
+function inputGeneration(address) {
+  try {
+    const n = address && host.terminalInputGeneration?.(address);
+    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+  } catch { return null; }
+}
+
+// A new attached view starts at zero; a key already delivered before World's
+// first render must not be used as its baseline.
+function greetingSample(address) {
+  const generation = inputGeneration(address);
+  if (generation !== null) return { source: "input", value: generation };
+  try {
+    const info = terminalRows(address, 0, 0);
+    if (!info) return null;
+    const tail = terminalRows(address, Math.max(0, info.total - 128), 128);
+    if (!tail) return null;
+    const text = tail.rows.map(({ cells, wrapped }) =>
+      cells.map((cell) => cell.text || " ").join("") + (wrapped ? "" : "\n")).join("");
+    return { source: "view", value: promptSignature(text) };
+  } catch { return null; } // Detached/closing pane.
+}
+
+function greetingInputObserved(previous, sample) {
+  if (!sample) return false;
+  if (sample.source === "input") return sample.value > 0;
+  // Empty screen -> first prompt is shell startup, not the user. Never
+  // compare the desktop's cell rendering to hc's plain-text serialization.
+  return previous?.source === sample.source && !!previous.value && sample.value !== previous.value;
 }
 
 function playerLook(demo) {
@@ -167,6 +199,8 @@ export default class World {
     this.prevTownsfolk = {}; // address -> { p, spot }
     this.townsfolkFlies = []; // { address, kind: "in" | "out", p, spot, startedAt }
     this.ballState = createBallState();
+    this.arenaPage = 0;
+    this.arenaKey = null;
     this.sceneResolved = { id: "town", cue: null, locationKey: null, reason: "town", participants: [], challengers: [], arbitrators: [] };
     this.scenePending = null;
     this.scenePendingN = 0;
@@ -501,7 +535,7 @@ export default class World {
 
   onActorClick(p, cx, facing) {
     const scope = this.dialogueContext;
-    if (checking() || (p.kind === "agent" && ballIsArriving(this.ballState, monBallId(p.address)))) return;
+    if (checking() || (p.kind === "agent" && ballIsHidden(this.ballState, monBallId(p.address)))) return;
     if (!scope || scope.frame || (scope.split && !this.demo)) return this.focusEntity(p, cx);
     cx?.stop_propagation?.();
     if (facing) return this.openTalk(p, { cx, focus: true });
@@ -546,8 +580,11 @@ export default class World {
     writeGreetedStore((current) => {
       const newcomer = pickGreeting(diffGreetingNewcomers(regionList, current, baselined), scope.spaceId);
       if (newcomer) {
+        const eligible = !this.dialogue && !scope.frame && !this.talkIntent;
         greet.pending = {
           address: newcomer.address, at: now, spaceId: scope.spaceId, mapKey: scope.mapKey, greetFrom: scope.focusedAddress,
+          baseline: eligible ? greetingSample(newcomer.address) : null,
+          priorInput: eligible && scope.focusedAddress !== newcomer.address ? inputGeneration(scope.focusedAddress) : null,
         };
       }
       const known = [...actors.keys()];
@@ -563,10 +600,10 @@ export default class World {
     this.greet.watch = null;
   }
 
-  watchGreeting(dialogue, cx) {
+  watchGreeting(dialogue, cx, baseline, priorInput) {
     if (this.demo || checking()) return;
     const { id, target: { address } } = dialogue;
-    const watch = { timer: null, baseline: null, reads: 0 };
+    const watch = { timer: null, baseline, reads: 0 };
     this.greet.watch = watch;
     const active = () => this.greet.watch === watch && this.dialogue?.id === id && !this.dialogue.engaged;
     const sample = async (c) => {
@@ -576,20 +613,13 @@ export default class World {
         if (this.invalidateGreetings(Date.now())) c.notify();
         return;
       }
-      let signature = null;
+      let next = greetingSample(address);
       try {
-        const attached = terminalRows(address, 0, 0);
-        const count = 128; // Includes blank screen rows below a freshly drawn prompt.
-        const tail = attached && terminalRows(address, Math.max(0, attached.total - count), count);
-        if (tail) {
-          const text = tail.rows.map(({ cells, wrapped }) =>
-            cells.map(({ text }) => text || " ").join("") + (wrapped ? "" : "\n")).join("");
-          signature = promptSignature(text);
-        } else {
+        if (!next) {
           const result = await hc(["read", address, "--lines", "12", "--json"]);
           if (result?.code === 0 && result.stdout) {
             const text = JSON.parse(result.stdout)?.text;
-            if (typeof text === "string") signature = promptSignature(text);
+            if (typeof text === "string") next = { source: "hc", value: promptSignature(text) };
           }
         }
       } catch { /* The pane or its view may have closed mid-read. */ }
@@ -598,17 +628,19 @@ export default class World {
         if (this.invalidateGreetings(Date.now())) c.notify();
         return;
       }
-      if (signature !== null) {
-        if (watch.baseline !== null && signature !== watch.baseline) {
-          this.closeDialogue(c, { restoreFocus: false });
-          return;
-        }
-        watch.baseline = signature;
+      const remaining = dialogue.expiresAt - Date.now();
+      if (remaining <= 0 || greetingInputObserved(watch.baseline, next)
+        || (priorInput !== null && inputGeneration(dialogue.greetFrom) > priorInput)) {
+        this.closeDialogue(c, { restoreFocus: false });
+        return;
       }
-      if (++watch.reads < GREET_WATCH_MAX) watch.timer = c.timer.after(450, sample);
-      else this.stopGreetingWatch();
+      watch.baseline = next ?? watch.baseline;
+      const native = next?.source === "input";
+      if (native || ++watch.reads < GREET_WATCH_MAX) {
+        watch.timer = c.timer.after(Math.min(remaining, native ? 120 : 450), sample);
+      } else this.stopGreetingWatch();
     };
-    watch.timer = cx.timer.after(250, sample);
+    watch.timer = cx.timer.after(baseline?.source === "input" ? 120 : 250, sample);
   }
 
   syncDialogue(target, facing, now, cx, { anim, playerMode, flyingIn = new Set(), demoShell } = {}) {
@@ -657,7 +689,7 @@ export default class World {
 
     const { greet } = this;
     if (greet.pending) {
-      const { address, greetFrom } = greet.pending;
+      const { address, greetFrom, baseline, priorInput, at } = greet.pending;
       const actor = greet.actors.get(address);
       const disposition = greetingDisposition(greet.pending, {
         ...scope, now, actor, anim, playerMode, flyingIn: flyingIn.has(address), visible: !greet.stale,
@@ -665,10 +697,16 @@ export default class World {
       });
       if (disposition !== "wait") greet.pending = null;
       if (disposition === "open") {
+        const latest = now === at ? baseline : greetingSample(address);
+        if (greetingInputObserved(null, baseline) || greetingInputObserved(baseline, latest)
+          || (priorInput !== null && inputGeneration(greetFrom) > priorInput)) {
+          if (target?.address === address) this.facingVisit = key;
+          return;
+        }
         const opened = this.showDialogue(makeGreetingSpec(actor, now, greetFrom, scope.focusedActor ?? actor), null, { now });
         if (opened) {
           writeGreetedStore(() => ({ greeted: [address], live: greet.live, ready: greet.ready }));
-          this.watchGreeting(opened, cx);
+          this.watchGreeting(opened, cx, latest ?? baseline, priorInput);
         }
       }
     }
@@ -898,9 +936,10 @@ export default class World {
         continue;
       }
       const was = this.prev[p.address];
-      this.prev[p.address] = p.status;
-      if (was == null || was === p.status) continue;
-      if (was === "working" && (p.status === "done" || p.status === "idle")) {
+      const raw = p.rawStatus ?? p.status;
+      this.prev[p.address] = raw;
+      if (was == null || was === raw) continue;
+      if (was === "working" && (raw === "done" || raw === "idle")) {
         const before = lv[p.address] ?? START_LEVEL, after = before + 1;
         lv[p.address] = after; changed = true;
         if (p.status === "done") sfxDone = true;
@@ -1359,7 +1398,8 @@ export default class World {
 
   stableScene(next, cx) {
     // Talk has a firm expiration even in a quiet view; don't debounce its departure.
-    const talkEnded = this.sceneResolved.kind === "talk" && this.sceneResolved.group !== next.group;
+    const talkEnded = this.sceneResolved.kind === "talk"
+      && (this.sceneResolved.group !== next.group || this.sceneResolved.id !== next.id);
     if (this.demo || next.source === "fly" || this.sceneResolved.source === "fly" || talkEnded) {
       if (next.id !== this.sceneResolved.id) this.sceneStartedAt = Date.now();
       this.sceneResolved = next;
@@ -1387,22 +1427,15 @@ export default class World {
     return this.sceneResolved;
   }
 
-  syncBallEffects({ fxOn, regionList, allSpaces, spaceId, mapKey, frame, spots, player, allowEncounters, now,
-    interactionFaces = new Map(), interactingVisible = new Set() }, cx) {
-    if (!fxOn) {
-      this.ballState = createBallState();
-      return new Set();
-    }
+  placedBallActors(regionList, frame, spots, player, allowEncounters, interactionFaces = new Map(), interactingVisible = new Set()) {
     const sceneSpots = frame && new Map(frame.actors.filter((actor) => !actor.hidden && sceneBallId(actor)).map((actor) => [
       sceneBallId(actor),
       { ...actor.anchor, face: actor.face, scale: actor.scale,
+        ...(frame.id === "legends" ? { roleSpecies: actor.sprite, footOffset: 0 } : {}),
         offsetX: (actor.visualOffset?.[0] ?? 0) + (actor.pixelOffsetX ?? 0),
         offsetY: (actor.visualOffset?.[1] ?? 0) + (actor.pixelOffsetY ?? 0) },
     ]));
-    const sceneOwners = new Set(frame?.actors.filter((actor) => actor.person)
-      .map((actor) => actor.subParent ?? actor.person.address));
-    const roster = spaceId == null ? regionList : regionList.filter((p) => p.space === spaceId || sceneOwners.has(p.address));
-    const actors = ballActorsOf(roster, spots, {
+    return ballActorsOf(regionList, spots, {
       overrides: sceneSpots,
       decorate: (_id, spot, who, root, rootSpot, index) => {
         if (who === root.ko) return { ...spot, face: faceX(spot.x, rootSpot.x), footOffset: 4 + 4 * D };
@@ -1411,11 +1444,6 @@ export default class World {
         return { ...spot, face };
       },
     });
-    this.ballState = trackBallActors(this.ballState, {
-      enabled: fxOn, scope: spaceId, surface: mapKey, actors, ready: readyMachinesOf(allSpaces, machines()), now,
-    });
-    if (this.ballState.fx.size || this.ballState.pending.size) this.ensureAnimTicker(cx);
-    return new Set(actors.filter((actor) => actor.kind === "mon" && ballIsArriving(this.ballState, actor.id)).map((actor) => actor.address));
   }
 
   syncEvolutionActors({ regionList, list, spots, frame, arriving, animated }) {
@@ -1535,8 +1563,10 @@ export default class World {
     const sceneTownInfo = focusedPerson?.space ? (assignedTowns[focusedPerson.space] ?? townInfo) : townInfo;
     const bindingRequired = sceneId === "arena" || sceneId === "legends";
     const choreographed = !ambientSootopolis && (bindingRequired || town.scene?.choreography === true);
+    const arenaKey = sceneId === "arena" ? JSON.stringify([resolved.group, resolved.focus ?? focusedAddress]) : null;
+    if (arenaKey !== this.arenaKey) { this.arenaKey = arenaKey; this.arenaPage = 0; }
     let scenePlan = choreographed
-      ? planScene({ resolved, map: town, focusedPerson, townInfo: sceneTownInfo })
+      ? planScene({ resolved, map: town, focusedPerson, townInfo: sceneTownInfo, page: this.arenaPage })
       : null;
     // Required scripted casts fail closed to the assigned town; no participant is duplicated or dropped.
     if (choreographed && !scenePlan) {
@@ -1588,13 +1618,43 @@ export default class World {
       entityTiles.add(`${x},${y}`);
       return { ...actor, anchor: { x, y }, terrain, presentation, face, visualOffset, pixelOffsetX, pixelOffsetY };
     });
+    const allowEncounters = frame?.allowEncounters ?? town.scene?.allowEncounters ?? true;
+    const surfaceVisible = this.demo || (window()?.visible !== false && blockShown("world"));
+    const actors = this.placedBallActors(regionList, surfaceVisible ? frame : null, surfaceVisible ? spots : {}, null, allowEncounters);
+    const ledger = this.demo ? null : shared(FIELD_KEY);
+    this.ballState = trackBallActors(this.ballState, { enabled: fxOn, scope: spaceId,
+      surface: JSON.stringify([mapKey, frame?.page ?? 0]), actors, now, ledger: ledger ?? this.ballState.ledger,
+      ready: this.demo ? new Set([""]) : readyMachinesOf(allSpaces, machines()) });
+    if (!this.demo && this.ballState.ledger !== (ledger ?? null)) setShared(FIELD_KEY, this.ballState.ledger);
+    const ballHiddenAddrs = new Set(actors.filter((actor) => actor.kind === "mon" && ballIsHidden(this.ballState, actor.id))
+      .map((actor) => actor.address));
+    if (frame?.offPage?.length) {
+      const onField = (address) => {
+        const actor = ix.actors.get(address);
+        const id = actor?.source === "sub" ? subBallId(actor.rootAddress, address)
+          : actor?.person.kind === "agent" ? monBallId(address) : null;
+        return !ballIsHidden(this.ballState, id);
+      };
+      frame.offPage = frame.offPage.filter(({ a, b }) => onField(a) && onField(b));
+    }
     const ixActors = this.interactionActors(list, spots, frame);
-    const { facing: interactionFaces, interactingVisible, links, membership } = interactionFacing(ix,
-      new Map([...ixActors].map(([address, entry]) => [address, entry.anchor])),
-      { now, planLinks: frame?.links, planGroup: resolved.group });
+    const anchors = new Map([...ixActors].filter(([, entry]) => !ballIsHidden(this.ballState, entry.ballId))
+      .map(([address, entry]) => [address, entry.anchor]));
+    const options = { now, planLinks: frame?.links, planGroup: resolved.group };
+    const relations = interactionFacing(ix, anchors, options);
+    const stagger = interactionStagger(relations.links, anchors);
+    const shifted = (address, spot) => spot && stagger.has(address) ? { ...spot, x: spot.x + stagger.get(address) } : spot;
+    for (const address of stagger.keys()) anchors.set(address, shifted(address, anchors.get(address)));
+    const { facing: interactionFaces, interactingVisible, links, membership } = stagger.size
+      ? interactionFacing(ix, anchors, options) : relations;
+    const drawSpots = stagger.size && !frame ? Object.fromEntries(list.map((p) => {
+      const spot = shifted(p.address, spots[p.address]);
+      return [p.address, { ...spot, subSpots: spot.subSpots?.map((s, i) => shifted(p.subs[i]?.address, s)) }];
+    })) : spots;
     if (frame) frame.actors = frame.actors.map((actor) => {
       const face = interactionFaces.get(actor.person?.address);
-      return face && (actor.type !== "walker" || frame.id === "arena") ? { ...actor, face } : actor;
+      return face && (actor.type !== "walker" || frame.id === "arena")
+        ? { ...actor, face, pixelOffsetX: (actor.pixelOffsetX ?? 0) + (stagger.get(actor.person.address) ?? 0) * T } : actor;
     });
     const worldWeather = resolveWorldWeather(w, { ambientSootopolis, frame, interior, sceneMap: !!sceneMap });
     const weatherAllowed = worldWeather.allowed;
@@ -1606,7 +1666,7 @@ export default class World {
     this.dialogueContext = {
       spaceId, mapKey, split: !overworldOnly, frame: !!frame, focusedAddress,
       focusedActor: localList.find((p) => p.address === focusedAddress),
-      addresses: new Set(list.map((p) => p.address)),
+      addresses: new Set(list.filter((p) => !ballHiddenAddrs.has(p.address)).map((p) => p.address)),
     };
     this.sceneMotionActive = !!scenePlan?.motionActive;
     const target = scenePlan
@@ -1620,7 +1680,6 @@ export default class World {
           trainerSpot: frame.player.anchor,
         }
       : target ? spots[target.address] : null;
-    const allowEncounters = frame?.allowEncounters ?? town.scene?.allowEncounters ?? true;
     const targetSpot = target && rawTargetSpot && target.kind === "agent" && rawTargetSpot.encounterActive && allowEncounters
       && !interactingVisible.has(target.address)
       && (ownBattle(target, rawTargetSpot, interactingVisible)
@@ -1649,13 +1708,17 @@ export default class World {
       ? []
       : this.syncTownsfolkFlies(`${spaceId}:${mapKey}`, list, spots, rayAnim, now, cx);
     const groundedPlayer = playerState && playerState.mode !== "fly" ? playerState : null;
-    const ballArrivingAddrs = this.syncBallEffects({
-      fxOn, regionList, allSpaces, spaceId, mapKey, frame, spots, player: groundedPlayer, allowEncounters, now,
-      interactionFaces, interactingVisible,
-    }, cx);
+    // Lock the actual draw geometry, including Surf offsets and staged facings, for recall.
+    if (fxOn) for (const actor of this.placedBallActors(regionList, frame, drawSpots, groundedPlayer, allowEncounters, interactionFaces, interactingVisible)) {
+      const tracked = this.ballState.prev.get(actor.id);
+      if (!tracked || !actor.spot) continue;
+      tracked.spot = actor.spot;
+      const fx = this.ballState.fx.get(actor.id);
+      if (fx?.kind === "in") fx.spot = actor.spot;
+    }
     const townsfolkArriving = new Set(townsfolkFlies.filter((f) => f.kind === "in").map((f) => f.address));
-    const flyingInAddrs = new Set([...townsfolkArriving, ...ballArrivingAddrs]);
-    this.syncEvolutionActors({ regionList, list, spots, frame, arriving: ballArrivingAddrs, animated: rayAnim });
+    const flyingInAddrs = new Set([...townsfolkArriving, ...ballHiddenAddrs]);
+    this.syncEvolutionActors({ regionList, list, spots, frame, arriving: ballHiddenAddrs, animated: rayAnim });
     const showPartner = (p) => !rayAnim || (p.evoDisplay && this.evoSkipped.get(p.address) === p.evoDisplay.token) ? worldPartner(p) : p;
     this.ensureAnimTicker(cx);
     const facing = !!(target && playerState?.mode === "idle" && !frame && !flyingInAddrs.has(target.address)
@@ -1746,7 +1809,7 @@ export default class World {
 
     // Entities sort by their feet so lower ones draw in front; flying trainer & townsfolk render above ground entities.
     const drawList = frame
-      ? frame.actors.filter((sceneActor) => !sceneActor.hidden && !ballIsArriving(this.ballState, sceneBallId(sceneActor)))
+      ? frame.actors.filter((sceneActor) => !sceneActor.hidden && !ballIsHidden(this.ballState, sceneBallId(sceneActor)))
         .map((sceneActor) => ({ kind: "scene-actor", y: sceneActor.anchor.y, sceneActor }))
       : list
         .filter((p) => p.kind !== "shell" || p.ko || !townsfolkArriving.has(p.address))
@@ -1765,9 +1828,10 @@ export default class World {
       return mood ? [{ p, mood }] : [];
     });
     this.hasDotsEmote = emotes.some(({ mood }) => mood === "dots");
-    const alignedActors = interactionFaces.size ? this.interactionActors(list, spots, frame, interactionFaces) : ixActors;
+    const alignedActors = interactionFaces.size ? this.interactionActors(list, drawSpots, frame, interactionFaces) : ixActors;
     const ixDrawn = new Map([...alignedActors].filter(([address, entry]) =>
-      !flyingInAddrs.has(address) && !ballIsArriving(this.ballState, entry.ballId)));
+      !flyingInAddrs.has(address) && !ballIsHidden(this.ballState, entry.ballId)));
+    if (this.selectedSub && !ixDrawn.has(this.selectedSub.address)) this.selectedSub = null;
     const alreadyAlerting = new Set(emotes.filter(({ mood }) => mood === "exclamation").map(({ p }) => p.address));
     const ixCues = this.syncInteractionCues(ixDrawn, membership, links, alreadyAlerting, now, cx);
 
@@ -1781,9 +1845,9 @@ export default class World {
             ? { ...item.sceneActor, person: showPartner(item.sceneActor.person) } : item.sceneActor, anim)
           : item.kind === "ball-fx"
             ? renderBallFx(X, item.fx, now, "hm")
-            : this.person(showPartner(item.p), spots[item.p.address], anim, target?.address === item.p.address && facing, groundedPlayer,
+            : this.person(showPartner(item.p), drawSpots[item.p.address], anim, target?.address === item.p.address && facing, groundedPlayer,
               allowEncounters, { ...encounters, map: town }, {
-                greetingTarget: item.p.address === greetAddress, ballArriving: ballArrivingAddrs.has(item.p.address),
+                greetingTarget: item.p.address === greetAddress, ballHidden: ballHiddenAddrs.has(item.p.address),
                 townspersonFlying: townsfolkArriving.has(item.p.address), interactionFaces, interactingVisible, look,
               })))
       .when(!!frame, (e) => e.children(this.renderSceneEffects(frame, anim)))
@@ -1792,9 +1856,9 @@ export default class World {
         (e) => e.children(this.renderFly(target, playerState, look)))
       // Draw hit targets after decorative sprites, sparkles and KO stars.
       .children(emotes.filter(({ p }) => !ixCues.has(p.address))
-        .map(({ p, mood }) => this.renderActorEmote(p, spots[p.address], mood, anim, now, overworldOnly)))
+        .map(({ p, mood }) => this.renderActorEmote(p, drawSpots[p.address], mood, anim, now, overworldOnly)))
       .children(this.renderInteractionCues(ixCues, ixDrawn))
-      .when(!!this.selectedSub, (e) => e.children(this.renderSelectedSubBubble(alignedActors, camX, camY, vw, vh, now)));
+      .when(!!this.selectedSub, (e) => e.children(this.renderSelectedSubBubble(ixDrawn, camX, camY, vw, vh, now)));
 
     const doorOpacity = this.doorFade && now < this.doorFade.until
       ? Math.max(0, Math.min(0.94, ((this.doorFade.until - now) / DOOR_FADE_MS) * 0.94))
@@ -1805,6 +1869,7 @@ export default class World {
       .child(anim ? mapEl.transition("left", { duration: 700, easing: "ease-out" }).transition("top", { duration: 700, easing: "ease-out" }) : mapEl)
       .when(!!sceneMap && !!sceneLabel, (e) => e.child(div().absolute().left(10).top(10).px(8).py(4).bg("#000000b0").border(2).border_color(P.gold)
         .child(txt(sceneLabel, { size: 13, color: P.paper, shadow: P.line }))))
+      .when(frame?.pages > 1, (e) => e.child(this.renderArenaPager(frame)))
       .when(frame?.weather === "rain", (e) => e.children(this.rain(vw, vh, anim, false)))
       .when(weatherAllowed && !this.ray && worldWeather.kind === "drought", (e) => e.children(this.drought(vw, vh, anim)))
       .when(weatherAllowed && !this.ray && worldWeather.kind === "rain", (e) => e.children(this.rain(vw, vh, anim)))
@@ -1950,15 +2015,32 @@ export default class World {
 
   renderInteractionLinks(links, actors) {
     const out = [];
-    for (const { a, b } of links) {
+    const drawn = links.filter(({ a, b }) => actors.has(a) && actors.has(b));
+    const limit = Math.max(1, Math.min(12, Math.floor(96 / drawn.length)));
+    for (const { a, b } of drawn) {
       const start = actors.get(a), end = actors.get(b);
-      if (!start || !end) continue;
-      const dots = linkDots(start.center, end.center, { limit: Math.min(12, 96 - out.length) });
+      const dots = linkDots(start.center, end.center, { limit });
       for (const { x, y } of dots) out.push(div().id(`hm-ix-link-${out.length}`).absolute()
         .left(x - 2).top(y - 2).size(4).rounded(2).bg("#f8d038d0").border(1).border_color("#30303080"));
-      if (out.length >= 96) break;
     }
     return out;
+  }
+
+  renderArenaPager(frame) {
+    const turn = (step) => (_e, cx) => {
+      this.arenaPage = (frame.page + step + frame.pages) % frame.pages;
+      cx.stop_propagation();
+      cx.notify();
+    };
+    const button = (id, label, step) => div().id(id).px(6).cursor_pointer().on_click(turn(step))
+      .child(txt(label, { size: 14, color: P.paper, shadow: P.line }));
+    return div().id("hm-arena-pages").absolute().right(8).top(8).flex().items_center().gap(4)
+      .bg(P.seaLo).border(2).border_color(P.gold)
+      .child(button("hm-arena-prev", "‹", -1))
+      .child(txt(`${frame.page + 1}/${frame.pages} · ${frame.offPage.length} off-page links`,
+        { size: 12, color: P.paper, shadow: P.line })
+        .tooltip(frame.offPage.map(({ a, b }) => `${a} ↔ ${b}`).join("\n") || "No links leave this page"))
+      .child(button("hm-arena-next", "›", 1));
   }
 
   clearInteractionCues() {
@@ -2373,7 +2455,7 @@ export default class World {
   }
 
   person(p, s, anim, greeted, playerPos, allowEncounters, encounters, {
-    greetingTarget = false, ballArriving = false, townspersonFlying = false,
+    greetingTarget = false, ballHidden = false, townspersonFlying = false,
     interactionFaces = new Map(), interactingVisible = new Set(), look,
   } = {}) {
     const X = this.X, id = `hm-${p.address}`;
@@ -2421,9 +2503,9 @@ export default class World {
     const click = p.evolving ? (_e, cx) => this.focusEvolution(p, cx) : talk;
     const monFace = interactionFaces.get(p.address) ?? monFaceAt(p, s, playerPos, !evolving && allowEncounters);
     const { left: px, top: py } = fieldSpriteBox(s, { tile: T, scale: D, presentation: fieldPresentation(p, s) });
-    if (!ballArriving) out.push(div().id(`${id}-p`).absolute().left(px).top(py).cursor_pointer().on_click(click)
+    if (!ballHidden) out.push(div().id(`${id}-p`).absolute().left(px).top(py).cursor_pointer().on_click(click)
       .child(fieldPartner(X, p, s, monFace, { id: `${id}-pi`, anim, evolving, hop: shouldHop(p, anim), look })));
-    if (p.shiny && !ballArriving && !evolving) {
+    if (p.shiny && !ballHidden && !evolving) {
       const sp = shinySparkle(X, `${id}-psp`, anim);
       if (sp) out.push(div().absolute().left(px - 2).top(py).child(sp));
     }
@@ -2433,12 +2515,11 @@ export default class World {
     // Sub-agents: placed strictly on verified walkable neighbor tiles.
     (s.subSpots ?? []).forEach((sb, i) => {
       const sub = p.subs[i];
-      if (!sub) return;
+      if (!sub || ballIsHidden(this.ballState, subBallId(p.address, sub.address))) return;
       const { left: sx, top: sy } = fieldSpriteBox(sb, { tile: T, scale: D, presentation: fieldPresentation(sub, sb) });
       const subTarget = allowEncounters ? subBattle(sub, s, i, interactingVisible) : null;
       const subFace = interactionFaces.get(sub.address) ?? subFaceAt(s, sb, subTarget, playerPos, allowEncounters);
-      const subArriving = ballIsArriving(this.ballState, subBallId(p.address, sub.address));
-      if (!subArriving) out.push(div().id(`${id}-s${i}`).absolute().left(sx).top(sy).cursor_pointer()
+      out.push(div().id(`${id}-s${i}`).absolute().left(sx).top(sy).cursor_pointer()
         .tooltip(`${sub.name || shortSubId(sub)} · ${sub.status}\nClick for actions (open pane, reply, stop)`)
         .on_mouse_down("left", (_e, c) => c?.stop_propagation?.())
         .on_click((_e, c) => {
@@ -2448,19 +2529,19 @@ export default class World {
           c?.notify?.();
         })
         .child(fieldPartner(X, sub, sb, subFace, { id: `${id}-si${i}`, anim, hop: anim && sub.status === "working" ? "fast" : false, look })));
-      if (sub.shiny && !subArriving) {
+      if (sub.shiny) {
         const ssp = shinySparkle(X, `${id}-ssp${i}`, anim);
         if (ssp) out.push(div().absolute().left(sx - 2).top(sy).child(ssp));
       }
       if (subTarget) out.push(...this.renderWildAttack(sub, sb, subTarget, anim, `${id}-s${i}`, encounters));
     });
     const sp = X.art.effects.sparkle;
-    if (!ballArriving && !evolving && p.status === "done" && sp) {
+    if (!ballHidden && !evolving && p.status === "done" && sp) {
       out.push(div().absolute().left(px + 18 * D).top(py + 4).child(flick(X, sp.file, sp.fw, sp.fh, sp.frames, 2, anim ? 3 : null, 500, `${id}-sp`)));
     }
     // A nameplate under the focused Pokémon (shifted below wildSpot if the opponent is directly underneath).
     const nameY = wildActive && s.wildSpot.y > s.y && Math.abs(s.wildSpot.x - s.x) <= 1 ? s.wildSpot.y : s.y;
-    if (p.focused && !ballArriving) out.push(div().absolute().left(px - 32).w(32 * D + 64).top((nameY + 1) * T + 2).flex().justify_center()
+    if (p.focused && !ballHidden) out.push(div().absolute().left(px - 32).w(32 * D + 64).top((nameY + 1) * T + 2).flex().justify_center()
       .child(div().px(4).bg("#000000a0").child(txt(clip(upper(p.tabName || p.name), 14), { size: 12, color: P.paper, shadow: "#000000" }))));
     return div().absolute().left(0).top(0).children(out);
   }

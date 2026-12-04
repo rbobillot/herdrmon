@@ -267,6 +267,7 @@ export function mergeParentSubagents(parent, terminalChildren = [], hookRecords 
       cwd: parent.cwd ?? null,
       labels: {},
       startedAt: rec.startedAt ?? null,
+      updatedAt: rec.updatedAt ?? null,
       finishedAt: rec.finishedAt ?? null,
       transcriptPath: rec.transcriptPath ?? null,
       model: String(rec.model || ""),
