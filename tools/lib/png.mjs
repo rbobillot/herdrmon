@@ -129,6 +129,13 @@ export function keyOut(img, rgb) {
   return img;
 }
 
+export function whiten(img) {
+  for (let i = 0; i < img.data.length; i += 4) {
+    if (img.data[i + 3]) img.data.fill(0xf8, i, i + 3);
+  }
+  return img;
+}
+
 export function blit(dst, src, dx, dy) {
   for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) {
     const tx = dx + x, ty = dy + y;
@@ -138,6 +145,29 @@ export function blit(dst, src, dx, dy) {
     dst.data.set(src.data.subarray(s, s + 4), (ty * dst.w + tx) * 4);
   }
   return dst;
+}
+
+// Standard walking sheets mirror left into right. Short sheets may declare their own poses.
+export function walkerSheet(img, frameW, frameH, faces, key) {
+  const frames = Math.floor(img.w / frameW), mirrors = new Map(), faceCols = {};
+  const mirror = (index) => {
+    if (!mirrors.has(index)) mirrors.set(index, frames + mirrors.size);
+    return mirrors.get(index);
+  };
+  if (faces) {
+    for (const [face, spec] of Object.entries(faces)) {
+      const flip = spec?.[0] === "flip", indices = flip ? spec.slice(1) : spec;
+      if (!Array.isArray(indices) || !indices.length || indices.length > 3
+        || indices.some((i) => !Number.isInteger(i) || i < 0 || i >= frames)) {
+        throw new Error(`invalid walker frames for ${key}.${face}`);
+      }
+      faceCols[face] = flip ? indices.map(mirror) : [...indices];
+    }
+  } else if (frames >= 9) [2, 7, 8].forEach(mirror);
+  const cols = frames + mirrors.size, sheet = blank(frameW * cols, frameH);
+  blit(sheet, img, 0, 0);
+  for (const [src, dest] of mirrors) blit(sheet, flipX(crop(img, src * frameW, 0, frameW, frameH)), dest * frameW, 0);
+  return { sheet, frames, ...(faces ? { cols, faces: faceCols } : {}) };
 }
 
 // JASC-PAL text palettes (the decomp's .pal files) → [[r, g, b], ...]

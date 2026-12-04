@@ -119,8 +119,11 @@ Top to bottom:
   (`herdrmon.scene`, `herdrmon.activity`, `herdrmon.interaction`) and specific title/name words.
   Ordinary working/done/blocked/idle agents remain in their assigned town; specific signals select
   eight baked maps (Route 117, Gym, Center, Rest House, Lab, Mart, Arena, Sootopolis). Use
-  `hc label <terminal> herdrmon.scene=gym`; interaction labels are
-  `challenge:<group>` / `arbitrate:<group>`. `sceneTransitionMode()` reserves Fly for outdoor map
+  `hc label <terminal> herdrmon.scene=gym`; interaction labels are `propose:<group>`,
+  `challenge:<group>`, and `arbitrate:<group>`. Two duelists and one real arbiter stage Legends;
+  larger fleets or proposer/challenger siblings with an orchestrator stage Battle Arena.
+  Optional agent hooks can also show recent `hc send` activity for 30 seconds; they record the
+  sender, target, and time, never the command or message. `sceneTransitionMode()` reserves Fly for outdoor map
   changes; interiors use a brief fade followed by a collision-checked run from the baked entrance
   instead of flying indoors. Edition-driven choreography co-renders the
   verified Gym Leader face-off, Center machine cues, House rest/roam paths, all Arena participants,
@@ -132,9 +135,11 @@ Top to bottom:
   sailor runs docker/kubectl/ssh, a cameraman git/lazygit, Nurse Joy any `doctor`.
 - **Weather**, from every agent of every space: 2+ blocked is Kyogre's rain (blue wash, falling
   drops, Kyogre bottom-right); 3+ working is Groudon's drought (orange wash pulsing over 2.4 s,
-  Groudon top-right). When the last agent stops working and nobody waits, **Rayquaza** flies across
-  the sky, right to left over 6.5 s with a slow bob, and the message box says
-  `RAYQUAZA flew across the sky. The weather cleared!`.
+  Groudon top-right). **Rayquaza** flies across visible town or Sanctuary skies about 1–2 times
+  per visible hour, clears the weather overlay briefly, and can be shiny. It glides right to left
+  over 6.5 s, or appears centered when motion is disabled. `herdrmon.rayquaza` summons it manually;
+  the optional **Rayquaza after work** toggle in **TOOLS** adds a flyover after the last agent
+  stops working with nobody blocked.
 - **Sanctuary**: Route 117 map art and walk grid place the full regional herd without collisions,
   spilling dense herds into additional real-map pastures. It adds All/Blocked/Working filters,
   None/Space/Town grouping, arrows/Home/End keyboard navigation, battles/facing, KO Pokémon,

@@ -5,6 +5,7 @@ import {
   faceToward,
   isWalkTile,
   keyOf,
+  nearbyWalkable,
   reserveAnchor,
   reserveZone,
 } from "./field.js";
@@ -197,9 +198,30 @@ function actor(id, person, anchor, face, extra = {}) {
   };
 }
 
+function placeSceneSubs(map, focusedPerson, origin, targetAnchor, used) {
+  const subs = (focusedPerson?.subs ?? []).slice(0, 8);
+  if (!subs.length) return [];
+  const walkSet = new Set((map.walk ?? []).map(([x, y]) => keyOf(x, y)));
+  const coords = nearbyWalkable(walkSet, origin.x, origin.y, used, used, subs.length, 4);
+  return coords.map(([x, y], index) => {
+    const sub = subs[index];
+    const anchor = { x, y };
+    used.add(keyOf(x, y));
+    return actor(`sub-${sub.address}`, sub, anchor, faceToward(x, y, targetAnchor.x, targetAnchor.y), {
+      type: "pokemon",
+      sprite: sub.species,
+      subParent: focusedPerson.address,
+      hop: sub.status === "working" ? "fast" : false,
+    });
+  });
+}
+
 function planGym(resolved, map, geometry, focusedPerson, townInfo) {
   const { leader, partner, player, entrance } = geometry.anchors;
   if (!leader || !partner || !player || !entrance || !focusedPerson) return null;
+  const used = new Set();
+  for (const a of [leader, partner, player, entrance]) used.add(keyOf(a.x, a.y));
+  const subActors = placeSceneSubs(map, focusedPerson, partner, leader, used);
   return completePlan({
     id: "gym",
     cue: resolved.cue ?? "verification",
@@ -214,6 +236,7 @@ function planGym(resolved, map, geometry, focusedPerson, townInfo) {
         sprite: townInfo?.leader ?? "roxanne",
         visualOffset: geometry.visualOffsets.leader ?? [0, 0],
       }),
+      ...subActors,
     ],
     player: {
       id: "scene-player",
@@ -234,6 +257,9 @@ function planCenter(resolved, map, geometry, focusedPerson) {
   const { nurse, partner, player, entrance } = geometry.anchors;
   const machine = geometry.effects.machineBalls;
   if (!nurse || !partner || !player || !entrance || !machine || !focusedPerson) return null;
+  const used = new Set();
+  for (const a of [nurse, partner, player, entrance]) used.add(keyOf(a.x, a.y));
+  const subActors = placeSceneSubs(map, focusedPerson, partner, nurse, used);
   return completePlan({
     id: "center",
     cue: resolved.cue ?? "recovery",
@@ -248,6 +274,7 @@ function planCenter(resolved, map, geometry, focusedPerson) {
         sprite: "nurse",
         visualOffset: geometry.visualOffsets.nurse ?? [0, 0],
       }),
+      ...subActors,
     ],
     player: {
       id: "scene-player",
@@ -329,6 +356,7 @@ function planHouse(resolved, map, geometry, focusedPerson) {
       {
         type: "pokemon",
         sprite: sub.species,
+        subParent: focusedPerson.address,
         mode: resting ? "rest" : roaming ? "roam" : "stand",
         path: path ?? [{ ...anchor }],
       },
@@ -354,49 +382,81 @@ function planHouse(resolved, map, geometry, focusedPerson) {
   }, map);
 }
 
+// Match connected opponents before assigning rows. A fleet may have more edges than pairs.
+function arenaOrder(left, right, links) {
+  const leftIds = new Set(left.map((a) => a.address));
+  const rightById = new Map(right.map((a) => [a.address, a]));
+  const adjacent = new Map(left.map((a) => [a.address, []]));
+  for (const { a, b } of links ?? []) {
+    if (leftIds.has(a) && rightById.has(b)) adjacent.get(a).push(b);
+    if (leftIds.has(b) && rightById.has(a)) adjacent.get(b).push(a);
+  }
+  const owner = new Map();
+  const match = (from, seen) => {
+    for (const to of adjacent.get(from)) {
+      if (seen.has(to)) continue;
+      seen.add(to);
+      if (!owner.has(to) || match(owner.get(to), seen)) { owner.set(to, from); return true; }
+    }
+    return false;
+  };
+  for (const { address } of left) match(address, new Set());
+  const byLeft = new Map([...owner].map(([to, from]) => [from, rightById.get(to)]));
+  const matched = left.filter((a) => byLeft.has(a.address));
+  return {
+    left: [...matched, ...left.filter((a) => !byLeft.has(a.address))],
+    right: [...matched.map((a) => byLeft.get(a.address)), ...right.filter((a) => !owner.has(a.address))],
+    pairCount: matched.length || Math.min(left.length, right.length),
+  };
+}
+
 function planArena(resolved, map, geometry, focusedPerson) {
   if (!resolved?.focusedRoot || !geometry.zones.focused || !geometry.zones.opposing
     || !geometry.zones.neutral || !geometry.zones.player || !geometry.anchors.entrance) return null;
-  const focusedSide = resolved.challengers.filter((entry) => entry.rootAddress === resolved.focusedRoot);
-  const opposing = resolved.challengers.filter((entry) => entry.rootAddress !== resolved.focusedRoot);
-  if (!focusedSide.length || !opposing.length) return null;
-  const used = new Set();
-  const focusedSpots = reserveZone(map, geometry.zones.focused, focusedSide.length, used);
-  const opposingSpots = reserveZone(map, geometry.zones.opposing, opposing.length, used);
-  const neutralSpots = reserveZone(map, geometry.zones.neutral, resolved.arbitrators.length, used);
+  const sides = resolved.sides;
+  if (!sides?.left?.length || !sides.right?.length || !Array.isArray(sides.neutral)
+    || sides.left.length > geometry.zones.focused.length || sides.right.length > geometry.zones.opposing.length) return null;
+  const { neutral, referee } = sides;
+  const center = referee ? [...neutral, referee] : neutral;
+  if (center.length > geometry.zones.neutral.length) return null;
+  const { left, right, pairCount } = arenaOrder(sides.left, sides.right, resolved.links);
+  const used = new Set([keyOf(geometry.anchors.entrance.x, geometry.anchors.entrance.y)]);
+  const focusedSpots = [], opposingSpots = [];
+  const lz = geometry.zones.focused.filter((tile) => isWalkTile(map, tile));
+  const rz = geometry.zones.opposing.filter((tile) => isWalkTile(map, tile));
+  const free = (a) => !used.has(keyOf(a.x, a.y));
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    const l = lz.find((a) => free(a) && rz.some((b) => b.y === a.y && b.x !== a.x && free(b)));
+    if (!l) break;
+    const r = rz.find((b) => b.y === l.y && b.x !== l.x && free(b));
+    focusedSpots.push(reserveAnchor(map, l, used));
+    opposingSpots.push(reserveAnchor(map, r, used));
+  }
+  const lRest = reserveZone(map, lz, left.length - focusedSpots.length, used);
+  const rRest = reserveZone(map, rz, right.length - opposingSpots.length, used);
+  const neutralSpots = reserveZone(map, geometry.zones.neutral, center.length, used);
   const playerAnchor = reserveZone(map, geometry.zones.player, 1, used)?.[0];
-  if (!focusedSpots || !opposingSpots || !neutralSpots || !playerAnchor) return null;
-  const actors = [
-    ...focusedSide.map((entry, index) => actor(`challenger-${entry.address}`, entry.person, focusedSpots[index], "right", {
-      type: "pokemon",
-      sprite: entry.person.species,
-      role: "challenge",
-      side: "focused",
-      source: entry.source,
-      scale: 1,
-    })),
-    ...opposing.map((entry, index) => actor(`challenger-${entry.address}`, entry.person, opposingSpots[index], "left", {
-      type: "pokemon",
-      sprite: entry.person.species,
-      role: "challenge",
-      side: "opposing",
-      source: entry.source,
-      scale: 1,
-    })),
-    ...resolved.arbitrators.map((entry, index) => actor(`arbitrator-${entry.address}`, entry.person, neutralSpots[index], "down", {
-      type: "pokemon",
-      sprite: entry.person.species,
-      role: "arbitrate",
-      side: "neutral",
-      source: entry.source,
-      scale: 1,
-    })),
-  ];
+  if (!lRest || !rRest || !neutralSpots || !playerAnchor) return null;
+  focusedSpots.push(...lRest);
+  opposingSpots.push(...rRest);
+  const place = (entries, anchors, face, side) => entries.map((entry, i) => actor(
+    `${entry.role ?? "talk"}-${entry.address}`, entry.person, anchors[i], face, {
+      type: entry.person.kind === "shell" ? "walker" : "pokemon",
+      sprite: entry.person.kind === "shell" ? entry.person.trainer : entry.person.species, role: entry.role ?? "talk", side,
+      source: entry.source, scale: 1, subParent: entry.source === "sub" ? entry.rootAddress : null,
+    },
+  ));
+  const duelSpots = [...focusedSpots.slice(0, pairCount), ...opposingSpots.slice(0, pairCount)];
+  const mean = (axis) => Math.round(duelSpots.reduce((sum, a) => sum + a[axis], 0) / duelSpots.length);
   return completePlan({
     id: "arena",
     cue: "challenge",
     entrance: { ...geometry.anchors.entrance },
-    actors,
+    actors: [
+      ...place(left, focusedSpots, "right", "focused"),
+      ...place(right, opposingSpots, "left", "opposing"),
+      ...place(center, neutralSpots, "down", "neutral"),
+    ],
     player: {
       id: "scene-player",
       person: focusedPerson,
@@ -405,7 +465,8 @@ function planArena(resolved, map, geometry, focusedPerson) {
       footprint: [1, 1],
     },
     effects: [],
-    cameraTile: { x: Math.round((focusedSpots[0].x + opposingSpots[0].x) / 2), y: focusedSpots[0].y },
+    links: resolved.links,
+    cameraTile: { x: mean("x"), y: mean("y") },
     allowEncounters: geometry.allowEncounters,
     motionActive: false,
     suppressWeather: false,
@@ -418,22 +479,23 @@ function planLegends(resolved, map, geometry, focusedPerson) {
     || !groudon || !rayquaza || !kyogre || !observer) return null;
   const [first, second] = resolved.challengers;
   const official = resolved.arbitrators[0];
+  const subParentOf = (entry) => entry.source === "sub" ? entry.rootAddress : null;
   return completePlan({
     id: "legends",
     cue: "arbitration",
     actors: [
-      actor(`legend-${first.address}`, first.person, groudon, "right", {
-        type: "walker", sprite: "groudon", role: "challenge",
+      actor(`legend-${first.address}`, first.person, groudon, faceToward(groudon.x, groudon.y, kyogre.x, kyogre.y), {
+        type: "walker", sprite: "groudon", role: first.role, animate: true, subParent: subParentOf(first),
         terrain: "ground", phase: "duel",
         footprint: geometry.footprints.groudon ?? [2, 2],
       }),
       actor(`legend-${official.address}`, official.person, rayquaza, "down", {
-        type: "walker", sprite: "rayquaza", role: "arbitrate",
+        type: "walker", sprite: "rayquaza", role: "arbitrate", subParent: subParentOf(official),
         terrain: "air", phase: "ray",
         footprint: geometry.footprints.rayquaza ?? [4, 4],
       }),
-      actor(`legend-${second.address}`, second.person, kyogre, "left", {
-        type: "walker", sprite: "kyogre", role: "challenge",
+      actor(`legend-${second.address}`, second.person, kyogre, faceToward(kyogre.x, kyogre.y, groudon.x, groudon.y), {
+        type: "walker", sprite: "kyogre", role: second.role, animate: true, subParent: subParentOf(second),
         terrain: "water", phase: "duel",
         footprint: geometry.footprints.kyogre ?? [2, 2],
         visualOffset: geometry.visualOffsets.kyogre ?? [0, 0],
@@ -449,6 +511,7 @@ function planLegends(resolved, map, geometry, focusedPerson) {
       phase: "duel",
     },
     effects: [],
+    links: resolved.links,
     cameraTile: { x: 31, y: 41 },
     allowEncounters: geometry.allowEncounters,
     motionActive: true,
@@ -477,7 +540,7 @@ export function sceneFrame(plan, tick = 0, animated = true, { forceRay = false }
     const face = next && (next.x !== anchor.x || next.y !== anchor.y)
       ? faceToward(anchor.x, anchor.y, next.x, next.y)
       : entry.face;
-    const pixelOffsetX = plan.id === "legends" && !rayActive
+    const pixelOffsetX = animated && plan.id === "legends" && !rayActive
       ? entry.sprite === "groudon" && legendsPhase === 4 ? 8
         : entry.sprite === "kyogre" && legendsPhase === 9 ? -8
           : 0

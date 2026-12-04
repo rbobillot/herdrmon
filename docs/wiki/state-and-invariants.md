@@ -8,6 +8,8 @@
 |---|---|---|
 | `herdrmon.levels` | `{ [address]: number }` | Written exclusively by `World.observe()` (`START_LEVEL = 5`, +1 per `working → done \| idle`). |
 | `herdrmon.partners` | `{ [programKey]: { kind: "mon", species, evolve? } \| { kind: "custom", file, name } }` | Custom per-agent sprites set in `Sprites`. |
+| `herdrmon.evolving` | `{ version: 1, entries: { [address]: { from, to, fromLevel, partnerKey, lineKey, at, cancelledAt? } } }` \| `null` | Short-lived tokens. World publishes before updating levels, records cancellation, and prunes expiry. `cast()` accepts only identity- and level-matched entries and does not write state. |
+| `herdrmon.everstone` | `{ version: 1, entries: { [address]: { species, partnerKey, lineKey, evolve: false, at } } }` \| `null` | Persistent per-terminal cancellation; Sprites clears affected entries when changing, toggling, or resetting a partner. |
 | `herdrmon.towns` | `{ [spaceId]: townKey }` | Stable town assignments managed by `towns()` / `assignTowns()`. |
 | `herdrmon.shut` | `string[]` | Collapsed worktree group keys (`w:<id>` or `g:<repo>`). |
 | `herdrmon.pinned` | `string[]` | Pinned space/repo keys shown first regardless of sort mode. |
@@ -33,7 +35,11 @@
 | `herdrmon.fontPixelSize` | `number` (default `13`, range `10..24`) | Base pixel display font size scaled from the stable 16 px authored design size across `txt()`. |
 | `herdrmon.fontUi` | `string` (default `"JetBrains Mono"`) | UI font for spaces, tabs, menus, track lists, and settings. |
 | `herdrmon.fontUiSize` | `number` (default `10`, range `9..20`) | Base UI font size scaled from the stable 12 px authored design size across sidebar, bar, and menus. |
-| `herdrmon.shinyOdds` | `number` (default `128`) | Optional override for `isShiny()` odds (`<= 0` disables shinies, `1` makes all shiny). |
+| `herdrmon.shinyOdds` | `number` (default `128`) | Live PID shininess odds; `0` hides shinies without stopping rolls, `1` makes every PID shiny. Tools cycles `128 → 8192 → 0`. |
+| `herdrmon.rolls` | `{ version: 1, salt, migrated, entries, wild: { minute, by } }` | Bar owns the rolls in every pane mode; `reconcileRolls()` updates entries and wild rolls, and `flySky()` may initialize salt before its first flight. `entries` holds `{ pid, ball, space, at, frame }` (the `ball` field may be absent on older saves) or `{ legacy: true, shiny, at, space? }`; `wild.by` holds `{ pid, draw16, spaceKey, frame }` separately. Salt is private and may be zero. |
+| `herdrmon.rngReport` | `{ tid, frame, seed, at, announce }` | Bar's latest public RNG sample; sampled on command or when opening Options. World displays announced samples for a short window; while World is hidden, Bar sends a toast. |
+| `herdrmon.skyFlight` | `{ token, at, pid, frame, spaceKey, weatherKind }` | Last transient Rayquaza flyover, written only by Bar. World and Sanctuary accept it once within 2.5 seconds and never replay a token older than the view. |
+| `herdrmon.rayquazaAfterWork` | `boolean` (default `false`) | Optional Tools preference for an additional flyover when the last regional agent stops working and none are blocked. |
 | `herdrmon.music` | `{ playing, n, at, since, vol, muted }` | Clock-based playback state shared across all roles. |
 | `herdrmon.emu` | `{ terminal, rom, name, system, overlayId, mode, muted, speed, paused }` \| `null` | Active `herdrmon-emu` session (`emu.js`), synced with `.status.json` and `hc get herdrmon-emu --json`. |
 | `herdrmon.emuRecent` | `Array<{ path, name, system, at }>` | Up to 10 recently launched absolute ROM paths shown in the Emulator dialog. |
@@ -42,6 +48,7 @@
 | `herdrmon.emuRestore` | `{ paneMode, anim }` \| `null` | Snapshot of `paneMode()` and `herdrmon.animations` before window-mode emulation hides panes and pauses overworld animations; restored on stop or `dockToTab()`. |
 | `herdrmon.flyDestination` | `{ kind: "sootopolis", spaceId, at }` \| `null` | Transient ambient Sootopolis City Fly visit scoped to `spaceId`; cleared when flying to or selecting another space/town. |
 | `herdrmon.sootopolisDemo` | `{ action: "play", token, restorePaneMode }` \| `null` | One-shot playable Sootopolis demo trigger (`options.js` / `herdrmon.sootopolis_demo`); `World` records `ignoredDemoToken` on `init()` so stale startup tokens never auto-play and cancels timers via `sootopolisDemoGen`. |
+| `herdrmon.evolutionDemo` | `{ action: "play", token, restorePaneMode }` \| `null` | Options starts a deterministic fixture in World. `ignoredEvoDemoToken` prevents startup replay. World clears its command on expiry; fixture playback does not read or write levels, partners, everstones, or live evolution tokens. |
 
 ### Other Local Storage
 
@@ -51,6 +58,7 @@
   per-checkout/per-repository maps are pruned with the same 200-entry stale-cache policy while all
   currently referenced checkouts survive.
 - `localStorage["herdrmon.sections"]`: `{ team, folk, spaces }` collapsed state in `Party`.
+- `sessionStorage["herdrmon.greeted"]`: `{ v: 1, known: string[], greeted: string[] }` in World, with a module-memory fallback if session storage is unavailable. The synchronous merge survives a layout reload, but process exit clears it. `known` tracks the regional cast with at most 512 stale, non-live addresses from ready machines; live addresses and addresses on non-ready machines are never evicted. `greeted` retains actual greeting addresses for the entire session. Neither list stores terminal text.
 - `<herdr-home>/herdrmon/sprites/`: User-uploaded custom sprite images.
 - `<herdr-home>/herdrmon/music/`: User soundtrack audio files and `<edition>.json` index (preserved across layout updates).
 - `<herdr-home>/herdrmon/bin/`: Optional compiled `herdrmon-emu` binary installed by `tools/install.sh --emulator`.
@@ -58,13 +66,44 @@
 
 ## Runtime Invariants & Gotchas
 
-- **QuickJS step budget in `herdr-app check`:** `herdr-app check mods/herdrmon` renders every one of the 18 role roots synchronously in a tight QuickJS step budget. Stable `hm-check-role-<name>` wrappers prove the inventory, while heavy roles use compact `checking()` fixtures; never remove a role merely to recover budget. `Sprites.filteredMons()` remains memoized and renders at most `4` check cards.
-- **Focused `blocked` alert acknowledgment (`blocked-seen.js`):** Matching Herdr's `seen` semantics for `"done"`, `cast()` and `effectiveSpaces()` (`model.js`) mark a `"blocked"` `(address, seq, since)` turn as seen (`"idle"`) when that agent is focused or refocused (or clicked via `hm-wait`), preventing stale `"1 needs you!"` / `!` alerts after `Ctrl-C` interrupts while preserving background `"blocked"` alerts until looked at or superseded by a new `seq`.
-- **`checking()` guards:** Never spawn background `cx.timer`, `cx.spawn`, `gitStore.subscribe`, `music.loadIndex`, or `nextCommand()` loops when `checking()` is true.
-- **`demo: true` parity:** Roles with `demo: true` (`bar`, `party-head`, `party`, `pane`, `world`, `fly`, `sanctuary`, `emulator`, `emu-bar`) must never leak real user spaces, Git paths, or terminals, execute background Git/terminal reads, or mutate `herdrmon.levels` / `herdrmon.recent`. A validated `world.props.demoScene` may select a static cloned Gym/Center/House/Arena/Legends cast; it must remain timer-free and never read or write terminal labels. `tools/screenshots.sh` opens panels only on an isolated temporary fixture repository.
+- `<herdr-home>/herdrmon-subagents/<terminal>/<subagent>.json`: Per-terminal, per-subagent state written atomically by `tools/subagents-hook.mjs` (and its `tools/cursor-subagents-hook.mjs` compat wrapper) for Cursor, Claude Code, Codex, OpenCode, or custom agent hooks (`$HC_TERMINAL_ID` scoped) and watched by `subagentsStore` (`subagents.js`). See [Subagents & Agent Hook Integration](cursor-and-subagents.md) for the full contract and tracked follow-ups ([#95](https://github.com/rbobillot/herdrmon/issues/95), [#96](https://github.com/rbobillot/herdrmon/issues/96)).
+- `<herdr-home>/herdrmon-talk/<safeTermId>/<eventId>.json`: Atomic metadata-only `hc send`
+  observations; subagent lifecycle handlers never mutate this directory. One shared expiry timer
+  invalidates the earliest 30-second edge even in a quiet view; closing the last subscriber
+  cancels both folder watches and the timer. `World` uses a separate bounded 1.2-second wake
+  for its entry `!` cues. Check/demo start neither path.
+- **QuickJS step budget in `herdr-app check`:** `herdr-app check mods/herdrmon` renders every one of the 19 role roots synchronously in a tight QuickJS step budget. Stable `hm-check-role-<name>` wrappers prove the inventory, while heavy roles use compact `checking()` fixtures; never remove a role merely to recover budget. `Sprites.filteredMons()` remains memoized and renders at most `4` check cards.
+- **Focused `blocked` alert acknowledgment (`blocked-seen.js`):** `cast()` and `effectiveSpaces()` (`model.js`) mark a `"blocked"` `(address, seq, since)` turn as seen (`"idle"`) when that agent is focused or refocused (or clicked via `hm-wait`). This prevents stale `"1 needs you!"` / `!` alerts after `Ctrl-C` while preserving background alerts. `cast()` also carries the unmasked `rawStatus` so dialogue and `Reply.send()` know when `hc send --force` is required.
+- **`checking()` guards:** Never spawn background `cx.timer`, `cx.spawn`, `gitStore.subscribe`, `subagentsStore.subscribe`, `music.loadIndex`, or `nextCommand()` loops when `checking()` is true.
+- **Evolution wakes:** `evolution.js` is host- and clock-free. World uses `evoNextDelay()` and includes a final expiry redraw. Visible Team, pane headers, and Sanctuary keep one cancelable `syncEvolutionWake()` per view (flash/reveal/expiry boundaries for compact views; frame deadlines for Sanctuary). Animation-off and `demo: true`/check paths do not schedule evolution wakes or write evolution state. The interactive Options preview is a separate live-World command with a local clock.
+- **`demo: true` parity:** Roles with `demo: true` (`bar`, `party-head`, `party`, `pane`, `world`, `fly`, `sanctuary`, `options`, `emulator`, `emu-bar`) must never leak real user spaces, Git paths, or terminals, execute background Git/terminal reads, or mutate `herdrmon.levels` / `herdrmon.recent`. The Emerald RNG starts no timers and reads/writes no live roll state in demo/check mode; the Trainer Card shows one fixed sample. A validated `world.props.demoScene` may select a static cloned Gym/Center/House/Arena/Legends cast; it must remain timer-free and never read or write terminal labels. `tools/screenshots.sh` opens panels only on an isolated temporary fixture repository.
+- **Roll migration and pruning:** Before its first PID batch, Bar snapshots pre-upgrade levels and
+  the old shiny-odds rule. If odds were explicitly configured, it freezes the old address-hash
+  result for current terminal Pokémon and existing level addresses. Unset odds disabled the old
+  hash, so they create no legacy entries. The one-time `migrated` flag stops new level writes from
+  triggering migration. A synchronous read–merge–write flushes only when data changes. The
+  512-entry cap evicts the oldest unprotected stale entries; confirmed live keys and entries
+  on loading/unavailable machines survive even when they exceed the cap. Wild minute buckets
+  advance only if a working Pokémon needs a draw, after all new PID and ball draws in that batch.
+- **Surf is render-local:** `waterWild` does not add a roll key, extra draw, persistence field or
+  timer. World and Sanctuary use the shared species draw and PID; only the opponent tile
+  determines which pool is indexed. Evolution pins keep `{ x, y, terrain, presentation, token }`
+  in view memory, not shared state, and rederive the wet presentation at reveal. Water
+  arrivals for shells reuse the existing World arrival ticker and greeting gate.
+- **Ball effects are render-local:** World and Sanctuary use `balls.js` and the same `readyMachinesOf()` helper as shell greetings. Stable keys are `mon:<addr>`, `sub:<parent>:<subAddr>`, and `ko:<addr>`; placement indices never identify effects. If Bar is absent or the actor has no `spaceKey`, a visible newcomer uses a fallback after `BALL_WAIT_MS` (320 ms) and locks it in `ballState.prev` for that appearance; no role writes that fallback to shared rolls. Hidden, disabled, check and demo views clear ball state. Timers run only while existing travel or ball work needs another frame; the Sanctuary's separate 900 ms flight expiry wakeup stays in place.
+- **Flyover state:** `rayquaza.js` is host-free. Bar holds the countdown and updates its work-state
+  baseline even with the after-work setting off or no eligible sky. Ineligible ticks spend no sky
+  RNG draws. Hidden intervals are discarded and clock deltas clamp to 0–1,000 ms on active ticks.
+  Published flights block additional starts for the seven-second display plus the 2.5-second
+  acceptance window. View callbacks check the accepted token before advancing or clearing it;
+  shiny state and announcement are snapshotted together. Static demo/check never consume live
+  flights or schedule them; screenshot commands stage view-local fixtures without shared writes.
 - **Appearance compatibility:** Keep persisted `herdrmon.trainerColor` values as `"green" | "red" | "blue"` because baked trainer sprite keys use those names; `appearance.js` owns their Emerald/Ruby/Sapphire labels and chrome colors. Explicit saved font family/size preferences remain authoritative, while missing/null values receive the current Silkscreen 15/13 and JetBrains Mono 10 defaults.
-- **Cross-space observer state:** `World.render()` casts only the focused space. Do not prune `prev`, `prevKind`, `speech`, shell maps, or dismissed bubbles against that focused list: doing so loses level-up, KO, reply, and shell-result continuity in other open spaces. The release audit found no safe focused-list bound and intentionally left these maps unchanged.
+- **Cross-space observer state:** `World.render()` observes only the focused space. Do not prune `prev`, `prevKind`, `speech`, or the tracked `shellState` against the current map: doing so loses level-up, KO, reply, and shell-result continuity in other open spaces.
 - **Hidden-pane terminal reads:** While `"middle"` is hidden, `World.pollSpeech()` reads up to 160 lines per non-idle agent and `World.pollShells()` reads up to 80 lines per tracked shell command. `Reply.send()` captures the up-to-40-line shell baseline described above.
+- **Dialogue scope and focus:** `World` snapshots speech, `rawStatus`, shell runs and outcomes before a sprite click selects the terminal. The pending intent waits for its own facing arrival; it and open dialogue are cleared when their actor/map/selection becomes stale, panes reopen, or a scripted scene takes over. The `dialogueFocus` handle exists only at runtime, is tracked only on `#hm-dialogue`, and handles unmodified GPUI keys only while focused. Only a user-initiated sprite arrival may defer focus (`20 ms`); passive facing/queue entries never take it. `B`/`Esc` restores the prior terminal for actor conversations when the box held focus. A mouse reply uses the choice's window-space bounds; keyboard reply uses the popup's default position.
+- **Programmatic dialogue:** `World.showDialogue(spec, cx)` replaces the current entry; `enqueueDialogue(spec, cx)` queues a passive FIFO entry; `closeDialogue(cx)` clears it. A spec has `text`, optional `target`, `choices` (e.g. `DEFAULT_CHOICES`), `expiresAt`, and `allowInSplit` (default `false`). A scripted scene still takes priority in live mode. The queue is render-local, not persisted. Transient non-demo notices resume with only the portion of their display interval that overlapped the dialogue added back. Demo actor clicks use `demoSelectedAddr`. Default demo and check never use greeting storage, timers, or terminal reads; `demo: true, demoGreet: true` opts into one static greeting fixture.
+- **Greeting baselines and prompt watch:** `syncGreetings()` silently absorbs addresses when a machine first becomes ready, recovers, or World returns to visibility. Local readiness uses a nonempty `spaces()` result or no machines still loading; remote readiness uses `machines().layout === "ready"` for the address prefix. Tracking across all spaces prevents selection switches from looking like arrivals. A pending welcome expires after six seconds or is dropped on a space/map/scene/visibility change or competing talk. `watchGreeting()` samples the last four non-empty terminal lines after 250 ms and at 450 ms intervals (at most ten samples), preferring `terminalRows()` and using `hc read --lines 12 --json` only without an attached view. A text change dismisses the passive box; only an explicit click on the text takes dialogue focus.
 - **Keep-alive utility panels:** Herdr's `files` / `changes` mods may continue scanning after their
   first open even when `utility-panel` is hidden; Changes can mutate Git when its add/commit
   actions are clicked. Their top-bar controls default off and may disappear responsively, but
@@ -77,9 +116,12 @@
   labels are read from `terminals()[].labels` and capped in `model.js`. Explicit
   `herdrmon.activity=idle|rest|sleep` selects House, but title-only `idle` does not. Exact
   interaction cardinality and focused-root ownership prevent stale or ambiguous groups from
-  selecting Arena/Legends.
+  selecting Arena/Legends. A real arbiter is distinct from a synthetic parent referee; an
+  active local pair stays in Town instead of losing one actor to inferred solo activity.
 - **Scene animation and collision contract:** Ordinary actor/effect bases come from generated
-  `map.walk`; explicitly terrain-native actors and the scene player come from compiled
+  `map.walk` or the separate `map.surf` graph; visiting trainer paths never use `surfSet`.
+  Shore reservations commit only when dry approaches, party tiles and required encounter
+  targets are complete. Explicitly terrain-native actors and the scene player come from compiled
   `terrainAnchors` validated against baked ground/water/air metadata. Required choreography fails
   closed instead of duplicating or dropping participants. Footprints may overlap only when their
   scene phases are mutually exclusive.
@@ -88,8 +130,9 @@
   loop. Legends phase time begins when that scene is entered, rather than at an arbitrary
   wall-clock offset. Interior map changes add only a brief fade and entrance run while animation
   is enabled;
-  deterministic paths snap to the final pose. All scripted interiors/interactions suppress
-  ordinary encounters, while each working town/route sub-agent owns a distinct reserved wild target.
+  deterministic paths snap to the final pose. All scripted interiors suppress ordinary
+  encounters. In Town/Route only placed endpoints of an active interaction suppress their wild
+  encounters; other working agents and sub-agents retain independent reserved targets.
 - **Updater contract:** `tools/install.mjs` is a re-runnable same-name v0.15.0-compatible updater, not the gallery agent's first-install conflict policy. It replaces only `mods/herdrmon/`, canonical `layouts/herdrmon.json` / `.svg`, and `themes/Herdrmon-Emerald.json`; compatibility `layouts/Herdrmon-Emerald.json` / `.svg` are updated only when either is already installed, so fresh installs expose one layout. It removes stale mod package files, preserves unrelated targets and `<herdr-home>/herdrmon/{music,sprites,saves,bin}`, and prints rather than executes `layout.switch` for headless use. A complete preflight rejects destination-root/target-tree symlinks before any package mutation; recursive writes remain within their resolved package roots. Implicit soundtrack discovery is confined to Herdrmon's own music directory.
 - **Layout identity and cycle keys:** New installs switch to canonical `herdrmon`; the old `Herdrmon-Emerald` layout remains as a compatibility alias so existing installs and v0.15.0 rollback paths keep working. Herdr's default cycle key is `cmd-shift-l` on macOS and `ctrl-shift-l` on Linux/Windows. Merging optional `KEYS.json` deliberately overrides `ctrl-shift-l` in both Herdrmon scopes with `herdrmon.tabs`, so portable install/reload instructions use explicit `herdr-app do layout.switch`.
 - **Release policy:** Runtime networking is opt-in, repository environments are never executed through `direnv`, managed art is pinned and recorded in the generated manifest, all declared town/location walk grids and compiled scene anchors/zones/effect bases must validate, and generated art/music/cache/emulator targets must remain untracked.

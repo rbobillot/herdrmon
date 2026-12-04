@@ -4,12 +4,14 @@ A cross-linked knowledge base for `herdrmon` contributors and coding agents. Kep
 
 ## Pages
 
-- [Architecture & UI Roles](architecture-and-roles.md) — Canonical layout grid and two-panel utility stack, compatibility alias, responsive tabs, grouped settings/keys, mod entrypoint (`main.js`), all 18 UI roles, compact check fixtures, and `kit.js` primitives.
-- [Model & Cast](model-and-cast.md) — `model.js` casting (standalone agent/sub-agent Pokémon, player trainer `Brendan`/`May`, townsfolk), terminal scene-label propagation, partner lines/evolutions, shiny rolls, jobs, and deterministic activity-scene demo fixtures.
+- [Architecture & UI Roles](architecture-and-roles.md) — Canonical layout grid and two-panel utility stack, compatibility alias, responsive tabs, grouped settings/keys, mod entrypoint (`main.js`), all 19 UI roles, compact check fixtures, and `kit.js` primitives.
+- [Model & Cast](model-and-cast.md) — `model.js` casting (standalone agent/sub-agent Pokémon, player trainer `Brendan`/`May`, townsfolk), partner lines/evolutions, Emerald PRNG and persisted PID rolls, Trainer Card, terminal scene labels, and deterministic demo fixtures.
+- [Subagents & Agent Hooks](cursor-and-subagents.md) — multi-agent hook installer and transcript parser, subagent and metadata-only `hc send` record schemas, QuickJS store and expiry invariants, and [the onboarding & prompt guide](../cursor-subagents-onboarding.md).
 - [Spaces, Git & PRs](spaces-git-and-prs.md) — `spaces.js`, versioned stale-while-revalidate `gitStore`, semantic status chips, worktrees, Gym PR badges, pinning/sorting/Fly, plus default-off Files/Changes controls and per-space panel state.
-- [Overworld & Weather](overworld-and-weather.md) — shared `field.js` collision-safe placement/BFS, doorway entrance choreography, terrain-aware Legends staging, pure scene resolution, eight baked location maps, independent sub-agent encounters, grouped face-offs, weather, and Route 117 Sanctuary.
-- [Art & Music Pipeline](art-and-music-pipeline.md) — metadata-derived sparse map baking with asserted land/water terrain and compiled scene anchors/zones, music indexing/playback, install, and privacy-safe fixture screenshots.
-- [State & Invariants](state-and-invariants.md) — persistent panel/Sanctuary state, keep-alive scan and visible-execution rules, opt-in network/cache bounds, check/demo privacy, updater invariants, and verification.
+- [Overworld & Weather](overworld-and-weather.md) — collision-safe shore placement and dry trainer paths, Surf encounters, declared and observed interactions, Town/Arena/Legends choreography, Poké Ball effects, evolutions, weather, dialogue, and Route 117 Sanctuary.
+- [Art & Music Pipeline](art-and-music-pipeline.md) — sparse map baking with terrain, Surf pools and scene geometry, walker/effect/battle sprites, music indexing/playback, install, and fixture screenshots.
+- [Pokémon Emerald Lore & Mechanics](emerald-lore-and-mechanics.md) — canonical `pret/pokeemerald` reference for Gen 3 LCG (`seed = 0x0`), TID/SID shininess, Poké Balls, evolution sequence, water/Surf encounters, dialogue/choice boxes, and Sootopolis Weather Trio staging.
+- [State & Invariants](state-and-invariants.md) — persistent PID, panel, and Sanctuary state, roll migration and pruning, dialogue focus and greeting session history, keep-alive scans, opt-in network/cache bounds, check/demo privacy, updater invariants, and verification.
 
 ## Maintenance
 

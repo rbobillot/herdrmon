@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { appHome, checking, closeOverlay, exec, focused, hc, keys, openOverlay, panes, pickFiles, props, readTextFile, run, setShared, shared, spaces, terminals, window, writeTextFile } from "herdr";
-import { P, animPref, armOverlayToggle, clip, frame, frameT, paneMode, setPaneMode, toggleOverlay, txt, uiFont, uiSz, upper } from "./kit.js";
+import { P, animPref, armOverlayToggle, clip, frame, frameT, paneMode, setAnimPref, setPaneMode, toggleOverlay, txt, uiFont, uiSz, upper } from "./kit.js";
 import * as music from "./music.js";
 
 export const EMU_KEY = "herdrmon.emu";
@@ -216,7 +216,7 @@ function enterWindowQuietMode() {
     setShared(EMU_RESTORE_KEY, { paneMode: paneMode(), anim: animPref() });
   }
   if (paneMode() !== "hidden") setPaneMode("hidden");
-  if (animPref()) setShared("herdrmon.animations", false);
+  if (animPref()) setAnimPref(false);
 }
 
 export function restoreWindowQuietMode({ forTab = false } = {}) {
@@ -230,7 +230,7 @@ export function restoreWindowQuietMode({ forTab = false } = {}) {
   const targetPane = forTab && prev.paneMode === "hidden" ? "split" : prev.paneMode;
   if (targetPane && paneMode() !== targetPane) setPaneMode(targetPane);
   if (typeof prev.anim === "boolean" && animPref() !== prev.anim) {
-    setShared("herdrmon.animations", prev.anim);
+    setAnimPref(prev.anim);
   }
 }
 

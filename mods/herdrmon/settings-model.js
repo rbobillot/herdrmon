@@ -5,7 +5,7 @@ export const OPTION_SECTIONS = [
   { id: "look", label: "LOOK", species: "kecleon", description: "Trainer, color, sprites, fonts, and frame" },
   { id: "work", label: "WORK", species: "machop", description: "Panes, sorting, top bar, motion, and network" },
   { id: "sound", label: "SOUND", species: "whismur", description: "Music and game sound effects" },
-  { id: "tools", label: "TOOLS", species: "porygon", description: "Sootopolis demo, emulator, and keys" },
+  { id: "tools", label: "TOOLS", species: "porygon", description: "Trainer Card, Rayquaza, demos, and tools" },
 ];
 
 const command = (label, target) => ({ label, target, kind: "command" });

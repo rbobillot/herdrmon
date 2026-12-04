@@ -9,7 +9,7 @@ Start by reading [`docs/wiki/index.md`](docs/wiki/index.md) for a concise, cross
 - **Verify changes before finishing:**
   - `node tools/gallery-audit.mjs`
   - JavaScript syntax: `for f in mods/herdrmon/*.js tools/*.mjs tools/lib/*.mjs tools/editions/*.mjs; do node --check "$f" || exit 1; done`
-  - `node --test tools/spaces.test.mjs`
+  - `node --test tools/spaces.test.mjs tools/evolution.test.mjs`
   - `node --test tools/install.test.mjs tools/gallery.test.mjs`
   - `node tools/wiki-lint.mjs`
   - `sh tools/install.sh && herdr-app check mods/herdrmon`

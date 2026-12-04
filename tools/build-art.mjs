@@ -8,10 +8,10 @@
 // cut, recoloured with the game's own palettes and scaled ×4 (nearest neighbour) so Herdr can draw
 // it at ×2 and stay sharp on Retina screens. It writes a manifest.json the mod reads.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decode, encode, blank, crop, scale, flipX, keyOut, blit, readPal, recolor } from "./lib/png.mjs";
+import { decode, encode, blank, crop, scale, flipX, keyOut, whiten, blit, readPal, recolor, walkerSheet } from "./lib/png.mjs";
 import { compileSceneGeometry } from "../mods/herdrmon/scene-choreography.js";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -80,7 +80,8 @@ const read = (p) => readFileSync(join(SRC, p));
 const text = (p) => readFileSync(join(SRC, p), "utf8");
 const png = (p) => decode(read(p));
 const pal = (p) => readPal(text(p));
-const save = (name, img) => { const f = join(OUT, name); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, encode(img)); return name; };
+let bakeDir;
+const save = (name, img) => { const f = join(bakeDir, name); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, encode(img)); return name; };
 
 // ---- towns: real maps, rendered from tilesets, metatiles and block data ----------------------
 
@@ -88,7 +89,27 @@ const WALK_BEHAVIORS = new Set([0, 2, 7, 10, 33, 116, 117, 118, 119, 120]);
 // Water remains non-walkable for ordinary placement. Exported ground/water terrain lets scripted
 // scenes use deliberate landmarks (including blocked rock) without weakening ordinary placement.
 const WATER_BEHAVIORS = new Set([16, 17, 18, 19, 20, 21, 23, 24, 25, 26]);
+const SURF_BEHAVIORS = new Set([16, 17, 18, 20, 21]);
+const SURF_MIN = 6;
+const CARDINALS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const NUM_PRIMARY_TILES = 512, NUM_PRIMARY_METATILES = 512, NUM_PRIMARY_PALS = 6;
+
+function* components(tiles) {
+  const seen = new Set();
+  for (const key of tiles.keys()) {
+    if (seen.has(key)) continue;
+    const component = [key];
+    seen.add(key);
+    for (let i = 0; i < component.length; i++) {
+      const [x, y] = tiles.get(component[i]);
+      for (const [dx, dy] of CARDINALS) {
+        const next = `${x + dx},${y + dy}`;
+        if (tiles.has(next) && !seen.has(next)) { seen.add(next); component.push(next); }
+      }
+    }
+    yield component;
+  }
+}
 
 function tilesetDir(symbol) {
   // gTileset_EverGrande → data/tilesets/{primary,secondary}/ever_grande
@@ -135,7 +156,7 @@ function bakeMap(entry, layouts, bucket) {
   const TW = compact ? W : Math.max(W + padX * 2, 64);
   const TH = compact ? H : Math.max(H + padY * 2, 28);
   const ox = compact ? 0 : (TW - W) >> 1, oy = compact ? 0 : (TH - H) >> 1;
-  const img = blank(TW * 16, TH * 16), rawWalk = new Map(), ground = [], water = [];
+  const img = blank(TW * 16, TH * 16), rawWalk = new Map(), rawSurf = new Map(), ground = [], water = [];
   for (let ty = 0; ty < TH; ty++) for (let tx = 0; tx < TW; tx++) {
     const mx = tx - ox, my = ty - oy, inside = mx >= 0 && my >= 0 && mx < W && my < H;
     const v = inside ? blocks.readUInt16LE((my * W + mx) * 2) : border.readUInt16LE((((my & 1) * 2) + (mx & 1)) * 2);
@@ -150,31 +171,32 @@ function bakeMap(entry, layouts, bucket) {
     const hasL1 = ((m[4] | m[5] | m[6] | m[7]) & 0x3ff) !== 0;
     if (inside && WATER_BEHAVIORS.has(b)) water.push([tx, ty]);
     else if (inside && (collision !== 0 || !(ltype === 0 && hasL1))) ground.push([tx, ty]);
+    if (ed.surfVariants && inside && collision === 0 && SURF_BEHAVIORS.has(b)) rawSurf.set(`${tx},${ty}`, [tx, ty]);
     if (collision === 0 && WALK_BEHAVIORS.has(b) && !(ltype === 0 && hasL1 && b !== 120)) {
       rawWalk.set(`${tx},${ty}`, [tx, ty, b === 2 ? 1 : 0]);
     }
   }
   // Keep only the largest 4-connected walkable component so isolated water/cliff pockets are unreachable.
-  const seen = new Set();
   let best = [];
-  for (const k of rawWalk.keys()) {
-    if (seen.has(k)) continue;
-    const comp = [k];
-    seen.add(k);
-    for (let i = 0; i < comp.length; i++) {
-      const [cx, cy] = rawWalk.get(comp[i]);
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nk = `${cx + dx},${cy + dy}`;
-        if (rawWalk.has(nk) && !seen.has(nk)) { seen.add(nk); comp.push(nk); }
-      }
-    }
-    if (comp.length > best.length) best = comp;
-  }
+  for (const comp of components(rawWalk)) if (comp.length > best.length) best = comp;
   const walk = best.map((k) => rawWalk.get(k));
   if (!walk.length) throw new Error(`${entry.layout} produced an empty walk component`);
   const map = { file: save(`${bucket}/${entry.key}.png`, scale(img, K)), w: TW, h: TH, town: [ox, oy, W, H], walk };
   if (ground.length) map.ground = ground;
   if (water.length) map.water = water;
+  if (ed.surfVariants) {
+    const walkKeys = new Set(best), surf = [];
+    for (const key of walkKeys) rawSurf.delete(key);
+    for (const component of components(rawSurf)) {
+      if (component.length < SURF_MIN) continue;
+      const tiles = component.map((key) => {
+        const [x, y] = rawSurf.get(key);
+        return [x, y, Number(CARDINALS.some(([dx, dy]) => walkKeys.has(`${x + dx},${y + dy}`)))];
+      });
+      if (tiles.some(([, , shore]) => shore)) surf.push(...tiles);
+    }
+    map.surf = surf;
+  }
   if (entry.scene) map.scene = compileSceneGeometry(map, entry.scene);
   return map;
 }
@@ -182,13 +204,13 @@ function bakeMap(entry, layouts, bucket) {
 // ---- object events: overworld trainers and the legendaries --------------------------------------
 
 function objectEventPalettes() {
-  // gObjectEventPal_May = INCBIN("…/palettes/may.gbapal"); {gObjectEventPal_May, OBJ_EVENT_PAL_TAG_MAY};
+  // gObjectEventPal_May = INCGFX_U16("…/palettes/may.pal", ".gbapal"); {gObjectEventPal_May, OBJ_EVENT_PAL_TAG_MAY};
   // gObjectEventGraphicsInfo_X = { .paletteTag = OBJ_EVENT_PAL_TAG_MAY, … .images = sPicTable_X };
   // sPicTable_X[] = { overworld_frame(gObjectEventPic_X, …) }; gObjectEventPic_X = INCGFX("…/x.png")
   const gfx = text("src/data/object_events/object_event_graphics.h"), mov = text("src/event_object_movement.c");
   const infos = text("src/data/object_events/object_event_graphics_info.h"), tables = text("src/data/object_events/object_event_pic_tables.h");
   const palFile = {}, tagPal = {}, picFile = {}, tablePic = {}, byPic = {};
-  for (const [, sym, f] of gfx.matchAll(/(gObjectEventPal_\w+)\[\]\s*=\s*INC\w+\("([^"]+)\.gbapal"/g)) palFile[sym] = `${f}.pal`;
+  for (const [, sym, f] of gfx.matchAll(/(gObjectEventPal_\w+)\[\]\s*=\s*INC\w+\("([^"]+)\.(?:gbapal|pal)"/g)) palFile[sym] = `${f}.pal`;
   for (const [, sym, tag] of mov.matchAll(/\{\s*(gObjectEventPal_\w+),\s*(OBJ_EVENT_PAL_TAG_\w+)\s*\}/g)) tagPal[tag] ??= palFile[sym];
   for (const [, sym, f] of gfx.matchAll(/(gObjectEventPic_\w+)\[\]\s*=\s*INC\w+\("([^"]+\.png)"/g)) picFile[sym] = f;
   for (const [, table, body] of tables.matchAll(/(sPicTable_\w+)\[\]\s*=\s*\{([^}]*)\}/g)) tablePic[table] = body.match(/gObjectEventPic_\w+/)?.[0];
@@ -202,17 +224,15 @@ function objectEventPalettes() {
 
 // A walking sheet is 9 frames: down, up, left standing, then two steps each for down, up, left.
 // The mod mirrors the left frames for right, so the baked sheet adds those three frames: 12 in all.
-function bakeWalkerImg(key, img, p, frameW = 16, frameH = 32) {
+function bakeWalkerImg(key, img, p, frameW = 16, frameH = 32, { faces } = {}) {
   if (p) recolor(img, p), keyOut(img);
-  const n = Math.floor(img.w / frameW), sheet = blank(frameW * (n >= 9 ? n + 3 : n), frameH);
-  blit(sheet, img, 0, 0);
-  if (n >= 9) [2, 7, 8].forEach((f, i) => blit(sheet, flipX(crop(img, f * frameW, 0, frameW, frameH)), (n + i) * frameW, 0));
-  return { file: save(`walkers/${key}.png`, scale(sheet, K)), fw: frameW, fh: frameH, frames: n };
+  const { sheet, ...geometry } = walkerSheet(img, frameW, frameH, faces, key);
+  return { file: save(`walkers/${key}.png`, scale(sheet, K)), fw: frameW, fh: frameH, ...geometry };
 }
 
-function bakeWalker(key, file, palOf, frameW = 16, frameH = 32) {
+function bakeWalker(key, file, palOf, frameW = 16, frameH = 32, opts) {
   const img = keyOut(png(file)), p = palOf[file];
-  return bakeWalkerImg(key, img, p ? pal(p) : null, frameW, frameH);
+  return bakeWalkerImg(key, img, p ? pal(p) : null, frameW, frameH, opts);
 }
 
 function playerPalette(cfg, color) {
@@ -298,6 +318,11 @@ function bakeMon(name, iconPal) {
   recolor(icon, iconP);
   out.icon = save(`mons/${name}-icon.png`, bakeIconSheet(keyOut(icon)));
   out.iconCols = 2;
+  const first = whiten(crop(icon, 0, 0, 32, 32));
+  const white = blank(64, 32);
+  blit(white, first, 0, 0);
+  blit(white, flipX(first), 32, 0);
+  out.iconWhite = save(`mons/${name}-icon-white.png`, scale(white, K));
   const frontDir = existsSync(join(SRC, `${dir}/normal/normal.pal`)) ? `${dir}/normal` : existsSync(join(SRC, `${dir}/a/front.png`)) ? `${dir}/a` : dir;
   const palFile = existsSync(join(SRC, `${frontDir}/normal.pal`)) ? `${frontDir}/normal.pal` : `${dir}/normal.pal`;
   const shinyPalFile = existsSync(join(SRC, `${frontDir}/shiny.pal`)) ? `${frontDir}/shiny.pal` : `${dir}/shiny.pal`;
@@ -340,50 +365,133 @@ function bakeFrame(n) {
 
 function bakeEffect(key, file, frameW) {
   const img = keyOut(png(file));
+  if (["water_surfacing", "ripple"].includes(key) && (img.w !== 80 || img.h !== 16)) {
+    throw new Error(`expected a five-frame water effect: ${file}`);
+  }
   return { file: save(`effects/${key}.png`, scale(img, K)), fw: frameW ?? img.h, fh: img.h, frames: Math.floor(img.w / (frameW ?? img.h)) };
+}
+
+function bakeSurfBlob({ file, faces }) {
+  const img = keyOut(png(file));
+  if (img.w !== 96 || img.h !== 32) throw new Error(`expected a three-frame Surf blob: ${file}`);
+  const { sheet, ...geometry } = walkerSheet(img, 32, 32, faces, "surf_blob");
+  return { file: save("effects/surf_blob.png", scale(sheet, K)), fw: 32, fh: 32, ...geometry };
+}
+
+function bakeBall(key, file, { w, h }) {
+  const img = keyOut(png(file));
+  if (img.w !== w || img.h !== 3 * h) throw new Error(`expected a vertical three-frame ball strip: ${file}`);
+  const sheet = blank(3 * w, h);
+  for (let i = 0; i < 3; i++) blit(sheet, crop(img, 0, i * h, w, h), i * w, 0);
+  return save(`balls/${key}.png`, scale(sheet, K));
+}
+
+function bakeBallOpen(file, { w, h }) {
+  const img = keyOut(png(file));
+  if (img.w !== w || img.h !== h
+    || !img.data.some((value, i) => i % 4 === 3 && value === 0)
+    || !img.data.some((value, i) => i % 4 === 3 && value > 0)) {
+    throw new Error(`expected a single transparent ball flash frame: ${file}`);
+  }
+  return { file: save("effects/ball_open.png", scale(img, K)), fw: w, fh: h, frames: 1 };
 }
 
 // ---- main --------------------------------------------------------------------------------------
 
+function bake(source) {
+  const layouts = JSON.parse(text("data/layouts/layouts.json")).layouts.filter((l) => l.id);
+  const waterWild = ed.surfVariants
+    ? editionModule.readWaterWild(JSON.parse(text(ed.surfVariants.encounters))) : null;
+  const manifest = { edition: EDITION, source, scale: K, walkVer: 3, sceneVer: 5, towns: {}, locations: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
+  if (ed.surfVariants) manifest.surfVer = 1;
+  if (ed.balls) {
+    manifest.ballVer = 1;
+    manifest.ballFrame = ed.ballFrame;
+    manifest.balls = Object.fromEntries(Object.entries(ed.balls).map(([key, file]) => [key, bakeBall(key, file, ed.ballFrame)]));
+    manifest.effects.ball_open = bakeBallOpen(ed.ballOpen, ed.ballFrame);
+  }
+
+  for (const [bucket, entries] of [["towns", ed.towns], ["locations", ed.locations ?? []]]) {
+    for (const entry of entries) {
+      const pool = waterWild?.get(editionModule.encounterMapOf(entry));
+      if (!pool && ed.surfVariants?.pools?.[bucket]?.includes(entry.key)) {
+        throw new Error(`missing water encounters for ${bucket}.${entry.key}`);
+      }
+      const map = { name: entry.name, ...bakeMap(entry, layouts, bucket) };
+      if (pool) map.waterWild = pool;
+      manifest[bucket][entry.key] = map;
+      process.stdout.write(".");
+    }
+    console.log(` ${entries.length} ${bucket}`);
+  }
+  editionModule.assertRequiredMapWalks?.(manifest, ed);
+
+  const palOf = objectEventPalettes();
+  for (const [key, file] of Object.entries(ed.walkers)) {
+    if (ed.surfVariants && /^swimmer_[mf]$/.test(key)) {
+      const img = keyOut(png(file));
+      if (img.w !== 144 || img.h !== 32 || !palOf[file]) throw new Error(`invalid swimmer art or palette: ${file}`);
+      manifest.walkers[key] = bakeWalkerImg(key, img, pal(palOf[file]));
+    } else manifest.walkers[key] = bakeWalker(key, file, palOf);
+  }
+  for (const [key, [file, fw, fh, opts]] of Object.entries(ed.bigWalkers)) manifest.walkers[key] = bakeWalker(key, file, palOf, fw, fh, opts);
+  for (const [who, cfg] of Object.entries(ed.playerVariants ?? {})) {
+    for (const color of ["red", "green", "blue"]) {
+      const p = playerPalette(cfg, color);
+      manifest.walkers[`${who}_${color}`] = bakeWalkerImg(`${who}_${color}`, keyOut(png(cfg.walk)), p);
+      manifest.walkers[`${who}_run_${color}`] = bakeWalkerImg(`${who}_run_${color}`, keyOut(png(cfg.run)), p);
+      if (ed.surfVariants) {
+        const key = `${who}_surf_${color}`, img = keyOut(png(cfg.surf));
+        if (img.w !== 192 || img.h !== 32) throw new Error(`expected a six-frame Surf rider: ${cfg.surf}`);
+        manifest.walkers[key] = bakeWalkerImg(key, img, p, 32, 32, { faces: ed.surfVariants.faces });
+      }
+    }
+    for (const [type, pair] of Object.entries(ed.shoePalettes ?? {})) {
+      manifest.walkers[`${who}_shoes_${type}`] = bakeShoeOverlay(`${who}_shoes_${type}`, cfg.walk, pair);
+      manifest.walkers[`${who}_run_shoes_${type}`] = bakeShoeOverlay(`${who}_run_shoes_${type}`, cfg.run, pair);
+    }
+  }
+  console.log(`${Object.keys(manifest.walkers).length} overworld sprites`);
+
+  const iconPal = iconPalettes();
+  for (const name of ed.species()) manifest.mons[name] = bakeMon(name, iconPal);
+  for (const [map, pool] of waterWild ?? []) {
+    for (const { species } of pool.slots) {
+      if (!Object.hasOwn(manifest.mons, species)) throw new Error(`missing water encounter sprite for ${map}: ${species}`);
+    }
+  }
+  console.log(`${Object.keys(manifest.mons).length} Pokémon`);
+
+  for (let n = 1; n <= 20; n++) manifest.frames[n] = bakeFrame(n);
+  for (const [key, [file, fw]] of Object.entries(ed.effects)) manifest.effects[key] = bakeEffect(key, file, fw);
+  if (ed.surfVariants) manifest.effects.surf_blob = bakeSurfBlob(ed.surfVariants.blob);
+  console.log(`20 window frames, ${Object.keys(manifest.effects).length} effects`);
+
+  writeFileSync(join(bakeDir, "manifest.json"), JSON.stringify(manifest));
+  // The mod imports the manifest as a module (mods can't import JSON).
+  writeFileSync(join(bakeDir, "manifest.js"), `export default ${JSON.stringify(manifest)};\n`);
+}
+
 const source = fetchDecomp();
-rmSync(OUT, { recursive: true, force: true });
-const manifest = { edition: EDITION, source, scale: K, walkVer: 2, sceneVer: 5, towns: {}, locations: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
-
-const layouts = JSON.parse(text("data/layouts/layouts.json")).layouts.filter((l) => l.id);
-for (const town of ed.towns) { manifest.towns[town.key] = { name: town.name, ...bakeMap(town, layouts, "towns") }; process.stdout.write("."); }
-console.log(` ${ed.towns.length} towns`);
-for (const location of ed.locations ?? []) {
-  manifest.locations[location.key] = { name: location.name, ...bakeMap(location, layouts, "locations") };
-  process.stdout.write(".");
-}
-console.log(` ${(ed.locations ?? []).length} locations`);
-editionModule.assertRequiredMapWalks?.(manifest, ed);
-
-const palOf = objectEventPalettes();
-for (const [key, file] of Object.entries(ed.walkers)) manifest.walkers[key] = bakeWalker(key, file, palOf);
-for (const [key, [file, fw, fh]] of Object.entries(ed.bigWalkers)) manifest.walkers[key] = bakeWalker(key, file, palOf, fw, fh);
-for (const [who, cfg] of Object.entries(ed.playerVariants ?? {})) {
-  for (const color of ["red", "green", "blue"]) {
-    const p = playerPalette(cfg, color);
-    manifest.walkers[`${who}_${color}`] = bakeWalkerImg(`${who}_${color}`, keyOut(png(cfg.walk)), p);
-    manifest.walkers[`${who}_run_${color}`] = bakeWalkerImg(`${who}_run_${color}`, keyOut(png(cfg.run)), p);
+mkdirSync(dirname(OUT), { recursive: true });
+const stage = mkdtempSync(`${OUT}.build-`), previous = join(stage, "previous");
+bakeDir = join(stage, "art");
+let keepPrevious = false;
+try {
+  // Read and validate all inputs before replacing a usable bake, including trusted sparse overrides.
+  bake(source);
+  if (existsSync(OUT)) renameSync(OUT, previous);
+  try {
+    renameSync(bakeDir, OUT);
+  } catch (error) {
+    if (existsSync(previous)) {
+      keepPrevious = true;
+      renameSync(previous, OUT);
+      keepPrevious = false;
+    }
+    throw error;
   }
-  for (const [type, pair] of Object.entries(ed.shoePalettes ?? {})) {
-    manifest.walkers[`${who}_shoes_${type}`] = bakeShoeOverlay(`${who}_shoes_${type}`, cfg.walk, pair);
-    manifest.walkers[`${who}_run_shoes_${type}`] = bakeShoeOverlay(`${who}_run_shoes_${type}`, cfg.run, pair);
-  }
+} finally {
+  if (!keepPrevious) rmSync(stage, { recursive: true, force: true });
 }
-console.log(`${Object.keys(manifest.walkers).length} overworld sprites`);
-
-const iconPal = iconPalettes();
-for (const name of ed.species()) { try { manifest.mons[name] = bakeMon(name, iconPal); } catch (e) { console.warn(`skipped ${name}: ${e.message}`); } }
-console.log(`${Object.keys(manifest.mons).length} Pokémon`);
-
-for (let n = 1; n <= 20; n++) manifest.frames[n] = bakeFrame(n);
-for (const [key, [file, fw]] of Object.entries(ed.effects)) manifest.effects[key] = bakeEffect(key, file, fw);
-console.log(`20 window frames, ${Object.keys(manifest.effects).length} effects`);
-
-writeFileSync(join(OUT, "manifest.json"), JSON.stringify(manifest));
-// The mod imports the manifest as a module (mods can't import JSON).
-writeFileSync(join(OUT, "manifest.js"), `export default ${JSON.stringify(manifest)};\n`);
 console.log(`→ ${OUT}`);

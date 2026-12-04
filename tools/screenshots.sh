@@ -11,25 +11,24 @@
 # What it does, and puts back afterwards:
 #   1. writes temporary Herdrmon-Demo layouts into the Herdr home: herdrmon with `demo: true` on
 #      bar, party-head, party, pane and world, plus deterministic Gym/Center/House/Arena/Legends
-#      world variants, all built from the real layout so they follow its changes;
+#      and Rayquaza variants, all built from the real layout so they follow its changes;
 #   2. creates an isolated fixture Git repository, then opens a uniquely named throwaway space there,
 #      tab "fix login" (the demo's focused agent),
 #      whose shell shows a simulated Claude Code session;
 #   3. shoots preview.png (frame 1), docs/panels.png (fixture Changes panel),
-#      docs/overworld.png (Hidden panes / overworld-only speech bubbles),
+#      docs/overworld.png (Hidden panes / overworld emotes),
 #      docs/sprites.png (Agent Sprites picker), docs/fly.png (Hoenn Town Map with Sootopolis),
 #      docs/sanctuary.png (Pokémon Sanctuary meadow), docs/emulator.png (GB/GBC/GBA emulator
 #      launcher), docs/sootopolis.png (Playable Sootopolis demo), docs/rayquaza.png (frame 5 with
 #      Rayquaza's flyover), docs/rayquaza.gif, docs/scenes.gif (activity scenes),
 #      and docs/demo.gif (full walkthrough);
 #   4. builds/optimizes the GIFs and shrinks PNGs when ImageMagick `magick` is available;
-#   5. closes that space, deletes the demo layout, and restores your layout, space and frame.
+#   5. closes that space, deletes the demo layouts, and restores your layout and space.
 #
 # Run the layout once first (tools/install.sh). Notes:
 #   - Don't try a second window with HERDR_APP_HOME for this: spaces live in the shared herdr-core,
 #     so it shows (and would close) your real spaces.
-#   - `herdrmon.frame` reads then writes shared state: fired in a burst, steps get lost. Step it
-#     and check the value, as frame_to does.
+#   - Frame numbers and scripted weather are fixture-only props/state, not shared preferences.
 set -eu
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -57,31 +56,18 @@ LAYOUT_BACKUP_DIR=$(mktemp -d /tmp/herdrmon-layouts.XXXXXX)
 
 nap() { perl -e "select(undef,undef,undef,$1)"; }
 field() { herdr-app status | sed -n "s/.*\"$1\": \"\\([^\"]*\\)\".*/\\1/p"; }
-frame() { sed -n 's/.*"herdrmon.frame": *\([0-9]*\).*/\1/p' "$HOME_DIR/shared.json"; }
 shrink_png() {
   if command -v magick >/dev/null 2>&1; then
     magick "$1" -strip -colors 256 PNG8:"$1.tmp" && mv "$1.tmp" "$1"
   fi
 }
-# Step the frame type to $1 (1-20), one press at a time. Needs a Herdrmon layout shown.
-frame_to() {
-  i=0
-  while [ "$(frame)" != "$1" ] && [ $i -lt 40 ]; do herdr-app do herdrmon.frame >/dev/null; nap 0.6; i=$((i + 1)); done
-}
-
-was_layout=$(field layout); was_space=$(field space); was_frame=$(frame); was_frame=${was_frame:-1}
+was_layout=$(field layout); was_space=$(field space)
 demo_space=""
 restore() {
   status=$?
   trap - EXIT
   rm -rf "$FRAMES_DIR" "$DEMO_DIR" "$FIXTURE_DIR"
-  herdr-app do herdrmon.sootopolis_demo_stop >/dev/null 2>&1 || true
   herdr-app do overlay.close >/dev/null 2>&1 || true
-  herdr-app do layout.switch '{"name":"Herdrmon-Demo"}' >/dev/null 2>&1 && nap 1 && {
-    herdr-app do layout.show '{"id":"middle"}' >/dev/null 2>&1 || true
-    herdr-app do layout.show '{"id":"world"}' >/dev/null 2>&1 || true
-    frame_to "$was_frame" || true
-  } || true
   herdr-app do layout.switch "{\"name\":\"$was_layout\"}" >/dev/null 2>&1 || true
   [ -n "$demo_space" ] && herdr-app do space.close "{\"id\":\"$demo_space\",\"confirmed\":true}" >/dev/null 2>&1 || true
   herdr-app do space.select "{\"id\":\"$was_space\"}" >/dev/null 2>&1 || true
@@ -102,12 +88,16 @@ done
 # shellcheck disable=SC2016 # JavaScript template literals are evaluated by Node.
 node -e '
 const fs = require("fs"), [src, dst, prefix] = process.argv.slice(1), l = JSON.parse(fs.readFileSync(src));
-(function walk(n) {
+const walk = (n, frame) => {
   for (const p of [n.content?.props, n.content?.pane?.header?.content?.props]) {
-    if (p && ["bar", "party-head", "party", "pane", "world"].includes(p.role)) p.demo = true;
+    if (!p?.role) continue;
+    if (["bar", "party-head", "party", "pane", "world"].includes(p.role)) p.demo = true;
+    if (p.role === "bar" || p.role === "world") p.demoCapture = true;
+    p.demoFrame = frame;
   }
-  (n.children || []).forEach(walk);
-})(l);
+  for (const child of n.children ?? []) walk(child, frame);
+};
+walk(l, 1);
 fs.writeFileSync(dst, JSON.stringify(l, null, 2));
 for (const scene of ["gym", "center", "house", "arena", "legends"]) {
   const sceneLayout = JSON.parse(JSON.stringify(l));
@@ -119,7 +109,10 @@ for (const scene of ["gym", "center", "house", "arena", "legends"]) {
   })(sceneLayout);
   const name = scene[0].toUpperCase() + scene.slice(1);
   fs.writeFileSync(`${prefix}-${name}.json`, JSON.stringify(sceneLayout, null, 2));
-}' "$REPO/layouts/herdrmon.json" "$DEMO" "$SCENE_LAYOUT_PREFIX"
+}
+walk(l, 5);
+fs.writeFileSync(`${prefix}-Rayquaza.json`, JSON.stringify(l, null, 2));
+' "$REPO/layouts/herdrmon.json" "$DEMO" "$SCENE_LAYOUT_PREFIX"
 
 mkdir -p "$FIXTURE_DIR/src/auth" "$FIXTURE_DIR/docs"
 git -C "$FIXTURE_DIR" init -q
@@ -127,6 +120,7 @@ git -C "$FIXTURE_DIR" symbolic-ref HEAD refs/heads/main
 git -C "$FIXTURE_DIR" config user.name "May"
 git -C "$FIXTURE_DIR" config user.email "may@example.invalid"
 git -C "$FIXTURE_DIR" config core.hooksPath /dev/null
+git -C "$FIXTURE_DIR" config commit.gpgsign false
 printf '%s\n' '# Potion Shop' > "$FIXTURE_DIR/README.md"
 printf '%s\n' 'export const refreshSession = () => "old";' > "$FIXTURE_DIR/src/auth/session.ts"
 git -C "$FIXTURE_DIR" add README.md src/auth/session.ts
@@ -154,7 +148,7 @@ hc send "$term" "sh '$DEMO_DIR/session.sh'" >/dev/null
 i=0; while ! hc read "$term" 2>/dev/null | grep -q "Testing session refresh" && [ $i -lt 30 ]; do nap 0.3; i=$((i + 1)); done
 
 # 1. Split mode hero (Frame 1)
-frame_to 1; nap 3.5
+nap 3.5
 herdr-app shot "$HERO" >/dev/null
 cp "$HERO" "$DEMO_DIR/01-hero-a.png"
 nap 0.25; herdr-app shot "$DEMO_DIR/01-hero-b.png" >/dev/null
@@ -175,8 +169,9 @@ herdr-app shot "$DEMO_DIR/02-files.png" >/dev/null
 herdr-app do layout.hide '{"id":"utility-panel"}' >/dev/null
 nap 0.3
 
-# 3. Overworld-only mode (Hidden panes + speech bubbles + townsfolk status)
-herdr-app do herdrmon.overworld >/dev/null
+# 3. Overworld-only mode (Hidden panes + small actor emotes)
+herdr-app do layout.hide '{"id":"middle"}' >/dev/null
+herdr-app do layout.resize '{"id":"world","weight":1}' >/dev/null
 nap 0.9
 herdr-app shot "$OVERWORLD" >/dev/null
 cp "$OVERWORLD" "$DEMO_DIR/02-overworld-a.png"
@@ -191,7 +186,8 @@ nap 0.6
 herdr-app shot "$DEMO_DIR/03-reply.png" >/dev/null
 herdr-app do overlay.close >/dev/null
 nap 0.25
-herdr-app do herdrmon.overworld >/dev/null
+herdr-app do layout.resize '{"id":"world","px":340}' >/dev/null
+herdr-app do layout.show '{"id":"middle"}' >/dev/null
 nap 0.6
 
 # 5. Herdrmon settings menu (Look, Work, Tools)
@@ -247,19 +243,20 @@ shrink_png "$EMULATOR"
 herdr-app do overlay.close >/dev/null
 nap 0.3
 
-# 9b. Playable Sootopolis demo (Groudon & Kyogre clash -> Rayquaza clears the sky)
-herdr-app do herdrmon.sootopolis_demo >/dev/null
-nap 1.2
+# 9b. Sootopolis demo keyframes (Groudon & Kyogre clash -> Rayquaza clears the sky)
+herdr-app do herdrmon.capture_sootopolis_duel >/dev/null
+nap 0.6
 herdr-app shot "$SOOTOPOLIS" >/dev/null
 cp "$SOOTOPOLIS" "$DEMO_DIR/08b-sootopolis-duel-a.png"
 shrink_png "$SOOTOPOLIS"
 nap 0.5
 herdr-app shot "$DEMO_DIR/08b-sootopolis-duel-b.png" >/dev/null
-nap 3.8
+herdr-app do herdrmon.capture_sootopolis_ray >/dev/null
+nap 0.6
 herdr-app shot "$DEMO_DIR/08b-sootopolis-ray-a.png" >/dev/null
 nap 0.5
 herdr-app shot "$DEMO_DIR/08b-sootopolis-ray-b.png" >/dev/null
-herdr-app do herdrmon.sootopolis_demo_stop >/dev/null
+herdr-app do herdrmon.capture_sootopolis_stop >/dev/null
 nap 0.3
 
 # 10. Gym, Pokémon Center, Rest House, Battle Arena, and Legends activity scenes.
@@ -277,16 +274,16 @@ for scene in Gym Center House Arena Legends; do
 done
 
 # 11. Frame 5 + Rayquaza flyover (GIF + still)
-herdr-app do layout.switch '{"name":"Herdrmon-Demo"}' >/dev/null
+herdr-app do layout.switch '{"name":"Herdrmon-Demo-Scene-Rayquaza"}' >/dev/null
 nap 0.8
-frame_to 5
-herdr-app do herdrmon.rayquaza >/dev/null
 if command -v magick >/dev/null 2>&1; then
-  nap 0.6
+  progress=10
   for idx in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16; do
+    herdr-app do "herdrmon.capture_rayquaza:0.$progress" >/dev/null
+    nap 0.12
     herdr-app shot "$FRAMES_DIR/f-$idx.png" >/dev/null
     [ "$idx" = "08" ] && cp "$FRAMES_DIR/f-$idx.png" "$RAY"
-    nap 0.12
+    progress=$((progress + 5))
   done
   shrink_png "$RAY"
   magick -delay 18 -loop 0 "$FRAMES_DIR"/f-*.png -filter Point -resize 1280x720 -layers OptimizeFrame -layers OptimizeTransparency "$RAY_GIF"
@@ -307,6 +304,7 @@ if command -v magick >/dev/null 2>&1; then
     -filter Point -resize 1280x720 -layers OptimizeFrame -layers OptimizeTransparency "$DEMO_GIF"
 else
   echo "warning: ImageMagick not found; PNGs were captured but GIFs were not regenerated" >&2
-  nap 2.5 # mid-flight, with the message up
+  herdr-app do herdrmon.capture_rayquaza:0.45 >/dev/null
+  nap 0.3
   herdr-app shot "$RAY" >/dev/null
 fi

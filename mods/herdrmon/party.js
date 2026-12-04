@@ -6,10 +6,12 @@
 import { div, svg } from "gpui-kit";
 import { ScrollHandle } from "gpui-base";
 import { checking, focused, machines, openOverlay, panes, run, setShared, shared, spaces, window } from "herdr";
-import { P, animOn, armOverlayToggle, chevron, clip, effect, flick, koStars, openUrl, partnerIcon, regionFont, regionSize, renderAttack, shouldHop, spaceStatus, toggleOverlay, txt, uiFont, uiSz, upper, walker } from "./kit.js";
+import { P, animOn, armOverlayToggle, blockShown, chevron, clearEvolutionWake, clip, effect, flick, koStars, openUrl, partnerIcon, regionFont, regionSize, renderAttack, shouldHop, spaceStatus, syncEvolutionWake, toggleOverlay, txt, uiFont, uiSz, upper, walker } from "./kit.js";
 import { pickAttack } from "./attacks.js";
 import { cast, demoSpaces, demoTown, effectiveSpaces, towns } from "./model.js";
 import { gitStore } from "./git.js";
+import { formatElapsedMs, isHookSubagent, subagentSourceLabel } from "./subagents-model.js";
+import { dialogWithSubagent, openSubagentInspector, openSubagentPane, shortSubId, stopSubagent, subagentsStore } from "./subagents.js";
 import { SPACE_SORTS, collapseRows, gitState, gymBadge, memberKey, nestSpaces, pinKeyOf, placeText, prTip, repoColor, resolveSpaceClick, sortBlocks, toBlocks, whereOf } from "./spaces.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
@@ -69,10 +71,13 @@ export default class Party {
     try { this.shutSections = JSON.parse(localStorage.getItem("herdrmon.sections") ?? "{}"); } catch { this.shutSections = {}; }
     if (!this.shutSections || typeof this.shutSections !== "object" || Array.isArray(this.shutSections)) this.shutSections = {};
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
+    this.unsubSubs = this.demo || checking() ? null : subagentsStore.subscribe(cx);
   }
 
   close() {
+    clearEvolutionWake(this);
     this.unsub?.();
+    this.unsubSubs?.();
     this.scroll?.release();
   }
 
@@ -142,7 +147,7 @@ export default class Party {
     if (target && !target.ghost) run("space.select", { id: target.w.id });
   }
 
-  render() {
+  render(cx) {
     if (checking()) {
       return div().id("hm-party").size_full().p(6).bg(P.versionLo)
         .child(div().size_full().flex().flex_col().gap(5).p(6).bg(P.sea)
@@ -170,7 +175,8 @@ export default class Party {
       }
       setShared("herdrmon.recent", rec);
     }
-    const list = cast(X, { space: shown?.id, demo: this.demo });
+    const now = Date.now(), list = cast(X, { space: shown?.id, demo: this.demo, now });
+    syncEvolutionWake(this, cx, list, now, { coarse: true, visible: () => !this.shutSections.team && blockShown("party-body") });
     const tabMap = new Map();
     for (const p of list) {
       const k = p.tab || p.address;
@@ -338,10 +344,11 @@ export default class Party {
     const X = this.X, me = p.focused;
     const title = opts.title || p.tabName || p.name;
     const star = p.shiny ? " ★" : "";
-    const move = p.status === "working" ? pickAttack(p.species, p.customFile, p.address) : null;
+    const move = p.status === "working" && !p.evolving ? pickAttack(p.species, p.customFile, p.address) : null;
     const tip = [
       title,
       `${upper(p.displaySpecies ?? p.species)}${star} Lv ${p.level} · ${p.program?.name ?? "agent"} (${p.status}${move ? ` · ${move.name}` : ""})`,
+      p.evolveStopped ? "Evolve: Off for this terminal · reset or change the partner in Sprites to resume" : null,
       p.subs.length ? `+${p.subs.length} sub-agent${p.subs.length > 1 ? "s" : ""}` : null,
       `${p.address} · pane ${p.pane}`,
       p.cwd || null,
@@ -368,7 +375,7 @@ export default class Party {
       .when(p.status === "idle", (e) => e.child(anim
         ? zzzEl.loop("top", { from: 3, to: -2, period: 1400 }).loop("opacity", { from: 0.45, to: 1, period: 1400 })
         : zzzEl));
-    return div().id(`hm-slot-${p.address}`).flex_none().flex().items_center().gap(5).pl(2).pr(8).py(2)
+    const card = div().id(`hm-slot-${p.address}`).flex_none().flex().items_center().gap(5).pl(2).pr(8).py(2)
       .bg(me ? P.pick : P.seaHi).border(2).border_color(me ? P.gold : "#68aaf0").rounded(6).cursor_pointer()
       .hover((s) => s.bg(me ? P.pick : "#4488c8").border_color(P.gold))
       .tooltip(tip)
@@ -382,6 +389,56 @@ export default class Party {
         .child(div().flex().items_center().gap(3).min_w(0)
           .when(!!p.shiny, (e) => e.child(div().font_family(uiFont()).text_size(uiSz(11)).text_color(P.gold).flex_none().child("★")))
           .child(small(`${upper(p.displaySpecies ?? p.species)} Lv ${p.level} · ${p.program?.name ?? "agent"}`, P.paper, 11.5))));
+    if (!p.subs.length) return card;
+    const statusDotColor = { working: P.working, blocked: P.blocked, done: P.done, idle: P.idle };
+    const subBtn = (bid, label, onClick, tipText, bg = P.sea) => div().id(bid).flex_none().px(4).py(1)
+      .bg(bg).border(1).border_color(P.line).rounded(3).cursor_pointer()
+      .hover((h) => h.bg(P.pick).border_color(P.gold))
+      .on_mouse_down("left", stop)
+      .tooltip(tipText)
+      .on_click(onClick)
+      .child(div().font_family(uiFont()).text_size(uiSz(9.5)).text_color(P.paper).child(label));
+    return div().id(`hm-slot-wrap-${p.address}`).flex_none().flex().flex_col().gap(2)
+      .child(card)
+      .child(div().flex_none().ml(10).pl(6).border_l(2).border_color("#5aa0e6").flex().flex_col().gap(2)
+        .children(p.subs.map((sub) => {
+          const isHook = isHookSubagent(sub);
+          const sourceLabel = subagentSourceLabel(sub);
+          const shortId = shortSubId(sub);
+          const dot = statusDotColor[sub.status] ?? P.idle;
+          const elapsed = sub.startedAt ? formatElapsedMs((sub.finishedAt ?? Date.now()) - sub.startedAt) : null;
+          const label = sub.name || shortId;
+          const subTip = [
+            `${label} (${shortId}) · ${sub.status}${elapsed ? ` · ${elapsed}` : ""}`,
+            sub.task || null,
+            isHook ? `Click to inspect transcript · ${sourceLabel}` : "Click to inspect · hc run sub-agent",
+          ].filter(Boolean).join("\n");
+          return div().id(`hm-sub-${sub.address}`).flex_none().flex().items_center().justify_between().gap(4).px(5).py(2)
+            .bg("#235488").border(1).border_color(sub.status === "working" ? "#68c890" : "#4a88c8").rounded(4).cursor_pointer()
+            .hover((h) => h.bg("#2f6dad").border_color(P.gold))
+            .tooltip(subTip)
+            .on_mouse_down("left", stop)
+            .on_click((e) => {
+              if (!this.demo) openSubagentInspector(sub, { edition: X.key, anchor: e.bounds ?? null });
+            })
+            .child(div().flex().items_center().gap(4).min_w(0).flex_1()
+              .child(div().w(6).h(6).rounded(3).flex_none().bg(dot))
+              .child(div().flex().flex_col().min_w(0).flex_1()
+                .child(div().flex().items_center().gap(4).min_w(0)
+                  .child(small(clip(label, 12), P.paper, 11))
+                  .child(div().font_family(uiFont()).text_size(uiSz(9.5)).text_color("#a8c8ea").flex_none().child(shortId)))
+                .when(!!sub.task, (e) => e.child(small(clip(sub.task, 24), "#c8dcf0", 9.5)))))
+            .child(div().flex().items_center().gap(2).flex_none()
+              .child(subBtn(`hm-sub-pane-${sub.address}`, "Pane", () => {
+                if (!this.demo) openSubagentPane(sub, { edition: X.key, place: "right" });
+              }, isHook ? "Open transcript inspector in a split pane" : (sub.pane ? "Focus sub-agent pane" : "Open sub-agent terminal in a split pane")))
+              .child(subBtn(`hm-sub-chat-${sub.address}`, "Chat", (e) => {
+                if (!this.demo) dialogWithSubagent(sub, { edition: X.key, anchor: e.bounds ?? null });
+              }, isHook ? `Message parent agent (${sub.parent})` : `Send message to ${sub.subagentId}`))
+              .child(subBtn(`hm-sub-stop-${sub.address}`, "×", () => {
+                if (!this.demo) stopSubagent(sub);
+              }, isHook ? `Interrupt parent turn (${sub.parent})` : `Interrupt sub-agent ${sub.subagentId}`, "#882c24")));
+        })));
   }
 
   townsperson(p, anim, opts = {}) {

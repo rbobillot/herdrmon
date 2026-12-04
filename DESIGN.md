@@ -34,8 +34,9 @@ Weather is global, computed from every agent at once, so it reads as "how is my 
 
 - **Groudon — drought** when 3+ agents work at once: harsh sunlight over the map, Groudon in the corner.
 - **Kyogre — heavy rain** when 2+ agents wait on you: rain, Kyogre surfacing.
-- **Rayquaza — the skies clear**: when the last agent stops working and nobody waits, Rayquaza
-  flies across the sky (Air Lock: it ends the weather, as in Sootopolis).
+- **Rayquaza — the skies clear**: Rayquaza flies over eligible town and Sanctuary skies on a
+  random 20–60-minute visible-time interval. It briefly clears the displayed weather (Air Lock),
+  can be shiny, and can be summoned manually or after work with an opt-in setting.
 
 In the explicit Sootopolis Legends scene, Groudon uses Emerald's isolated-rock event coordinate,
 Kyogre and the surfing trainer use validated water anchors under rain, and airborne Rayquaza
