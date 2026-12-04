@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.2](https://github.com/rbobillot/herdrmon/compare/v0.21.1...v0.21.2) (2026-12-04)
+
+
+### Fixes
+
+* **emerald:** keep open agents on the field between turns ([#106](https://github.com/rbobillot/herdrmon/issues/106)) ([cea5ed5](https://github.com/rbobillot/herdrmon/commit/cea5ed5c7ecdadfdda700efe7b3267c921e0b188))
+
 ## [0.21.1](https://github.com/rbobillot/herdrmon/compare/v0.21.0...v0.21.1) (2026-12-04)
 
 
