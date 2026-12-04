@@ -1,8 +1,8 @@
 # Herdrmon
 
-A Pokémon Emerald layout for Herdr. Your coding agents are trainers standing in a real Hoenn town,
-drawn tile by tile from the game's map data, each with a partner Pokémon that comes from its program
-and levels up with every finished task. The left column is the game's POKéMON party screen, the
+A Pokémon Emerald layout for Herdr. You are Brendan or May; each coding agent is a Pokémon
+in a Hoenn town drawn tile by tile from the game's map data. Its program determines its species,
+and finishing a turn earns it a level without taking it off the field. The left column is the game's POKéMON party screen, the
 terminal sits in the game's text window frame, the top bar is the town's map-name sign with a
 soundtrack player, and the legendaries are the weather of your whole herd.
 
@@ -91,8 +91,8 @@ Top to bottom:
   `herdrmon.panelShortcuts`; shortcuts remain active when hidden. Files and Changes are Herdr's
   shipped keep-alive mods, so their folder/diff scanning may continue after the panel is first
   opened and hidden; Changes can run `git add -A` / `git commit` when its actions are clicked.
-- **Agents are trainers with a partner.** The trainer class is hashed from the terminal address
-  (Brendan, May, Expert, Psychic, Hex Maniac…). The 9 main agents default to the 9 Gen 1–3
+- **Agents are Pokémon.** The player trainer visits whichever terminal you focus.
+  The 9 main agents default to the 9 Gen 1–3
   starters: Claude Code Charmander → Charmeleon (16) → Charizard (36), Codex Mudkip, Cursor
   Treecko, OpenCode Squirtle, Gemini Bulbasaur, Copilot Totodile, Amp Cyndaquil, Pi Torchic,
   Grok Chikorita; other agents get non-starter Gen 1–3 Pokémon (Kiro Beldum, goose Wingull,
@@ -103,8 +103,7 @@ Top to bottom:
   idle (`shared("herdrmon.levels")`, by terminal address). The message box says
   `CHARMANDER grew to Lv. 6!`, then the evolution message when the species changes.
 - **Statuses**, in the overworld / party / pane header:
-  - working: the trainer faces right and walks in place, the partner hops fast (every 260 ms), a
-    wild Hoenn Pokémon (changes each minute) hops out of the tall grass;
+  - working: the partner faces and attacks a wild Hoenn Pokémon; the wild encounter changes each minute;
   - blocked: a `!` bobs just above the partner Pokémon, the partner hops when focused, the message
     box says `MUDKIP is waiting for your command…`, the top bar shows `1 needs you!`;
   - done: a heart over the head and a still sparkle on the partner (sprite stands still);
@@ -112,7 +111,9 @@ Top to bottom:
   When animations are off (`shared("herdrmon.animations") === false`), or the window is hidden
   (`window()?.visible === false`), or the `world` block is toggled off, every sprite stands still
   with no animation loops running.
-- **Sub-agents** (`terminals()` with a `parent`) are the trainer's other Pokémon, up to 8 around it,
+- **Poké Balls** mark a spawn, exit or explicit background/return, never a turn ending or a focus change.
+  A hook child's job ending recalls the child, not its parent. See the [field demo](docs/field-presence.gif).
+- **Sub-agents** are nearby party Pokémon, up to 8 around their parent,
   species hashed from their address. Every working sub-agent attacks from its verified party tile
   toward its own distinct reserved wild target; non-working party members do not attack.
 - **Activity scenes**: `scenes.js` resolves explicit `terminals()[].labels`
@@ -148,7 +149,7 @@ Top to bottom:
   unfiltered herd used for regional weather or arrival tracking.
 - **Camera**: on the focused person (nameplate under it), else the town's middle, never past the
   map's edge; it glides there in 700 ms.
-- **Clicks**: a trainer or its partner focuses that agent (`agent.focus`), a townsperson its pane
+- **Clicks**: a partner Pokémon focuses that agent (`agent.focus`), a townsperson its pane
   (`pane.focus`); party cards the same; `TEAM`, `TOWNSFOLK` and `SPACES` headers collapse/expand
   their sections (`localStorage`); a space in SPACES `space.select`; `N needs you!` focuses the
   first waiting agent; the pane buttons `pane.split` right / down, `pane.zoom`, `pane.close`;
@@ -205,7 +206,7 @@ Top to bottom:
 
   `spaces.js` holds pure Hoenn map / git / PR / town assignment logic (unit tested via
   `tools/spaces.test.mjs`). `git.js` holds the `gitStore` singleton. `model.js` casts everyone
-  (spaces → towns, agents → trainers + partners, sub-agents, shells → townsfolk), so every role agrees.
+  (spaces → towns, agents and sub-agents → Pokémon, shells → townsfolk), so every role agrees.
   `kit.js` holds the palette, shadowed pixel text, sprites, frames. `editions/emerald.js` is the
   edition as plain data (towns, partner lines, trainer classes, jobs, wild pool, legendaries,
   soundtrack tracklist and town themes). Without a role (`herdr-app check`) it renders every role

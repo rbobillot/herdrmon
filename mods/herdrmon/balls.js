@@ -75,24 +75,44 @@ const fallback = (actor) => ballOfEntry(actor.rollKey ?? actor.id, { pid: 0 });
 const transfer = (actor, before) => actor && before && actor.id !== before.id
   && (actor.kind !== before.kind || actor.kind === "sub");
 export const ballIsArriving = (state, id) => state.pending.has(id) || state.fx.get(id)?.kind === "in";
-const absent = (status) => status === "recalled" || status === "gone" || status === "gone-ko";
+const absentStatuses = new Set(["background", "ended", "gone", "gone-ko", "recalled"]);
+const absent = (status) => absentStatuses.has(status);
 export const ballIsHidden = (state, id) => absent(state.field.get(id)?.status) || ballIsArriving(state, id);
 
 // Keep the logical field shared between views. Store only identity, status, generation
 // and the locked ball. Independent hook caches need their last transition's revision
 // to reject stale observations. Placement, animation times and the cast remain view-local.
 const fieldKey = (actor) => actor.terminal ? `t:${actor.address}` : `h:${actor.id}`;
-function fieldStatus(actor, before) {
-  if (actor.kind === "ko") return "ko";
-  const raw = actor.who.rawStatus ?? actor.who.status ?? "idle";
-  const finished = raw === "done" || (actor.kind === "sub" && actor.who.finishedAt != null)
-    || (raw === "idle" && before === "working");
-  // A raw blocked prompt is a live task, even if polling missed the short
-  // working turn. A finished hook error above remains a completion.
-  if (finished || (raw === "idle" && (before === "recalled" || before === "finishing"))) {
-    return actor.who.evoDisplay ? "finishing" : "recalled";
+// In a terminal "done" means a turn ended, not the process. Hook records
+// instead describe an individual spawned job, independently of its parent's turns.
+function hookSignal(who) {
+  if (who.finishedAt != null || who.status === "done") return "ended";
+  return who.background ? "background" : "present";
+}
+
+function observePresence({ who, kind }, old) {
+  let hook, revision;
+  if (who.kind === "hook") {
+    hook = hookSignal(who);
+    revision = who.finishedAt ?? who.updatedAt ?? who.startedAt ?? undefined;
+    const prior = old?.hook ?? (old?.status === "recalled" ? "ended" : undefined);
+    // At equal timestamps, stop > background > launch. Settling the parent
+    // tab changes field presence, not the revision of the child's hook file.
+    if (old?.revision != null && (revision == null || revision < old.revision
+      || (revision === old.revision && (old.status === "gone" || prior === "ended" || (prior === "background" && hook === "present"))))) {
+      if (old.status === "gone") return old;
+      hook = prior ?? "present";
+      revision = old.revision;
+    }
   }
-  return raw;
+  // A new child without a pane belongs beside its parent. Only a child that
+  // had a pane and then lost it was actually parked.
+  const parked = who.kind === "terminal" && !who.pane && !!old?.paneHeld;
+  let status = "present";
+  if (kind === "ko") status = "ko";
+  else if (who.exited || hook === "ended") status = "ended";
+  else if (parked || who.tabSettled || hook === "background") status = "background";
+  return { status, hook, revision, paneHeld: !!who.pane || parked };
 }
 
 export function ballTickDelay(state, now, frameMs) {
@@ -107,11 +127,14 @@ export function ballTickDelay(state, now, frameMs) {
 export function trackBallActors(previous, { enabled, scope, surface, actors, ready, now, ledger = previous.ledger }) {
   const oldLedger = ledger?.v === 1 && ledger.entries && typeof ledger.entries === "object" ? ledger.entries : {};
   let entries = oldLedger;
-  const write = (key, status, gen, ball, revision = entries[key]?.revision) => {
+  const write = (key, status, gen, ball, revision = entries[key]?.revision,
+    hook = entries[key]?.hook, paneHeld = entries[key]?.paneHeld) => {
     const old = entries[key];
-    if (old?.status === status && old.gen === gen && old.ball === ball) return old;
+    if (old?.status === status && old.gen === gen && old.ball === ball && old.revision === revision
+      && old.hook === hook && !!old.paneHeld === !!paneHeld) return old;
     if (entries === oldLedger) entries = { ...oldLedger };
-    return entries[key] = { status, gen, ball, ...(revision != null ? { revision } : {}) };
+    return entries[key] = { status, gen, ball, ...(revision != null ? { revision } : {}),
+      ...(hook ? { hook } : {}), ...(paneHeld ? { paneHeld: true } : {}) };
   };
   const sameScope = enabled && previous.scope === scope;
   const sameSurface = sameScope && previous.surface === surface;
@@ -141,19 +164,15 @@ export function trackBallActors(previous, { enabled, scope, surface, actors, rea
   }
   for (const actor of current.values()) {
     const key = fieldKey(actor), old = entries[key], before = old?.status;
-    const revision = actor.who.kind === "hook" ? actor.who.finishedAt ?? actor.who.updatedAt ?? actor.who.startedAt ?? null : null;
-    const observed = fieldStatus(actor, before);
-    // A view whose filesystem watcher has not caught up cannot revive a finished job
-    // or replay an older completion over a known restart. Equal revisions favor finish.
-    const stale = old?.revision != null && (revision < old.revision
-      || (revision === old.revision && absent(before) && observed === "working"));
-    const status = before && (!ready.has(actor.machine) || stale) ? before : observed;
-    const resumed = !absent(status) && status !== "finishing" && status !== "ko"
-      && (before === "recalled" || before === "gone");
+    const { status, hook, revision, paneHeld } = old && !ready.has(actor.machine) ? old : observePresence(actor, old);
+    // Legacy "recalled"/"finishing" terminals were hidden on turn completion.
+    // Restore those in-place, preserving the original generation and locked ball.
+    const resumed = status === "present" && (before === "ended" || before === "background"
+      || before === "gone" || (actor.who.kind === "hook" && before === "recalled"));
     const gen = (old?.gen ?? 0) + (resumed ? 1 : 0);
     // Put the generation first so successive draws mix through the entire identity.
     const ball = resumed ? ballFromDraw16(hash(`appearance:${gen}:${key}`) >>> 16) : old?.ball ?? null;
-    field.set(actor.id, write(key, status, gen, ball, status !== before ? revision : old?.revision));
+    field.set(actor.id, write(key, status, gen, ball, revision, hook, paneHeld));
     liveKeys.add(key);
   }
   // A different roster is a baseline, not evidence that actors in the old
@@ -163,7 +182,7 @@ export function trackBallActors(previous, { enabled, scope, surface, actors, rea
     if (liveKeys.has(key) || !ready.has(before.machine) || !previous.ready.has(before.machine)) continue;
     const old = entries[key];
     if (old && old.status === before.status && old.gen === before.gen)
-      write(key, before.status === "ko" ? "gone-ko" : "gone", old.gen, old.ball);
+      write(key, before.status === "ko" ? "gone-ko" : "gone", old.gen, old.ball, old.revision, old.hook, false);
   }
   for (const [id, effect] of previous.fx) {
     if (!sameSurface || !continuous(effect.actor)) continue;
@@ -182,10 +201,11 @@ export function trackBallActors(previous, { enabled, scope, surface, actors, rea
     const old = previous.prev.get(id);
     const key = fieldKey(actor), life = field.get(id);
     const hidden = absent(life.status);
-    const resumed = !!old && life.gen !== old.gen;
     const ghost = returning.get(id);
     const related = beforeTerminals.get(terminalKey(actor)) ?? ghost?.actor;
     const handoff = transfer(actor, related) ? related : null;
+    const last = old ?? handoff;
+    const resumed = !!last && life.gen !== last.gen;
     let ball = life.ball ?? (resumed ? null : old?.ball ?? handoff?.ball ?? ghost?.ball) ?? actor.ball;
     const start = () => {
       ball ??= fallback(actor);
@@ -202,8 +222,8 @@ export function trackBallActors(previous, { enabled, scope, surface, actors, rea
       }
     }
     const visible = !hidden && !!spot && !pending.has(id);
-    if (hidden && sameSurface && continuous(actor) && old?.visible) {
-      fx.set(id, { kind: "out", actor: old, spot: old.spot, ball: old.ball, at: now });
+    if (hidden && sameSurface && continuous(actor) && last?.visible) {
+      fx.set(id, { kind: "out", actor: last, spot: last.spot, ball: last.ball, at: now });
     }
     // Once shown, retain this exact ball even if a slower Bar later fills the roll.
     ball ??= visible ? fallback(actor) : null;

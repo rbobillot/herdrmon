@@ -26,7 +26,7 @@ arrives or the shiny odds change.
    - Child tool calls (`preToolUse` / `postToolUse` / `postToolUseFailure` whose `transcript_path` matches `.../subagents/<id>.jsonl`): binds to the matching parent spawn record via `childConversationId`, `transcriptPath`, single-active fallback, or `readTranscriptFirstPrompt()` prefix matching for parallel spawns.
    - `postToolUse` / `PostToolUse` / `*Failure` on spawn tools: extracts `agentId` / `agent_id` (`tool_output` or `tool_response`) and derived `transcriptPath`. Foreground tasks transition to `"done"` / `"error"`; background tasks (`input.run_in_background`, `output.isAsync`, or `output.status` in `running` / `running_in_background` / `started` / `async_launched`) stay `"working"` until `subagentStop`, child `stop`, or transcript completion arrives.
    - `beforeSubmitPrompt` / `UserPromptSubmit`: prunes finished or stale (`> 12h`) records in that terminal's directory.
-   - `stop` / `Stop`: closes matching child transcript records or remaining `"working"` tasks for that `conversation_id` / `session_id`.
+   - `stop` / `Stop`: closes matching child transcript records or remaining foreground tasks for that `conversation_id` / `session_id`. A parent turn ending does not finish a background child. An asynchronous spawn result sets `background: true` even when the launch was originally foreground. TEAM keeps tracking the job; the overworld recalls it only once.
    - `sessionEnd` / `SessionEnd` (parent only): removes `<herdr-home>/herdrmon-subagents/<terminal>/`.
 
 ## On-Disk Record Schema

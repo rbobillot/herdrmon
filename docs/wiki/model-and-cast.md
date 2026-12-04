@@ -10,7 +10,7 @@
 | Space | Town / Route | `towns()` delegates to `assignTowns()` (`spaces.js`); first-seen order across 12 towns, linked worktrees inherit main repo's town with `Route 101–134`. |
 | Agent | Partner Pokémon | Appears alone on land, swims if Water-type, or rides on a Surf stack. Species line comes from `partnerOf()` (`shared("herdrmon.partners")` override or `X.partners[key]`); `isWaterMon()` in `editions/pokedex.js` recognizes only own entries of `TYPES`, and custom uploads are never assumed to swim. |
 | Sub-agent (`t.parent` or hook) | Party Pokémon | Up to 8 shown on verified nearby tiles in `World` (and as compact interactive rows beneath the parent card in `TEAM`). Water-type subs may use `surf`; others remain dry. `mergeParentSubagents()` combines `hc run` child terminals (`kind: "terminal"`) with hook records (`kind: "hook"`, kept for `SUBAGENT_DONE_TTL_MS = 15000` after finishing). Species is picked from `X.party` via `hash(id)`. |
-| Plain shell | Townsperson | Dressed by `jobOf()` (`X.jobs` regexes matching `program.key` / `name`: hiker, scientist, artist, fisherman, sailor, cameraman, nurse) or hashed from `X.townsfolk`; turns to face `Brendan` / `May` when visited. When an agent crashes back to a shell (detected via `revive.agent` label on `terminals()` or live `working`/`blocked → shell` transition in `_lastAgents`), `cast()` attaches `ko` (the fainted partner Pokémon, level, and shiny flag) to the shell entry. |
+| Plain shell | Townsperson | Dressed by `jobOf()` (`X.jobs` regexes matching `program.key` / `name`: hiker, scientist, artist, fisherman, sailor, cameraman, nurse) or hashed from `X.townsfolk`; turns to face `Brendan` / `May` when visited. Only the core's `revive.agent` marker attaches a fainted partner (`ko`) to a shell. A working agent can return to a shell on a normal exit or suspend, so that transition alone plays a recall, not a KO. |
 
 ## Activity Metadata
 
@@ -32,9 +32,12 @@ use `person.address` and `subParent`, not a generated sprite ID.
 
 Agent entries keep `rawStatus` from Herdr alongside the acknowledged `status` used for map and
 sidebar indicators. Dialogue snapshots use `rawStatus` when a blocked prompt needs `hc send --force`.
-World also uses it for task completion: acknowledging a blocked prompt is not a level-up or
-recall. The roster still includes recalled Pokémon for TEAM, levels and inspector actions.
-Children have their own field lifecycles; a hook `finishedAt` is terminal even on an error.
+World also uses it for task completion: acknowledging a blocked prompt is not a level-up.
+Before the first status report, a recognized foreground agent is cast as idle, not as a townsperson.
+Finishing a turn changes the emote and possibly the level, not field presence.
+`tabSettled` comes from the actual tab, never from focus; an explicit terminal `state: "finished"`
+is different from turn `status: "done"`. Recalled entries remain available in TEAM and inspectors.
+Hook children have their own background/finish signals, including a `finishedAt` on error.
 
 ## Levels & Evolutions
 

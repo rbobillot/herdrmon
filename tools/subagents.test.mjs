@@ -280,13 +280,13 @@ test("parseSubagentTranscript extracts Claude Code and Codex JSONL formats", () 
 test("mergeParentSubagents merges hc run terminals and active/recent hook subagents across agents", () => {
   assert.equal(CURSOR_SUBAGENT_DONE_TTL_MS, SUBAGENT_DONE_TTL_MS);
   const now = 100000;
-  const parent = { address: "t1hr", cwd: "/repo", app: "claude", program: { key: "claude", name: "Claude Code" } };
+  const parent = { address: "t1hr", tabSettled: true, cwd: "/repo", app: "claude", program: { key: "claude", name: "Claude Code" } };
   const terminals = [
     { address: "t1k2", parent: "t1hr", status: "working", name: "reviewer", title: "review", program: { name: "Claude" } },
     { address: "t999", parent: "other", status: "working", name: "ignored" },
   ];
   const hooks = [
-    { id: "cb2abc", agent: "cursor", parentTerminal: "t1hr", type: "explore", task: "Check hooks", model: "sonnet", status: "working", startedAt: now - 5000 },
+    { id: "cb2abc", agent: "cursor", parentTerminal: "t1hr", type: "explore", task: "Check hooks", model: "sonnet", status: "working", background: true, startedAt: now - 5000 },
     { id: "t2edef", parentTerminal: "t1hr", type: "generalPurpose", task: "Recent", status: "done", startedAt: now - 9000, finishedAt: now - 3000 },
     { id: "b62old", agent: "codex", parentTerminal: "t1hr", type: "explore", task: "Expired", status: "done", startedAt: now - 60000, finishedAt: now - SUBAGENT_DONE_TTL_MS - 1000 },
   ];
@@ -294,17 +294,20 @@ test("mergeParentSubagents merges hc run terminals and active/recent hook subage
     now,
     pickSpecies: (id) => `mon-${id}`,
     isShiny: () => false,
-    paneByTerminal: { t1k2: { pane: "p1" } },
+    paneByTerminal: { t1k2: { pane: "p1", tab: "kept" } }, tabs: { kept: { settled: false } },
   });
   assert.equal(subs.length, 3);
   assert.equal(subs[0].kind, "terminal");
   assert.equal(subs[0].pane, "p1");
+  assert.equal(subs[0].tabSettled, false, "kept children use their own tab's state");
   assert.equal(subs[1].kind, "hook");
   assert.equal(isHookSubagent(subs[1]), true);
   assert.equal(subs[1].agent, "cursor");
   assert.equal(subagentSourceLabel(subs[1]), "Cursor Task");
   assert.equal(subs[1].subagentId, "cb2abc");
   assert.equal(subs[1].status, "working");
+  assert.equal(subs[1].background, true);
+  assert.equal(subs[1].tabSettled, true);
   assert.equal(subs[2].agent, "claude");
   assert.equal(subagentSourceLabel(subs[2]), "Claude Agent");
   assert.equal(subs[2].subagentId, "t2edef");
@@ -431,6 +434,7 @@ test("subagents hook tracks Cursor CLI preToolUse(Task), parallel child transcri
     assert.equal(rec1.status, "working");
     assert.equal(rec1.transcriptPath, null);
     assert.equal(rec2.status, "working");
+    assert.equal(rec2.background, true);
     assert.equal(rec2.transcriptPath, sub2Transcript);
 
     runHook({
@@ -455,6 +459,17 @@ test("subagents hook tracks Cursor CLI preToolUse(Task), parallel child transcri
     }, { appHome });
     const rec2Still = JSON.parse(fs.readFileSync(path.join(appHome, "herdrmon-subagents", "t1hr", "tool_task_2.json"), "utf8"));
     assert.equal(rec2Still.status, "working");
+    assert.equal(rec2Still.background, true);
+
+    // Providers can move a foreground invocation into the background at post time.
+    runHook({ hook_event_name: "postToolUse", tool_name: "Task", tool_use_id: "async-only",
+      tool_output: { isAsync: true, agentId: "late-background" } }, { appHome });
+    const asyncOnly = JSON.parse(fs.readFileSync(path.join(appHome, "herdrmon-subagents", "t1hr", "async-only.json"), "utf8"));
+    assert.equal(asyncOnly.background, true);
+    assert.equal(asyncOnly.finishedAt, null);
+
+    runHook({ hook_event_name: "stop", conversation_id: "parent-conv" }, { appHome });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(appHome, "herdrmon-subagents", "t1hr", "tool_task_2.json"), "utf8")).status, "working");
 
     runHook({
       hook_event_name: "stop",

@@ -1,66 +1,77 @@
 # Herdrmon
 
-Pokémon-game layouts for [Herdr](https://herdr.dev). Your coding agents become trainers in a
-real Pokémon town, drawn from the game's own maps, with their partner Pokémon at their side.
-First edition: **Emerald** (Hoenn).
+Herdrmon is a Pokémon Emerald layout for [Herdr](https://herdr.dev). Your coding agents are
+Pokémon, **you play as Brendan or May**, and each space is a town in Hoenn. Watch your party
+work, see who needs you, and reply from the overworld or the terminal.
 
-![Herdrmon: the party screen, a terminal in the game's text window and Petalburg City](preview.png)
+[Quick start](#install) · [Update](#update) · [Features](#features) · [Controls](#controls) · [Still preview](preview.png)
 
-## TL;DR — Install & Update
+![Herdrmon walkthrough: Mudkip stays on the field between turns, followed by a tour of the party, panes and Hoenn](docs/demo.gif)
+
+<a id="tldr--install--update"></a>
+
+## Quick start
 
 ### Install
 
-**With a Herdr agent:**
+With Herdr installed, give your agent this prompt:
 
 ```text
 Read ~/.config/herdr-app/AGENTS.md and every tracked file in https://github.com/rbobillot/herdrmon.
 ```
 
-That one-line prompt delegates the permission disclosure, no-clobber preflight, bake/install,
-check, and switch procedure to [`RECIPE.md`](RECIPE.md#watch-out).
+The [gallery install recipe](RECIPE.md#watch-out) tells it to disclose permissions, check for
+name conflicts, bake the art, check the mod, and switch layouts.
 
-**Or by hand** (Node and git needed):
+<details>
+<summary>Install by hand (Node.js and Git; macOS, Linux or Windows)</summary>
 
 ```sh
 git clone https://github.com/rbobillot/herdrmon
 cd herdrmon
-node tools/install.mjs  # bakes the art (first time), copies layout, theme and mod into Herdr (or: tools/install.sh)
+node tools/install.mjs
 herdr-app check mods/herdrmon
 herdr-app do layout.switch '{"name":"herdrmon"}'
 ```
 
-On macOS, `cmd-shift-l` cycles layouts. You can also use Herdr's layout picker or
-`herdr-app do layout.switch` on every platform. Art isn't shipped in the repo:
-`tools/install.mjs` sparse-fetches a pinned `pret/pokeemerald` revision once, bakes the PNGs locally,
-and installs them (macOS, Linux, and Windows). `tools/install.mjs` is also the intentional same-name
-updater; a gallery installing agent must check first-install name conflicts before invoking it. Run
-`node tools/install.mjs --permissions` for a no-side-effect access summary. Ask your agent to merge
-[`KEYS.json`](KEYS.json) if you want the shortcuts.
+The installer fetches a pinned `pret/pokeemerald` revision and bakes the missing art locally.
+It's also the updater: it replaces same-name package files. Check the [target names](RECIPE.md#watch-out)
+first if you have an existing or customized layout. `node tools/install.mjs --permissions`
+prints the access summary without making changes. `sh tools/install.sh` wraps the same installer.
+
+</details>
+
+Start a coding agent in a Herdr pane: its Pokémon joins `TEAM` in the current town. Click a
+party card to focus its terminal, or **N needs you!** to jump to a waiting agent. For optional
+shortcuts, merge [`KEYS.json`](KEYS.json) into your Herdr `keys.json` without replacing other bindings.
 
 ### Update
 
-Herdr doesn't auto-update gallery layouts (follow [Releases](https://github.com/rbobillot/herdrmon/releases)
-for updates; levels, towns, pins, custom sprites, and music live in `shared.json` and
-`~/.config/herdr-app/herdrmon/` / `%APPDATA%\herdr-app\herdrmon\`, so updates keep everything).
+Herdr doesn't auto-update gallery layouts. Follow [Releases](https://github.com/rbobillot/herdrmon/releases);
+to update from your checkout, run `git pull && node tools/install.mjs` (add `--rebuild` to re-bake art).
+Switch to `main` and back to `herdrmon` to reload. Your progress, pins, custom sprites and music are kept.
 
-**With a Herdr agent:**
+<details>
+<summary>Copy the agent update prompt or the layout-switch commands</summary>
 
 ```text
 Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the same layout, theme and mod: run node tools/install.mjs again to overwrite them instead of adding renamed copies. If my keys.json has the old layout:Herdrmon-Emerald section but not layout:herdrmon, merge the canonical section from KEYS.json without replacing unrelated bindings. Then switch to another layout and back, so the new mod loads.
 ```
 
-**Or by hand:** `git pull && node tools/install.mjs` (add `--rebuild` to re-bake art), then switch
-to `main` and back so Herdr reloads the updated mod:
+If updating by hand and you only have the old `layout:Herdrmon-Emerald` key bindings,
+merge the `layout:herdrmon` section from [`KEYS.json`](KEYS.json). To reload from the CLI:
 
 ```sh
 herdr-app do layout.switch '{"name":"main"}' &&
   herdr-app do layout.switch '{"name":"herdrmon"}'
 ```
 
+</details>
+
 <details>
 <summary>Uninstall &amp; permissions summary</summary>
 
-- **Remove:** delete `layouts/herdrmon.json`, `layouts/herdrmon.svg`, the compatibility files `layouts/Herdrmon-Emerald.json` and `layouts/Herdrmon-Emerald.svg`, `themes/Herdrmon-Emerald.json`, and `mods/herdrmon/` from `~/.config/herdr-app/` (or `%APPDATA%\herdr-app\` on Windows), plus `herdrmon/bin/` and `herdrmon/saves/` if you installed the optional emulator.
+- **Remove:** delete `layouts/herdrmon.json`, `layouts/herdrmon.svg`, the compatibility files `layouts/Herdrmon-Emerald.json` and `layouts/Herdrmon-Emerald.svg` (if present), `themes/Herdrmon-Emerald.json`, and `mods/herdrmon/` from `~/.config/herdr-app/` (or `%APPDATA%\herdr-app\` on Windows). If you installed the optional emulator, remove `herdrmon/bin/`; keep `herdrmon/saves/` unless you also want to delete your saves.
 
 | Capability | When and scope |
 |---|---|
@@ -77,107 +88,102 @@ herdr-app do layout.switch '{"name":"main"}' &&
 
 ## Features
 
-- **Spaces are Hoenn towns:** Littleroot, Oldale, Petalburg, Rustboro… drawn tile by tile from
-  the game's map data, with linked git worktrees on `Route 101`–`134`, plus **Sootopolis City** as
-  a crater-city **Fly** destination.
-- **Agents are Pokémon + Brendan/May:** Claude Code (Charmander), Codex (Mudkip), Cursor (Treecko),
-  OpenCode (Squirtle), Gemini (Bulbasaur), Copilot (Totodile), Amp (Cyndaquil), Pi (Torchic),
-  Grok (Chikorita), plus other Gen 1–3 Pokémon stand on verified walkable town tiles. One player
-  trainer (**Brendan** or **May**, selectable in **Herdrmon ▾**) uses the selected **Emerald**,
-  **Ruby**, or **Sapphire** palette for both the outfit and Herdrmon chrome, runs along walkable
-  tiles inside the same town, and uses the Gen 3 Fly animation when jumping between towns.
-  Finishing tasks levels partners up and evolves them at game levels (e.g. Charmeleon at 16,
-  Charizard at 36). Emerald's seed-zero RNG gives partners, sub-agents, and wild encounters
-  shiny variants with `★` badges and sparkles. Odds default to 1-in-128; choose Emerald's
-  1-in-8192 or Off in **Herdrmon ▾ → TOOLS**.
-- **Custom sprites (`ctrl-shift-s`):** pick any Gen 1–3 Emerald Pokémon (#001–#386) or upload your
-  own sprite image.
-- **Pixel & UI typography (`ctrl-shift-t`):** Region title and pixel text default to
-  **Silkscreen** (15 px and 13 px) while UI text defaults to **JetBrains Mono** (10 px); each
-  target remains customizable.
-- **Sub-agents & shells:** sub-agents follow their trainer; plain shells become townsfolk dressed
-  for the running binary (`build`, `test`, `nvim`, `git`, `docker`, `doctor`…), arrive and leave
-  via Gen 3 Fly, and show head-level status bubbles (`...` while running, green `✓` on success,
-  `!` on failure, cleared once focused).
-- **Send-out and recall:** a finished partner or sub-agent returns to the ball it arrived in,
-  even while its terminal stays in Team. Resuming work sends it back onto the field. World and
-  Sanctuary agree on who is out; with animations off you see the final state immediately.
-- **Fleet conversations:** three or more linked participants stage in the Battle Arena, including
-  three-way exchanges. Use the [sender hooks or pane-scoped native adapter](docs/wiki/cursor-and-subagents.md#confirmed-hc-send-deliveries)
-  to show actual `hc send` deliveries. The pager keeps larger groups reachable.
-- **New-shell greeting:** the welcome never takes focus. On stock Herdr 0.1.20 it dismisses when
-  the prompt visibly changes, on an outside click, or after six seconds. Detecting silent input
-  such as typing with echo off requires the optional [host input-counter patch](docs/compat/terminal-input.md).
-- **Overworld-only mode (`ctrl-shift-h` / `ctrl-shift-z`):** switch `Panes` between `Hidden`,
-  `Split`, and `Max`. With panes hidden, the town expands full-height with non-overlapping speech
-  bubbles for agents and townsfolk, a **`Reply…`** popup (`ctrl-shift-e`), **`Open panes ▸`**
-  to jump back to terminals, and live shell output with green/red exit-code status.
-- **Pokémon states & legendary weather:** working battles wild Pokémon in tall grass; blocked
-  pops `!` and **Needs you!**; done celebrates with `♥` and a level-up; idle sleeps (`zZz`).
-  3+ working agents trigger Groudon's drought and 2+ blocked bring Kyogre's rain. Rayquaza flies
-  over visible towns or the Sanctuary at random, about 1–2 times per visible hour, and can be
-  shiny. Summon it with `ctrl-shift-r` or enable **TOOLS → Rayquaza after work** to also see it
-  when the last agent finishes and nobody is blocked.
-- **Party sidebar & top bar:** `TEAM` (with split-pane tab grouping), `TOWNSFOLK`, and `SPACES`
-  (semantic git chips, PR Gym badges, worktree chevrons, pinned spaces, sorting by
-  Manual/Recent/Name/Status, drag-reorder, context menu); top bar tabs with drag-to-reorder,
-  adjacent `+` new-tab button, `Tabs (N) ▾` overflow, and the **Herdrmon ▾** settings menu.
-- **Files & Changes (`ctrl-shift-1/2`):** open one remembered-per-space utility panel beside the
-  terminal. Both top-bar shortcuts are hidden by default and can be enabled independently in
-  **Herdrmon ▾**; the keyboard shortcuts keep working. Opening a panel restores `Split` panes
-  when needed.
-- **Activity scenes:** specific terminal titles or explicit `herdrmon.activity` /
-  `herdrmon.scene` labels can move the focused Pokémon to baked Route 117, Gym, Pokémon Center,
-  Rest House, Lab, Mart, Battle Arena, or Sootopolis scenes. Gym, Center, House, Arena, and Legends
-  use collision-checked edition choreography for leaders, healing cues, rest/roam, grouped face-offs,
-  and legendary arbitration. Generic `working` / `done` / `blocked` / `idle` states remain in the
-  assigned town. Fly is reserved for outdoor map changes; interiors use a brief doorway fade and
-  a short run from the baked entrance instead of flying indoors.   The Sootopolis standoff follows
-  Emerald's event coordinates and sequence: Groudon fights from its rock island, Kyogre from the
-  water, the trainer observes while surfing under heavy rain, then Rayquaza intervenes. You can
-  also trigger the **Playable Sootopolis demo** any time from **Herdrmon ▾ → TOOLS** (with
-  `Replay` / `Exit` controls) without changing live terminals, or Fly to **Sootopolis City** in
-  the Town Map for an ambient clear-sky visit.
-- **Town Map / Fly (`ctrl-shift-f`), Sanctuary (`ctrl-shift-v`) & soundtrack:** jump across towns on an interactive Hoenn
-  map, click `N working` to open the **Pokémon Sanctuary** meadow showing every live agent across
-  all spaces on the real baked Route 117 map (collision-safe multi-pasture paging, status filters,
-  space/town grouping, keyboard navigation, battles, bubbles/actions, trainer camera, and regional
-  weather), or pin it as a dedicated `Pokemons` space; play tracks from your own Emerald soundtrack
-  MP3 inside **Herdrmon ▾**.
-- **Optional GB / GBC / GBA emulator (`ctrl-shift-i`):** install with `--emulator` (pure Rust,
-  no ROMs or BIOS shipped) to play your own `.gb`, `.gbc`, or `.gba` ROMs inside a draggable
-  `Frame N` floating window or a tab, with crisp Kitty graphics, save states, rewind, speed
-  control, and automatic soundtrack pause/resume.
-
-![Activity scene demo: Gym Leader battle, Pokémon Center healing, Rest House, Battle Arena, and Legends arbitration](docs/scenes.gif)
-
-![Full demo: Split mode, Files & Changes, Hidden panes and quick reply, settings, Sprites, Town Map, Sanctuary, Emulator, activity scenes, and Rayquaza](docs/demo.gif)
-
-![Playable Sootopolis demo: Groudon on its rock island, Kyogre in the water, surfing trainer under heavy rain, and Rayquaza intervention](docs/sootopolis.png)
-
-![Overworld-only mode (Hidden panes)](docs/overworld.png)
-
-![Files and Changes utility panels](docs/panels.png)
-
-![Pokémon Sanctuary meadow across all live agents and spaces](docs/sanctuary.png)
-
-![Optional GB / GBC / GBA emulator launcher with recent ROMs and preferences](docs/emulator.png)
-
-![Rayquaza crosses the sky over Petalburg, in text window frame 5](docs/rayquaza.gif)
-
-![Customize any agent's Pokémon (Gen 1–3) or upload custom sprites](docs/sprites.png)
-
-![Hoenn Town Map (Fly) with space status pins, worktrees, and Sootopolis City destination](docs/fly.png)
-
-> Screenshots and the GIFs use the layout's built-in demo cast (`demo: true`), static scene
-> fixtures, and an isolated temporary repository rather than real projects or terminal labels;
-> `tools/screenshots.sh` retakes them in your Herdr window and restores your layout, selected
-> space, panel state, and frame.
-> See [DESIGN.md](DESIGN.md) for the full mapping, [RECIPE.md](RECIPE.md) for the layout brief,
-> [docs/wiki/](docs/wiki/index.md) for codebase docs, and [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
+**An open agent stays on the field between turns.** A working Pokémon battles, a blocked one
+shows `!`, a Pokémon that finishes a turn celebrates with `♥`, and an idle one rests. Switching
+tabs or starting another turn doesn't throw a Poké Ball. Exiting the session or explicitly
+putting it away recalls the Pokémon; bringing it back onto the field sends it out again.
+Only a session Herdr explicitly marks for revival leaves a fainted (`KO`) Pokémon beside the townsperson.
+[Watch just the 13-second field demo.](docs/field-presence.gif)
 
 <details>
-<summary>Controls — clicks, commands &amp; key bindings</summary>
+<summary>Meet your party — starters, sub-agents, evolutions and shinies</summary>
+
+Claude Code starts as Charmander, Codex as Mudkip, and Cursor as Treecko. OpenCode, Gemini,
+Copilot, Amp, Pi and Grok get the other six Gen 1–3 starters. Finishing work earns levels:
+Charmander becomes Charmeleon at 16 and Charizard at 36. **Herdrmon ▾ → LOOK** lets you
+pick any of the 386 Pokémon, upload a sprite, choose your trainer and palette, or change fonts.
+Shiny odds default to 1 in 128; choose Emerald's 1 in 8192 or Off under **TOOLS**.
+
+Sub-agents appear beside their parent. A hook-tracked child returns to its ball when its own
+job ends or goes into the background; the parent can stay out. Town and Sanctuary follow the
+same [send-out and recall rules](docs/wiki/overworld-and-weather.md#poké-ball-send-out--recall);
+with animations off, you see the final state immediately. See [agent hook setup](docs/cursor-subagents-onboarding.md)
+for in-process sub-agents.
+
+![The sprite picker lets you choose a Gen 1–3 Pokémon for each agent](docs/sprites.png)
+
+</details>
+
+<details>
+<summary>Work from town — dialogue, replies, files and changes</summary>
+
+Choose **Herdrmon ▾ → WORK → Panes** to keep your terminal beside the town (`Split`), hide
+it for a full-height overworld (`Hidden`), or maximize it (`Max`). In Hidden mode, click a
+Pokémon's emote to read its dialogue, then **Reply…** or **Open panes ▸**. Shells appear
+as townsfolk: a scientist runs tests, for example, and `✓` or `!` tells you how they went.
+The [shell greeting](docs/compat/terminal-input.md) never takes keyboard focus.
+
+![Hidden panes: agents and townsfolk show speech bubbles above the town map](docs/overworld.png)
+
+The [Files and Changes panels](docs/panels.png) remember your choice per space. Enable their
+top-bar buttons individually under **WORK**, or use `ctrl-shift-1` / `ctrl-shift-2`.
+
+</details>
+
+<details>
+<summary>Fly between spaces or see the whole party in Sanctuary</summary>
+
+Each space gets a Hoenn town; linked Git worktrees share its town and get a route. Click the
+map-name sign or **Fly** (`ctrl-shift-f`) to pick a destination on the [Town Map](docs/fly.png).
+The `SPACES` list shows Git status, pinned towns and optional PR Gym badges.
+
+Click **N working** (`ctrl-shift-v`) to open the Route 117 Sanctuary across spaces. Filter
+by status, group by town or space, or pin the meadow as a dedicated `Pokemons` space.
+Three working agents bring Groudon's drought; two blocked agents bring Kyogre's rain.
+[Rayquaza](docs/rayquaza.gif) can fly over either view, or you can summon it with `ctrl-shift-r`.
+
+![The Route 117 Sanctuary showing Pokémon from multiple spaces on one map](docs/sanctuary.png)
+
+</details>
+
+<details>
+<summary>Visit the Gym, Battle Arena or Sootopolis — activity scenes and labels</summary>
+
+Specific terminal titles or labels can move the focused Pokémon into a scene. Ordinary
+`working`, `blocked`, `done` and `idle` statuses keep it in town. Try **Herdrmon ▾ → TOOLS →
+Play Sootopolis demo** for the [Groudon and Kyogre standoff](docs/sootopolis.png); **Replay**
+and **Exit** don't change your terminals.
+
+![Activity scenes: a Gym battle, Pokémon Center healing, Rest House, Arena and legendary standoff](docs/scenes.gif)
+
+Set scene or activity labels with Herdr Core:
+
+```sh
+hc label <terminal> herdrmon.scene=gym
+hc label <terminal> herdrmon.activity=research
+```
+
+Scene names are `town`, `route` (Route 117), `gym`, `center`, `house`, `lab`, `mart`, `arena`
+and `legends`. Explicit `idle`, `rest` or `sleep` activity selects the Rest House.
+Three or more linked participants can stage in the Battle Arena. The [sender hooks and
+pane-scoped adapter](docs/wiki/cursor-and-subagents.md#confirmed-hc-send-deliveries) show
+confirmed `hc send` deliveries. To stage Legends, label two challengers and an arbitrator
+with the same group, then focus a challenger:
+
+```sh
+hc label <challenger-a> herdrmon.interaction=challenge:sootopolis
+hc label <challenger-b> herdrmon.interaction=challenge:sootopolis
+hc label <arbitrator>   herdrmon.interaction=arbitrate:sootopolis
+```
+
+</details>
+
+## Controls
+
+Open **Herdrmon ▾ → TOOLS → Key bindings…** for the in-app shortcut list.
+
+<details>
+<summary>Mouse and dialogue controls</summary>
 
 ### Clicks
 
@@ -195,6 +201,11 @@ herdr-app do layout.switch '{"name":"main"}' &&
 | Top bar | **Herdrmon ▾** | opens **HERDRMON SETTINGS**, grouped into sprite-guided `LOOK` (trainer, Game color, sprites, fonts, frame), `WORK` (panes, sorting, top-bar panels, animations, network), `SOUND` (soundtrack and effects), and `TOOLS` (Trainer Card, shiny odds, Sootopolis demo, emulator, and keys) |
 | Top bar | **Settings** | opens Herdr settings (`app.settings`) |
 | Pane header | `▸` `▾` `□` `✕` | split right, split down, zoom, close |
+
+</details>
+
+<details>
+<summary>Keyboard shortcuts and CLI commands</summary>
 
 ### Commands & Keys
 
@@ -238,39 +249,10 @@ it opens the tabs list as shown above. `herdr-app do layout.switch` remains port
 
 </details>
 
-<details>
-<summary>Activity and interaction scene labels</summary>
-
-Herdrmon reads explicit labels from `terminals()[].labels`; terminal names/titles are only a
-fallback for specific activity words. Set labels with Herdr Core:
-
-```sh
-hc label <terminal> herdrmon.scene=gym
-hc label <terminal> herdrmon.activity=research
-hc label <terminal> herdrmon.interaction=challenge:review-42
-hc label <terminal> herdrmon.interaction=arbitrate:review-42
-```
-
-Supported explicit scenes are `town`, `route`, `gym`, `center`, `house`, `lab`, `mart`, `arena`,
-and `legends` (`route` uses the Route 117 map). Explicit `idle`, `rest`, or `sleep` activity uses
-the Rest House; an ordinary idle status or title stays in town. Exactly two challengers plus one
-arbitrator select Legends; three or more challengers select Arena when the focused party owns a
-challenger. Working sub-agents receive their own reserved wild target and attack lane, while
-non-working party members do not attack.
-
-To enter the Groudon/Kyogre Legends sequence, label three live terminals with one shared group,
-then focus either challenger:
-
-```sh
-hc label <challenger-a> herdrmon.interaction=challenge:sootopolis
-hc label <challenger-b> herdrmon.interaction=challenge:sootopolis
-hc label <arbitrator>   herdrmon.interaction=arbitrate:sootopolis
-```
-
-</details>
+## Optional extras
 
 <details>
-<summary>Music — adding your soundtrack (single file, timestamps, or folder)</summary>
+<summary>Add your own soundtrack — single file, timestamps, or folder</summary>
 
 The repo doesn't ship copyrighted audio. With none indexed, the bar and **Herdrmon ▾** show
 **No soundtrack: see README** (clicking it opens the setup card). Keep your audio and index inside
@@ -280,9 +262,7 @@ updates preserve everything). Add your own in any of three ways, then switch awa
 and back so the mod reloads:
 
 1. **Full-soundtrack file (built-in Emerald tracklist):**
-   - Matches the tracklist of [this Emerald soundtrack video](https://www.youtube.com/watch?v=iLd1OoCQNLs)
-     (you can ask your agent to download the audio and timestamps into
-     `~/.config/herdr-app/herdrmon/music/`).
+   - Matches the tracklist of [this Emerald soundtrack video](https://www.youtube.com/watch?v=iLd1OoCQNLs).
    - Drop `*Emerald*Soundtrack*.mp3` (or `.m4a` / `.flac` / `.wav` / `.aiff`) into
      `herdrmon/music/`, or pass its path:
      ```sh
@@ -315,7 +295,7 @@ Leaving the layout stops playback.
 </details>
 
 <details>
-<summary>Emulator (optional) — playing GB / GBC / GBA ROMs inside Herdrmon</summary>
+<summary>Play a GB, GBC or GBA ROM in a window or tab</summary>
 
 Herdrmon includes an optional pure-Rust emulator (`tools/emulator/`, powered by MIT-licensed
 `termboy-core`, `termboy-gb`, and `termboy-gba` with built-in HLE GBA BIOS). No ROMs or BIOS files
@@ -324,11 +304,10 @@ are shipped.
 1. **Build & install** (requires [Rust / Cargo](https://rustup.rs); omitted by default so normal
    layout installs stay Node-only):
    ```sh
-   sh tools/install.sh --emulator
-   # or: node tools/install.mjs --emulator
+   node tools/install.mjs --emulator
    ```
    This builds `herdrmon-emu` in release mode and installs it to `<herdr-home>/herdrmon/bin/herdrmon-emu`.
-2. **Launch a ROM:** open **Herdrmon ▾ → Play ROM…** (or press `ctrl-shift-i` / run
+2. **Launch a ROM:** open **Herdrmon ▾ → TOOLS → Play ROM…** (or press `ctrl-shift-i` / run
    `herdr-app do herdrmon.emulator`), pick a `.gb`, `.gbc`, or `.gba` file, and choose **Window**
    (floating `Frame N` window with `Save`, `Load`, speed, mute, `Keys`, and `⧉ Tab`) or **Tab**
    (pane header with `⧉ Win` and zoom). **Window** mode starts focused so keyboard controls work
@@ -341,27 +320,18 @@ are shipped.
    `1`–`0` / `Shift+1`–`0`, Speed `+`/`−`, Mute `M`, Rewind `Backspace`, Pause menu `Esc`. When
    unmuted, any playing Herdrmon soundtrack automatically pauses and resumes when the emulator stops.
 
-</details>
-
-<details>
-<summary>Under the hood — art pipeline &amp; shared state</summary>
-
-- **Art baking:** `tools/build-art.mjs` (Node, zero dependencies) sparse-fetches
-  [pret/pokeemerald](https://github.com/pret/pokeemerald) at the audited revision in
-  `tools/editions/emerald.mjs` into `.cache/` and bakes town maps,
-  walkable grids, overworld sheets, party/battle sprites, 20 window frames, and field effects.
-- **State in `shared.json` &amp; Herdr home:** `herdrmon.levels`, `herdrmon.partners`, `herdrmon.towns`,
-  `herdrmon.shut`, `herdrmon.pinned`, `herdrmon.sort`, `herdrmon.recent`, `herdrmon.net`,
-  `herdrmon.frame`, `herdrmon.animations`, `herdrmon.shinyOdds`, `herdrmon.rolls` (saved PIDs),
-  `herdrmon.rngReport` (latest public sample), `herdrmon.music`,
-  `herdrmon.panelShortcuts` (default-off Files/Changes top-bar controls),
-  `herdrmon.flyDestination` (transient Sootopolis Fly visit), `herdrmon.sootopolisDemo` (playable Sootopolis demo trigger),
-  `herdrmon.shellRuns` (including an up-to-40-line shell baseline until a later send ages it out), and
-  `herdrmon.emuRecent` (up to 10 absolute ROM paths), plus the bounded, versioned `localStorage`
-  Git/PR cache (`herdrmon.git.v2`, with legacy v1 import), custom sprite files in
-  `<herdr-home>/herdrmon/sprites/`, and soundtrack audio/indexes in `<herdr-home>/herdrmon/music/`.
+![Emulator launcher with recent ROMs and playback preferences](docs/emulator.png)
 
 </details>
+
+## Project reference
+
+[Layout design](DESIGN.md) · [Gallery recipe](RECIPE.md) · [Codebase wiki](docs/wiki/index.md) ·
+[Art and music pipeline](docs/wiki/art-and-music-pipeline.md) · [Saved state](docs/wiki/state-and-invariants.md) ·
+[Contributing](CONTRIBUTING.md)
+
+The [screenshots and GIFs](CONTRIBUTING.md#screenshots--demo-mode) use a demo cast and isolated
+fixture repository, not real project names or terminal conversations.
 
 ## Credits, licensing & security
 

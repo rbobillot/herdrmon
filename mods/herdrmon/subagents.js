@@ -230,7 +230,7 @@ export class SubagentsStore {
     const rows = [];
     for (const [parent, pMap] of [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
       for (const [id, rec] of [...pMap.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-        rows.push(`${parent}:${id}:${rec.status}:${rec.updatedAt ?? 0}:${rec.finishedAt ?? 0}:${rec.childConversationId ?? ""}:${rec.transcriptPath ?? ""}:${rec.task ?? ""}:${rec.model ?? ""}`);
+        rows.push(`${parent}:${id}:${rec.status}:${rec.background === true}:${rec.updatedAt ?? 0}:${rec.finishedAt ?? 0}:${rec.childConversationId ?? ""}:${rec.transcriptPath ?? ""}:${rec.task ?? ""}:${rec.model ?? ""}`);
       }
     }
     return rows.join("|");

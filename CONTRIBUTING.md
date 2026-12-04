@@ -36,8 +36,7 @@ Run these before opening a PR:
 ```sh
 for f in mods/herdrmon/*.js tools/*.mjs tools/lib/*.mjs tools/editions/*.mjs; do node --check "$f" || exit 1; done
 node tools/gallery-audit.mjs
-node --test tools/spaces.test.mjs
-node --test tools/install.test.mjs tools/gallery.test.mjs
+node --test tools/*.test.mjs
 node tools/wiki-lint.mjs
 node tools/wiki-lint.mjs --diff --strict
 cargo fmt --manifest-path tools/emulator/Cargo.toml -- --check
@@ -51,7 +50,7 @@ the exact commands run and record any skipped platform/tool check explicitly.
 
 ### Runtime Invariants to Watch
 
-- **QuickJS step budget (`herdr-app check`):** `checking()` renders all 18 UI role roots synchronously in one pass. Heavy roles use compact check-only fixtures; keep every stable `hm-check-role-*` wrapper and bound new grids without changing normal rendering.
+- **QuickJS step budget (`herdr-app check`):** `checking()` renders all 19 UI role roots synchronously in one pass. Heavy roles use compact check-only fixtures; keep every stable `hm-check-role-*` wrapper and bound new grids without changing normal rendering.
 - **`checking()` guards:** Never start background `cx.timer`, `cx.spawn`, `gitStore.subscribe`, `music.loadIndex`, or `nextCommand()` loops when `checking()` is `true`.
 - **`demo: true` parity:** Roles with `demo: true` must never read or leak real spaces, paths, or terminals, and must not mutate `herdrmon.levels` or `herdrmon.recent`.
 - **Stable state & gallery paths:** Keep canonical `layouts/herdrmon.json` / `layouts/herdrmon.svg`, compatibility `layouts/Herdrmon-Emerald.json` / `layouts/Herdrmon-Emerald.svg`, `themes/Herdrmon-Emerald.json`, `mods/herdrmon/`, `RECIPE.md`, `preview.png`, and `shared.json` keys (`herdrmon.*`) backward-compatible.
@@ -68,6 +67,17 @@ Herdrmon shares one mod engine across editions:
 4. **Soundtrack:** Index user-supplied audio with `tools/install.sh --edition <key> --music <file-or-folder> [--tracks <timestamps>]` without committing copyrighted audio.
 
 ## Screenshots & Demo Mode
+
+To refresh just the [field-presence chapter](docs/field-presence.gif) and the beginning of the
+[README walkthrough](docs/demo.gif), use a local Emerald art bake and ImageMagick 7:
+
+```sh
+node tools/field-demo.mjs
+```
+
+This offline fixture uses the same presence tracker and Poké Ball keyframes as the mod. It replaces
+the previous chapter, keeps the rest of the tour, and never opens Herdr or reads terminal content.
+Pass an output directory to preview both GIFs before updating the tracked copies.
 
 To refresh `preview.png`, `docs/panels.png`, `docs/scenes.gif`, and the other promotional PNG/GIF
 files safely in your running Herdr window:
