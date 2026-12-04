@@ -7,7 +7,8 @@ import { checking, closeOverlay, focused, panes, props, run, setShared, shared, 
 import { P, animOn, clip, spaceStatus, txt, uiFont, uiSz, upper } from "./kit.js";
 import { cast, demoSpaces, effectiveSpaces, towns } from "./model.js";
 import { gitStore } from "./git.js";
-import { resolveScene } from "./scenes.js";
+import { resolveWorldView } from "./scenes.js";
+import { subagentsStore } from "./subagents.js";
 import { HOENN_MAP, filterBlocks, flyDestinations, gymBadge, nestSpaces, pinKeyOf, placeText, repoColor, sortBlocks, toBlocks, whereOf } from "./spaces.js";
 
 const CELL = 20;
@@ -30,7 +31,8 @@ export default class Fly {
     });
     this.input.on("submit", () => this.flySelected());
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
-    if (!checking()) {
+    this.unsubSubs = this.demo || checking() ? null : subagentsStore.subscribe(cx);
+    if (!this.demo && !checking()) {
       this.input.focus();
       cx.timer.after(40, () => this.input?.focus());
     }
@@ -38,6 +40,7 @@ export default class Fly {
 
   close() {
     this.unsub?.();
+    this.unsubSubs?.();
     this.scroll?.release();
   }
 
@@ -53,7 +56,7 @@ export default class Fly {
     const sortMode = this.demo ? "manual" : (shared("herdrmon.sort") ?? "manual");
     const pinnedSet = new Set(this.demo ? [] : (Array.isArray(shared("herdrmon.pinned")) ? shared("herdrmon.pinned") : []));
     const recentMap = this.demo ? {} : (shared("herdrmon.recent") ?? {});
-    const fs = focused();
+    const fs = this.demo ? null : focused();
     const activeId = this.demo ? demoData.all[0]?.id : (fs?.space ?? all.find((s) => s.active)?.id ?? null);
     let blocks = sortBlocks(toBlocks(nested), { sort: sortMode, pinned: pinnedSet, recent: recentMap, activeId });
     if (this.townFilter) {
@@ -62,11 +65,14 @@ export default class Fly {
     const prOf = (r) => (r.g ? (this.demo ? demoData.prFor(r.w.folder) : gitStore.prFor(whereOf(r.w, ps))) : null);
     blocks = filterBlocks(blocks, this.query, (w) => map[w.id], prOf);
     const flat = blocks.flat().filter((r) => !r.ghost);
-    const regionList = this.demo ? demoData.all : cast(X);
-    const resolved = resolveScene(regionList, { focusedAddress: fs?.terminal ?? regionList.find((p) => p.focused)?.address ?? null });
-    const legendsActive = resolved.id === "legends";
+    const now = Date.now(), regionList = this.demo ? [] : cast(X, { now });
     const flyDest = this.demo ? null : shared("herdrmon.flyDestination");
-    const visitingSootopolis = flyDest?.kind === "sootopolis" && (!flyDest.spaceId || flyDest.spaceId === activeId);
+    const resolved = resolveWorldView({
+      regionCast: regionList, focusedAddress: fs?.terminal ?? regionList.find((p) => p.focused)?.address ?? null,
+      spaceId: activeId, flyDestination: flyDest, talk: this.demo ? [] : subagentsStore.talk(now), now,
+    });
+    const legendsActive = resolved.id === "legends";
+    const visitingSootopolis = resolved.ambientSootopolis;
     const destinations = flyDestinations({ query: this.query, townFilter: this.townFilter, legendsActive, visitingSootopolis });
     const navItems = [...destinations, ...flat];
     return { map, ps, flat, destinations, navItems, all, demoData, pinnedSet, legendsActive, visitingSootopolis };
@@ -83,7 +89,7 @@ export default class Fly {
 
   flyToSootopolis() {
     const all = this.demo ? demoSpaces(this.X).all : effectiveSpaces();
-    const fs = focused();
+    const fs = this.demo ? null : focused();
     const spaceId = this.demo ? (all[0]?.id ?? "demo") : (fs?.space ?? all.find((s) => s.active)?.id ?? null);
     if (!this.demo) {
       setShared("herdrmon.flyDestination", { kind: "sootopolis", spaceId, at: Date.now() });
@@ -111,7 +117,7 @@ export default class Fly {
           .child(div().id("hm-check-fly-row").flex_1().px(8).py(5).bg("#2f6dad")
             .child(txt(town?.name ?? "LITTLEROOT", { size: 14, color: P.paper, shadow: P.line }))));
     }
-    const X = this.X, fs = focused(), anim = animOn(), { map, ps, flat, destinations, navItems, all, demoData, pinnedSet, legendsActive, visitingSootopolis } = this.rows();
+    const X = this.X, fs = this.demo ? null : focused(), anim = animOn(), { map, ps, flat, destinations, navItems, all, demoData, pinnedSet, legendsActive, visitingSootopolis } = this.rows();
     if (this.sel >= navItems.length) this.sel = Math.max(0, navItems.length - 1);
 
     // Group spaces per town key for the Hoenn map pins.

@@ -36,13 +36,62 @@ export function artBuildArgs(script, edition, decomp = "") {
   return [script, "--edition", edition, ...(decomp ? ["--decomp", decomp] : [])];
 }
 
-export function artManifestCurrent(source, edition, { requireRevision = true } = {}) {
+export function artManifestCurrent(source, edition, { requireRevision = true, hasAsset = () => true } = {}) {
   const text = String(source ?? "");
   const schema = [
     "iconShiny", "iconCols", "walkVer", "brendan_red", '"sceneVer":5', '"locations":',
     '"terrainAnchors":', '"entrance":', '"ground":', '"water":', '"scene":{"kind":"', "fly_bird",
   ];
   if (!text || schema.some((token) => !text.includes(token))) return false;
+  if (edition.bigWalkers?.groudon && edition.bigWalkers?.kyogre) {
+    if (!/"walkVer":3\b/.test(text)) return false;
+    for (const key of ["groudon", "kyogre"]) {
+      const file = `walkers/${key}.png`;
+      const start = text.indexOf(`"${key}":{"file":"${file}"`);
+      // The baked walker entry has one nested object (faces).
+      const entry = start < 0 ? "" : text.slice(start).match(/^[^{]+\{[^{}]*"faces":\{[^{}]+\}\}/)?.[0] ?? "";
+      if (!/"cols":6\b/.test(entry) || !hasAsset(file)) return false;
+    }
+  }
+  if (edition.balls) {
+    const ballSchema = ['"iconWhite":', '"balls":', '"ballFrame":', '"ballVer":1', '"ball_open":'];
+    const files = ["effects/ball_open.png", ...Object.keys(edition.balls).map((ball) => `balls/${ball}.png`)];
+    if (ballSchema.some((token) => !text.includes(token))
+      || files.some((file) => !text.includes(`"${file}"`) || !hasAsset(file))) return false;
+  }
+  if (edition.surfVariants) {
+    let art;
+    try { art = JSON.parse(text.trim().replace(/^export default\s+/, "").replace(/;$/, "")); } catch { return false; }
+    if (art.surfVer !== 1) return false;
+    const sprite = (bucket, key, fw, fh, frames, cols, faces) => {
+      const sheet = art[bucket]?.[key], file = `${bucket}/${key}.png`;
+      return sheet?.file === file && sheet.fw === fw && sheet.fh === fh && sheet.frames === frames
+        && (cols == null || sheet.cols === cols)
+        && Object.entries(faces ?? {}).every(([face, index]) =>
+          sheet.faces?.[face]?.length === 1 && sheet.faces[face][0] === index)
+        && hasAsset(file);
+    };
+    const riders = { down: 0, up: 2, left: 4, right: 6, mount_down: 1, mount_up: 3, mount_left: 5, mount_right: 7 };
+    const blob = { down: 0, up: 1, left: 2, right: 3 };
+    if (Object.keys(edition.playerVariants ?? {}).some((who) => ["red", "green", "blue"]
+      .some((color) => !sprite("walkers", `${who}_surf_${color}`, 32, 32, 6, 8, riders)))) return false;
+    if (["swimmer_m", "swimmer_f"].some((key) => !sprite("walkers", key, 16, 32, 9))) return false;
+    if (!sprite("effects", "surf_blob", 32, 32, 3, 4, blob)
+      || ["water_surfacing", "ripple"].some((key) => !sprite("effects", key, 16, 16, 5))) return false;
+    for (const [bucket, entries] of [["towns", edition.towns ?? []], ["locations", edition.locations ?? []]]) {
+      if (entries.some(({ key }) => !Array.isArray(art[bucket]?.[key]?.surf))) return false;
+    }
+    for (const [bucket, keys] of Object.entries(edition.surfVariants.pools ?? {})) {
+      for (const key of keys) {
+        const slots = art[bucket]?.[key]?.waterWild?.slots;
+        if (!Array.isArray(slots) || slots.length !== 5 || slots.some((slot, i) => {
+          const { species, min, max, rate } = slot ?? {};
+          return !Object.hasOwn(art.mons ?? {}, species) || !Number.isInteger(min) || !Number.isInteger(max)
+            || min < 1 || min > max || max > 100 || rate !== [60, 30, 5, 4, 1][i];
+        })) return false;
+      }
+    }
+  }
   if ((edition.locations ?? []).some(({ key }) => !text.includes(`"file":"locations/${key}.png"`))) return false;
   if ((edition.locations ?? []).some(({ scene }) => scene?.kind && !text.includes(`"kind":"${scene.kind}"`))) return false;
   if ((edition.locations ?? []).some(({ scene }) => scene?.choreography

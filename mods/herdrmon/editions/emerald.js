@@ -33,7 +33,7 @@ export default {
 
   // Activity and interaction locations. These are independent of stable space→town assignment.
   locations: [
-    { key: "route117", name: "ROUTE 117 · DAY CARE", layout: "LAYOUT_ROUTE117" },
+    { key: "route117", name: "ROUTE 117 · DAY CARE", layout: "LAYOUT_ROUTE117", encounterMap: "MAP_ROUTE117" },
     {
       key: "gym",
       name: "RUSTBORO GYM",
@@ -129,6 +129,7 @@ export default {
     },
     {
       key: "legends",
+      encounterMap: "MAP_SOOTOPOLIS_CITY",
       name: "SOOTOPOLIS · LEGENDS",
       layout: "LAYOUT_SOOTOPOLIS_CITY_LEGENDS_BATTLE",
       compact: true,

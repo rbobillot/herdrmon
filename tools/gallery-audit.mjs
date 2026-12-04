@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 export const REQUIRED_ROLES = [
   "bar", "party-head", "party", "world", "pane", "frame", "tracks", "keys", "fly",
-  "space-menu", "sprites", "fonts", "options", "tabs", "reply", "sanctuary", "emulator", "emu-bar",
+  "space-menu", "sprites", "fonts", "options", "tabs", "reply", "subagent", "sanctuary", "emulator", "emu-bar",
 ];
 
 const REQUIRED_PATHS = [

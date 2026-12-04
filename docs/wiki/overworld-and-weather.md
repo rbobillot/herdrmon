@@ -1,19 +1,20 @@
 # Overworld & Weather
 
-`mods/herdrmon/world.js` renders the active space's Hoenn town map, places every agent Pokémon, sub-agent, wild encounter, townsperson, and the player trainer on verified walkable blocks, observes task completions for leveling, and renders region-wide weather.
+`mods/herdrmon/world.js` renders the active space's Hoenn map, places the cast on verified land or Surf tiles, observes task completions for leveling, and renders region-wide weather.
 
 ## Overworld Rules (Pokémon Game Logic Baseline)
 
 These core rules govern the overworld and are kept consistent across enhancements (see also [DESIGN.md](../../DESIGN.md) and [issue #18](https://github.com/rbobillot/herdrmon/issues/18)):
 
-1. **Agents & sub-agents are Pokémon alone:** Agents and sub-agents appear on the map as Pokémon without per-agent random trainers. Plain shells remain townsfolk.
+1. **Agents & sub-agents are Pokémon:** Normally they appear without a rider. On water, Water types swim; other agents ride on a Surf stack. Plain shells are townsfolk on land and Swimmers on water.
 2. **One player trainer (`Brendan` / `May`):** Only one human player trainer (chosen with sprite buttons, with the `Emerald` / `Ruby` / `Sapphire` palette chosen in **Herdrmon ▾ → Trainer / Game color**) represents the user.
 3. **Instant terminal switch, authentic Run / Fly:** Switching focus updates the terminal and map immediately while `World` animates the trainer's travel: BFS running along walkable tiles in the same town/road, Gen 3 Fly (`effects.fly_bird`) across outdoor maps, and a brief doorway fade followed by a run from a validated entrance anchor for interiors where Fly is invalid.
-4. **Collision-free placement:** Ordinary Pokémon, wild encounters + tall grass, sub-agents, townsfolk, and trainer standing tiles must sit on verified `town.walk` land (never over buildings, bushes, trees, water, doors, or signs). Scripted terrain-native legendary anchors are separately validated against baked `water` or `air` terrain metadata.
+4. **Collision-free placement:** Ordinary actors and encounters use `map.walk` or the separate passable `map.surf` graph; visiting trainers always stand on `map.walk`. Scripted legendary anchors, including the Sootopolis Surf rider, use separate terrain metadata.
 
 ## Placement & Camera
 
-- Shared `field.js` `placeCast(list, map, seed, { demo, strict })` hashes each entity's address (`seed` uses `spaceId` for linked worktrees so worktrees stay distinct) into `map.walk` inside `map.town`, reserving verified tiles for every agent Pokémon (plus adjacent `trainerSpot`, `battleTrainerSpot`, `wildSpot`, BFS-collected `subSpots`, and one distinct `subWildSpots[i]` per working sub-agent) and every townsperson (plus `trainerSpot`/optional `koSpot`). An active parent/sub encounter requires complete, non-aliasing placement or returns the parent in `overflow`; it never reuses a trainer/party tile or silently drops a required attacker. `reserveAnchor()`, `reserveZone()`, and `disjointWalkPaths()` support scene planning. `placePastures()` repeats strict placement on additional pages for dense Sanctuary herds; every rendered entity tile is unique and walkable.
+- Shared `field.js` `placeCast(list, map, seed, { demo, strict, pinned, water })` hashes addresses into the town band (`seed` uses `spaceId` for linked worktrees). `tryAgentWaterAnchor()` and `tryShellWaterAnchor()` only probe shore tiles when the map has both `surf` and `waterWild`; preference is proportional to available shore, capped at 40% for shells/non-Water agents, and doubled for Water types. Demo can explicitly choose land or water. Every candidate is reachable by the deterministic probe; incomplete wet placements leave no reservations and retry before falling back to land.
+- Wet placements reserve an unused cardinal dry approach first. Two trainer spots may share the same dry tile when there is only one approach because they are mutually exclusive states. Wet wild spots and horizontal jump midpoints must stay in `surfSet`. Water-type subs and KO Pokémon can swim or stand on dry tiles; non-Water subs and KOs stay dry. A working sub gets a distinct same-terrain wild target unless it can reach the same-terrain target of an idle parent. `placePastures()` repeats strict placement on additional pages for dense Sanctuary herds; active evolution pins stay with their pasture. `reserveAnchor()`, `reserveZone()`, and `disjointWalkPaths()` support scripted land choreography.
 - Camera centers on the focused person/target (`me`), clamping to map bounds and gliding with a `700 ms` `ease-out` transition on `left`/`top`.
 - Ground entities (and the grounded player trainer) sort by `y` so lower sprites overlap upper ones cleanly; the Fly bird renders above ground entities during flights.
 
@@ -22,23 +23,39 @@ These core rules govern the overworld and are kept consistent across enhancement
 - **Single player trainer:** Agents appear as Pokémon alone on the map; a single player trainer (`herdrmon.trainerGender`, `"brendan"` or `"may"` in `Options`) travels to the focused agent Pokémon or focused townsperson (`shell`).
 - **Game color (`Emerald` / `Ruby` / `Sapphire`):** `playerLook()` dresses Brendan/May from the user's chosen `herdrmon.trainerColor` (`"green"`, `"red"`, or `"blue"`, default `"green"` for sprite-key compatibility, pickable in **Herdrmon ▾ → Game color**). The same preference drives dynamic Herdrmon chrome through `P.version*`; semantic status colors such as HP, working, and blocked stay fixed. When visiting a townsperson, the townsperson turns to face them when greeted.
 - **Same-map running, outdoor Fly, interior doors:** Switching to another agent or townsperson on the same map runs a shortest-path `bfsPath()` over `walkSet` (preferring paths around `entityTiles` occupied by other Pokémon and townsfolk, falling back to plain `walkSet` if a chokepoint is blocked) using the `*_run_*` sheets (`~125 ms/tile`, capped around 2s). Because `town.walk` excludes `ltype === 0` Layer-1 foreground overhangs (roofs, tree tops, bushes, behind-signs) and disconnected water/cliff pockets, the trainer never walks over buildings, trees, signs, or water. `sceneTransitionMode()` plays Fly only when both old and new maps are outdoors. On entry to Gym, Center, House, Lab, Mart, or Arena, `World` applies a short dark fade and runs a bounded path from the scene's compiled `entrance` anchor to the target; missing paths fall back to the destination without Fly. Leaving an interior also uses the fade. Disabled animations, demo, and check modes resolve immediately to deterministic final positions.
-- **Townsfolk Fly-In & Fly-Out (`syncTownsfolkFlies()`, `renderTownspersonFly()`):** When a townsperson (`kind === "shell"`) appears in or leaves the currently viewed space (opening/closing a shell pane, or converting between shell and agent), `World` plays the `1650 ms` Gen 3 Fly animation (`effects.fly_bird`): swooping down from the upper-right to drop off arriving townsfolk, or swooping in to pick up departing townsfolk and flying off toward the upper-left. Space switches reset `prevTownsfolk` without flying pre-existing residents.
+- **Shore and scripted Surf travel:** Visiting shore actors still routes over `walkSet`; if another entity blocks the dry corridor, the trainer snaps to the dry destination without traversing water. A scripted Sootopolis water arrival uses a short fade and the selected Brendan/May Surf rider, never Fly, and neither trainer sprite draws during `playerHidden`.
+- **Townsfolk arrivals (`syncTownsfolkFlies()`, `renderTownspersonFly()`):** Dry shells still use the `1650 ms` Gen 3 Fly sequence; wet shells fade with `water_surfacing` for `480 ms`. Both gate greetings until arrival, or complete immediately with reduced motion. Space switches baseline pre-existing residents.
 
 ## Pokémon, Wild, Crashed KO & Sub-agent Rendering
 
 - **Facing direction (`icon()` `face`):** Agent Pokémon and sub-agents face their wild Pokémon opponent when `working` (and the wild Pokémon faces back toward the partner), or else face the player trainer (`Brendan`/`May` when grounded, else `trainerSpot`).
-- **Working agent:** `tryAgentAnchor()` places `wildSpot` first with horizontal battle-lane preference (`[±2, 0]` with an unobstructed midpoint tile, falling back to `[±1, 0]`, diagonals, and vertical tiles), and computes separate idle (`trainerSpot`, always preferring the same horizontal row `[±1, 0]` like townsfolk) and fighting (`battleTrainerSpot`, horizontal behind the Pokémon when open, stepping above `[0, -1]` only when left and right are blocked by walls/battle) trainer spots so Brendan/May runs between them when battles start and finish. The partner Pokémon hops (`shouldHop` = `"fast"`, `260 ms` period) and renders the exact same deterministic type attack (`pickAttack()` + `renderAttack()` at `1.6×–1.9×` scale with `#303030` outline, `minSize: 7`, `minOpacity: 0.4`, horizontal mirroring or vertical transposition) aimed at the fast-hopping wild Pokémon (`pick(X.wild, "${p.address}:${minute}")`) in animated `tall_grass`, plus a pulsing impact cross-flash on the opponent. If `isShiny("wild:" + wildKey, shinyOdds())` is true, the wild sprite uses its shiny variant and `shinySparkle()`.
-- **Working sub-agent:** Every working party member attacks independently from its verified `subSpot` toward its own reserved, verified `subWildSpot`; target species/move IDs are keyed by the sub-agent address. Idle/done/blocked sub-agents render without attack effects. A working sub-agent activates encounter placement even when its parent is idle.
-- **Blocked agent:** `!` (`exclamation`) bobs above the Pokémon; partner hops (`540 ms`) when focused; `observe()` queues `"<SPECIES> is waiting for your command…"`.
-- **Done agent:** `♥` (`heart`) and `sparkle` frames `2↔3` render on the Pokémon; `observe()` increments `herdrmon.levels` on `working → done | idle` and queues level-up + evolution messages (`MSG_MS = 5000`, capped to 4 messages).
+- **Working agent:** `tryAgentAnchor()` places `wildSpot` first with horizontal battle-lane preference (`[±2, 0]` with an unobstructed midpoint tile, falling back to `[±1, 0]`, diagonals, and vertical tiles), and computes separate idle (`trainerSpot`, always preferring the same horizontal row `[±1, 0]` like townsfolk) and fighting (`battleTrainerSpot`, horizontal behind the Pokémon when open, stepping above `[0, -1]` only when left and right are blocked by walls/battle) trainer spots so Brendan/May runs between them when battles start and finish. The partner hops and renders its deterministic type attack (`pickAttack()` + `renderAttack()`) toward the wild Pokémon in animated `tall_grass`. World and Sanctuary use the same read-only minute roll from [Bar's Emerald RNG](model-and-cast.md#emerald-rng--shiny-pokémon) for the opponent's species and shininess; a shiny opponent also shows `shinySparkle()`.
+- **Working sub-agent:** Every working party member attacks independently from its verified `subSpot` toward its own reserved, verified `subWildSpot`. The encounter belongs to the sub-agent's canonical roll key; its type attack still uses its address. Idle/done/blocked sub-agents render without attack effects. A working sub-agent activates encounter placement even when its parent is idle.
+- **Water encounters and sprites:** World and Sanctuary choose the encounter pool by the opponent tile, not the attacker: wet targets use the active map's weighted `waterWild` and `water_surfacing`, dry targets use `X.wild` and `tall_grass`. A wet target without a pool produces no encounter. `fieldPartner()` draws swimming Pokémon with a ripple and non-Water partners on the bobbing `surfStack()`; non-player riders use a deterministic game color different from the player's. Interaction links and Poké Ball flashes use the same front-partner geometry.
+- **Blocked agent:** `!` (`exclamation`) bobs above the Pokémon, or `?` (`question`) in Hidden mode if the prompt is a question or contains a yes/no marker. `observe()` queues `"<SPECIES> is waiting for your command…"`. Acknowledged prompts stay readable without reviving the status alert.
+- **Done agent:** `♥` (`heart`) and `sparkle` frames `2↔3` render on the Pokémon; `observe()` increments `herdrmon.levels` on `working → done | idle` and queues a level-up notice (`MSG_MS = 5000`, capped to 4 messages). Crossings also publish a timed evolution.
 - **Idle agent:** Static Pokémon + floating/fading `zZz` (synced with the left-panel card); plain shells render as townsfolk walkers.
-- **Townsfolk shell job emote bubbles (`syncShellStatus()`, `person()`):** Townsfolk (`kind === "shell"`) show small Gen 3-style emote bubbles above their head when a shell job runs or finishes (and nothing when idle):
+- **Townsfolk shell job emotes (`syncShellStatus()`, `renderActorEmote()`):** Townsfolk (`kind === "shell"`) show small Gen 3-style emotes when a job runs or finishes (and nothing when idle):
   - **Working:** Mini pixel speech bubble cycling `["", ".", "..", "..."]` every `420 ms` while the townsperson walks in place (`p.status === "working"` or active `shellState`).
   - **Success:** Green checkmark (`✓`) pixel emote bubble + twinkling `sparkle` (on exit `0`, or when a direct terminal job finishes `working → idle`).
-  - **Failure:** Bobbing `exclamation` (`!`) emote bubble (when a tracked `Reply…` shell command exits non-`0`).
-  - **Clear to idle:** Focus transitions onto the townsperson's pane (`!prev.focused && p.focused`), `×` dismiss, `Open panes ▸`, starting a new job, or auto-expiry (`4 s` when already focused in `Split` mode, `45 s` otherwise) clear the outcome back to `idle` (no bubble).
-- **Crashed agent (`p.ko`):** When an agent session crashes back into a shell (`p.kind === "shell"` with `p.ko`), `place()` reserves an adjacent walkable `koSpot` beside the newcomer townsperson and renders the fainted partner Pokémon facing the townsperson with pulsing low opacity, circling `koStars()`, and a `KO` badge; `observe()` queues `"Oh no! <SPECIES> fainted!"` on transition.
+  - **Failure:** Bobbing `exclamation` (`!`) emote for a tracked shell command with a nonzero exit.
+  - **Clear to idle:** A new command, focus entering the pane in Split, or auto-expiry clears unheld outcomes. An outcome captured for travel or open dialogue stays readable until the dialogue closes.
+- **Crashed agent (`p.ko`):** When an agent session crashes back into a shell (`p.kind === "shell"` with `p.ko`), placement reserves an adjacent walkable `koSpot` beside the newcomer townsperson. The partner faces the townsperson with pulsing low opacity, `koStars()`, and a `KO` badge; `observe()` queues `"Oh no! <SPECIES> fainted!"`. Clicking the KO sprite in Hidden mode talks to the owning shell.
 - **Shinies:** Any shiny partner or sub-agent renders `shinySparkle(X, id, anim)` at `(px - 2, py)` so it never collides with the `done` sparkle at `(px + 18*D, py + 4)`.
+
+### Poké Ball send-out & recall
+
+- In [#91](https://github.com/rbobillot/herdrmon/issues/91), a new visible agent or sub-agent arcs onto its tile in a closed Poké Ball. The half-open and open frames lead into a white flash and sparkles, then a growing silhouette crossfades to the full sprite. When the actor leaves the roster, a red beam recalls it into the same ball, which closes, wobbles, and fades. Both effects run for 500 ms. Custom or missing white art scales and fades the regular icon instead.
+- `trackBallActors()` diffs the active space's unfiltered cast or Sanctuary's full herd. Only a current spot can start a send-out; a recall keeps the actor's last rendered spot. Changing space or rejoining a machine establishes a silent baseline. Changing map, Sanctuary filter, or pasture drops effects from the old surface without treating still-live actors as newcomers.
+- A new visible Pokémon can wait up to 320 ms for Bar's ball roll. If it times out, it uses a deterministic fallback and keeps that ball for recall. Switching between a nested and kept terminal is silent, fainting cancels any send-out, revival sends out with the same ball, and a visible KO can be recalled at its KO spot. A rapid return cancels an active recall ghost.
+- Placement, the player's path, and independent sub-agent/wild spots do not wait. World delays facing dialogue and disables sprite/emote clicks for the sending-out Pokémon. Townsfolk still use their own Fly choreography, and Rayquaza's flyover does not suppress recalls.
+
+### Overworld evolutions
+
+- [#100](https://github.com/rbobillot/herdrmon/issues/100) uses a five-second level-up lead, then an intro, whitening, 26 accelerating silhouette holds, and a final flash. At 4520 ms the evolved sprite appears with a 500 ms burst (and shiny sparkle when applicable); the congratulations notice remains until 6500 ms. The shared clock drives both sprite and `#hm-dialogue`.
+- In World and Sanctuary the active evolution token pins position and terrain; wet actors also retain their swim/Surf presentation through the morph. Partner hopping, stack bobbing and the parent's wild attack stop while other actors and the trainer keep moving. Reveal recomputes presentation for the new form in place, and cancellation restores normal placement for the retained form. A missing or still-arriving actor settles without a World announcement. Same-tick evolutions start in parallel with a combined notice and staggered congratulations.
+- The bottom evolution box is passive and yields to a focus-owned conversation. **Stop (B)** can be clicked without taking focus; users can also focus the box by clicking the evolving sprite and press B or Esc. Cancellation leaves a 2200 ms notice and a terminal-specific override, as described in [Model & Cast](model-and-cast.md#levels--evolutions).
+- **Herdrmon → Tools → Play evolution demo** uses a private, deterministic shiny Treecko → Grovyle fixture on a town map, even without live agents. It reveals World from Max panes and restores the previous pane mode on exit. Reduced motion shows the evolved form immediately.
 
 ## Region-Wide Weather
 
@@ -46,9 +63,28 @@ Computed by `weather(list)` across **all** agents in every space:
 
 - **Drought (`working >= 3`):** Amber tint + animated `groudon` in the top-right.
 - **Rain (`blocked >= 2`, takes precedence over drought):** Blue tint + falling rain drops + animated `kyogre` in the bottom-right.
-- **Rayquaza flyover (`this.ray`):** Triggered automatically when `wasBusy && !busy && blocked === 0`, or manually via `herdrmon.rayquaza`. Overlays a dark sky (`#06101c68`) and glides `front(X, "rayquaza", 64 * D)` across the sky in `6500 ms` while queuing `"RAYQUAZA flew across the sky. The weather cleared!"`.
 
-## Activity & Interaction Scenes (`scenes.js`, `scene-choreography.js`)
+### Rayquaza flyovers
+
+- [#99](https://github.com/rbobillot/herdrmon/issues/99) schedules flyovers uniformly every 20–60
+  minutes of eligible visible time (mean 40 minutes, about 1–2 flyovers per visible hour).
+  `Bar.skyTick()` pauses the countdown when no eligible surface is visible, the window is hidden,
+  the emulator is running, or Sootopolis is being visited or demoed. A visible Sanctuary qualifies
+  even in Max panes; World qualifies only in an ordinary outdoor town with weather allowed.
+- Bar alone handles `herdrmon.rayquaza` and publishes `herdrmon.skyFlight`; manual requests
+  without an eligible sky do not queue a flight. **Herdrmon ▾ → TOOLS → Rayquaza after work**
+  (default Off) also triggers when the last regional working agent stops and nobody is blocked.
+  Manual and after-work flights leave at least 20 eligible minutes before the next random one.
+- World and Sanctuary consume the same token within 2.5 seconds of publication, excluding tokens
+  older than each view. Each snapshots shininess from the shared Method 1 PID and active-space
+  Trainer IDs at acceptance; a shiny flight uses the baked black-and-gold battle sprite and a
+  sparkle. The announcement says the weather cleared only for a non-shiny flight published during
+  rain or drought. Weather effects clear during the flight and resume if regional conditions persist.
+- The sprite travels right to left over 6.5 seconds within its seven-second display lifetime.
+  Reduced motion instead shows a centered static sprite and sparkle. The flyover neither stops
+  normal actor animation nor interrupts Poké Ball send-outs and recalls.
+
+## Activity & Interaction Scenes (`scenes.js`, `interactions.js`, `scene-choreography.js`)
 
 - `sceneSignal()` first accepts an explicit `herdrmon.scene` label (`town`, `route`, `gym`,
   `center`, `house`, `lab`, `mart`, `arena`, `legends`), then maps explicit
@@ -57,13 +93,21 @@ Computed by `weather(list)` across **all** agents in every space:
   reading/search/research → Lab, install/setup/configure → Mart). House words win mixed fallback
   titles such as `rest after review`; title-only `idle` and generic status remain in the assigned
   town. The signal includes its cue and source; `sceneForPerson()` remains the string wrapper.
-- `herdrmon.interaction=challenge:<group>` and `arbitrate:<group>` bind actors across the regional
-  cast through identity-preserving descriptors (`rootAddress`, `source`, role, group). Exactly two
-  challengers plus one arbitrator select Sootopolis Legends; three or more challengers select Battle
-  Arena only when the focused root owns a challenger. Working sub-agent names containing
-  reviewer/challenger or arbiter/judge provide a conservative fallback; multiple child groups are
-  ambiguous and do not auto-select.
-- `World.stableScene()` debounces map switches for 300 ms while retaining the complete resolved
+- Status-independent `herdrmon.interaction=propose:<group>`, `challenge:<group>`, and
+  `arbitrate:<group>` bind actors across the regional cast. Working children can infer a role
+  from an unambiguous name or the first 160 title characters; multiple child groups without a
+  directly focused member do not auto-select. Exactly two duelists and one real arbiter select
+  Sootopolis Legends. Battle Arena takes at least three duelists in a focused group or
+  proposer/challenger siblings with their parent as a synthetic referee. That referee never
+  counts toward Legends. A local pair keeps Town ahead of an inferred solo activity.
+- Recent hook-observed `hc send` edges form a separate graph. A focused component of at least
+  three actors can stage in Arena only if every edge crosses a clean two-side partition. In Town
+  and scripted scenes, only actually placed peers face each other horizontally; recent talk
+  wins ties against declared links, and equally recent peers sort by address. Interacting actors
+  skip their own wild encounter and use ordinary trainer routing. Dots link the final sprite
+  centers under the sprites and entering a visible group shows `!` for 1.2 seconds.
+- `World.stableScene()` debounces ordinary map switches for 300 ms (talk expiry is immediate)
+  while retaining the complete resolved
   participant binding, selects the corresponding baked `X.art.locations` map (`route` → `route117`),
   and gives travel logic a stable map key. `X.locations[].interior` marks Gym, Center, House, Lab,
   Mart, and Arena; `sceneTransitionMode()` returns `same`, `door`, or `fly`.
@@ -71,12 +115,12 @@ Computed by `weather(list)` across **all** agents in every space:
   policy in edition data and the generated manifest. Gym uses Roxanne's pinned walk base plus
   adjacent platform tiles; Center keeps Nurse/effect bases on the first verified counter-front
   floor tile while applying visual offsets to the pinned post/machine; House reserves disjoint
-  rest/roam paths; Arena places every grouped challenger and optional neutral arbitrator with one
-  focused-side player; Legends maps the two challengers and arbitrator to identity-labeled
-  Groudon/Kyogre/Rayquaza roles on validated terrain anchors. The duel phase uses Emerald's event
+  rest/roam paths; Arena stages the left/right sides on matching rows when available, with
+  neutral arbiters/referee and a camera centered on the duel. Legends maps the two duelists and
+  arbiter to identity-labeled Groudon/Kyogre/Rayquaza roles on validated terrain anchors. The duel phase uses Emerald's event
   coordinates: Groudon on the isolated rock, Kyogre and the surfing player on water under rain.
   The later intervention phase hides the duel and player, clears the rain, and shows Rayquaza in
-  the air.
+  the air. With reduced motion, the duelists retain their side poses without frame loops or lunges.
 - Gym, Center, House, Lab, Mart, Arena, and Legends disable ordinary wild encounters. Required
   choreography that cannot place every actor fails closed to the assigned town rather than
   duplicating or omitting participants. Legends suppresses region weather overlays so role
@@ -112,8 +156,9 @@ Computed by `weather(list)` across **all** agents in every space:
 
 - Uses `X.art.locations[X.sanctuaryLocation]` and `placePastures()` for real-map,
   collision-safe pages. Filters (`all`, `blocked`, `working`) and grouping (`none`, `space`,
-  `town`) affect display only; arrival tracking and `weather(fullHerd)` always use the unfiltered
-  regional cast.
+  `town`) affect display only; arrival tracking and `weather(fullHerd)` use the unfiltered
+  regional cast. Bar uses the regional cast independently of the Sanctuary page for sky scheduling.
+  Off-page newcomers are not queued for when their page is opened later.
 - Supports arrow/Home/End spatial selection, Enter focus, `R` Reply, `O` Open panes, persistent
   filter/group choices, trainer BFS and camera gliding, parent/sub-agent facing, wild battles and
   attack effects, KO Pokémon, non-overlapping dismissible bubbles, Pokéball arrivals/departures,
@@ -124,14 +169,17 @@ Computed by `weather(list)` across **all** agents in every space:
 
 ## Animation Gating (`kit.js`)
 
-`animOn("world")` requires all three: `shared("herdrmon.animations") !== false`, `window()?.visible !== false`, and `blockShown("world")` (not hidden via `layout.toggle`). When false, sprites, rain, emotes, sparkles, camera transitions, Center balls, House roaming, and Rayquaza arbitration render as deterministic static frames with zero running loops. The existing bounded `420 ms` world timer requests scene redraws only while a visible animated plan reports `motionActive`; demo/check/hidden paths do not run the choreography ticker.
+`animOn("world")` requires all three: `shared("herdrmon.animations") !== false`, `window()?.visible !== false`, and `blockShown("world")` (not hidden via `layout.toggle`). When false, sprites, rain, emotes, sparkles, camera transitions, Center balls, House roaming, and Rayquaza arbitration render as deterministic static frames with zero running loops. Ball effects also reset when Sanctuary isn't visible and are skipped in check, static demo, and playable Sootopolis demo. The existing `420 ms` World timer redraws visible animated dot emotes, working shells and active scene plans, and expires unheld shell outcomes. Static demo/check paths start no timer.
 
-## Pane Modes & Overworld Speech Bubbles (`options.js`, `world.js`, `speech.js`)
+## Pane Modes, Emotes & Bottom Dialogue
 
 - **Panes setting (`Hidden` / `Split` / `Max`):** `Options` (`Herdrmon ▾ → Panes`) switches between `hidden` (hides `"middle"`, expands `"world"` to `weight: 1`, saves `herdrmon.worldPx`), `split` (restores both `"middle"` and `"world"` at `herdrmon.worldPx`), and `maximized` (shows `"middle"`, hides `"world"`), via `setPaneMode()` in `kit.js` (`herdrmon.overworld` / `ctrl-shift-h` toggles `hidden ↔ split`, and `herdrmon.panes` cycles all three).
-- **Entity clicks & bubble `Reply…` / `Open panes ▸` buttons:** When panes are hidden, clicking any Pokémon, sub-agent, KO Pokémon, townsperson, or player trainer focuses them in the overworld (animating Brendan/May over to them) **without** reopening panes. Each bubble (on every non-idle agent with speech, and on the focused idle Pokémon or townsperson) includes two buttons: `Reply…` (opens the `Reply` popup (`reply.js`) with an input field and `Send` / `Cancel` buttons to submit text directly via `hc send`, using `--force` when `blocked`) and `Open panes ▸` (switches back to `split` mode and focuses that terminal/pane via `focusEntity(p, cx, { reopen: true })`).
-- **Last-said speech bubbles:** Only while `!blockShown("middle")`, `!this.demo`, `!checking()`, and `window()?.visible !== false`, `World.pollSpeech()` polls `hc(["read", address, "--lines", "160", "--json"])` every `2.5 s` (max 4 concurrent) for non-idle agents (`working`, `blocked`, `done`) in the shown space. `extractLastAgentMessage()` (`speech.js`) strips TUI footers, braille spinners, shell commands, and tool blocks (parsing Claude Code `⏺` prose blocks, Cursor Agent 2-space prose, `blocked` confirmation questions, and a `working` activity fallback) and `renderSpeechBubbles()` renders non-overlapping Emerald speech balloons around each speaker.
-- **Townsfolk shell command tracking (`reply.js`, `world.js`, `speech.js`):** When `Reply…` sends a command to an idle shell (`zsh`, `bash`, `sh`, `fish`, `nu`, etc.) in `Hidden` mode, `Reply` snapshots up to 40 terminal lines as the baseline, appends an exit-code tag (`; echo "[exit:$?]"`), and records the run in `herdrmon.shellRuns` (completed entries age out on a later send). `World.pollShells()` polls `hc get` plus up to 80 lines from `hc read` every `450 ms` while running, displaying an animated progress bar and streaming output inside the townsperson's bubble until `extractShellCommandResult()` captures the exit code, then strips the tag and tints the bubble green (`✓ exit 0`) or red (`✕ exit N`) with the command output and a `×` dismiss button. Agent speech polling separately reads up to 160 terminal lines while panes remain `Hidden`.
+- **Opening a conversation:** In Hidden mode, facing an actor with something to say opens the box without taking keyboard focus. Clicking a faced sprite opens it immediately; clicking an unfaced sprite selects that terminal and opens its captured dialogue when the trainer arrives. Clicking a `…`, `?`, `!`, `♥`, `✓`, or `zZz` emote opens the box immediately without switching terminals. The sub-agent action bubble is separate.
+- **Reading and choices:** `#hm-dialogue` reuses the full-width bottom `textWindow()` and paginates two lines at a time; a blinking `▼` marks more pages (static when animations are off). Click the text to focus or advance it. The final page offers right-aligned `REPLY` (opens the reply input without leaving Hidden mode) and `OPEN PANES` (switches to Split and focuses that terminal). While the box holds focus, `↑`/`↓` move the `▶` cursor, `A`/`Enter`/`Space` advance or confirm, and `B`/`Esc` close it.
+- **New-shell greeting ([#94](https://github.com/rbobillot/herdrmon/issues/94)):** In visible Hidden and Split modes, a new shell in the active space says “Hello! What can I do for you?” with the same two choices. Once its machine is baselined, a batch picks the focused newcomer or the last one in that space. The greeting waits for the townsperson to land and the trainer to stand still (immediate with reduced motion), and never interrupts a conversation or pending talk. The trainer and newcomer visually turn to each other when both are on the map without changing selection or sprite-click behavior. Below 210 px in Split, the choice menu sits alongside the text when width allows; narrow layouts use tighter stacked boxes.
+- **Passive dismissal:** The box does not take focus. An outside press passes through to its original target, and terminal prompt changes, a working shell or agent conversion, focus moving to a third terminal, `herdrmon.reply`, or six seconds of display dismiss the welcome. Clicking the text engages the box, stops the prompt watch and clears its expiry; `Esc` then returns focus to the prior terminal. [State & Invariants](state-and-invariants.md) covers the machine baselines and bounded prompt reads.
+- **Agent speech and status:** `World.pollSpeech()` reads up to 160 lines per non-idle agent every `2.5 s` in visible Hidden mode (max four concurrent). `extractLastAgentMessage()` in `speech.js` strips TUI footers, spinners and tool blocks. A working agent with speech has a small `…` emote. `World` preserves terminal `rawStatus` and the selected text in the dialogue snapshot so `REPLY` can send with `--force` even after a blocked alert is acknowledged.
+- **Shell command tracking:** `Reply` captures a 40-line baseline, tags supported idle shells for exit codes, and records the run in `herdrmon.shellRuns`. `World.pollShells()` polls `hc get` and up to 80 terminal lines every `450 ms` while the tracked command runs in visible Hidden mode. `extractShellCommandResult()` strips the tag. Dialogue shows the captured command/output with `Running command…`, `✓ exit 0`, `✕ exit N`, or `Done` when the exit code is unavailable; an idle shell without an outcome says `<PROG> is ready.`
 
 ## Related Pages
 

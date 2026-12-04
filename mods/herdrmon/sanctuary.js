@@ -3,24 +3,32 @@
 
 import { div, image } from "gpui-kit";
 import {
-  checking, closeOverlay, focused, hc, home, openOverlay, panes, props, run, setShared,
+  checking, closeOverlay, focused, hc, home, machines, openOverlay, props, run, setShared,
   settings, shared, spaces, terminals, window,
 } from "herdr";
 import {
-  D, P, STATE, animOn, clip, effect, front, icon, koStars, partnerIcon, renderAttack,
-  setPaneMode, shinySparkle, txt, uiFont, uiSz, upper, walker, walkerSize,
+  D, P, STATE, animOn, clearEvolutionWake, clip, effect, fieldPartner, front, icon, koStars, renderAttack,
+  rayquazaSprite, renderBallFx, sanctuaryTabShown, setPaneMode, shinySparkle, swimmerKey, syncEvolutionWake, textWindow,
+  txt, uiFont, uiSz, upper, walker, walkerSize, waterRipple,
 } from "./kit.js";
+import { ballActorsOf, ballIsArriving, ballTickDelay, createBallState, monBallId, subBallId, trackBallActors } from "./balls.js";
+import { evolutionIsStationary } from "./evolution.js";
+import { SOOTOPOLIS_DEMO_KEY, sootopolisDemoPlaying } from "./demo-scenes.js";
+import { readyMachinesOf } from "./dialogue.js";
 import { colorway } from "./appearance.js";
 import { pickAttack } from "./attacks.js";
-import { bfsPath, faceToward, placePastures } from "./field.js";
-import { cast, demoSpaces, weather } from "./model.js";
+import { bfsPath, evolutionAnchor, faceToward, fieldPresentation, placePastures } from "./field.js";
+import { fieldSpriteBox } from "./interactions.js";
+import { cast, demoSpaces, shinyOdds, weather } from "./model.js";
 import {
   SANCTUARY_FILTERS, SANCTUARY_GROUPS, filterSanctuary, groupSanctuary,
   normalizeSanctuaryFilter, normalizeSanctuaryGroup, spatialNeighbor,
 } from "./sanctuary-model.js";
 import { extractLastAgentMessage } from "./speech.js";
 import { SANCTUARY_SPACE, sanctuarySpace } from "./spaces.js";
-import { pick } from "./shiny.js";
+import { ROLLS_KEY, encounterPoolAt, readRolls, wildEncounter } from "./rolls.js";
+import { FLIGHT_MS, SKY_FLIGHT_KEY, flightShiny, flightToShow, rayquazaMessage } from "./rayquaza.js";
+import { EMU_KEY } from "./emu.js";
 
 const T = 16 * D;
 const HEADER = 42;
@@ -29,6 +37,7 @@ const BACK_KEY = "herdrmon.sanctuaryBack";
 const FILTER_KEY = "herdrmon.sanctuaryFilter";
 const GROUP_KEY = "herdrmon.sanctuaryGroup";
 const stop = (_event, cx) => cx.stop_propagation();
+const faceAt = (spot, toward) => faceToward(spot.x, spot.y, toward.x, toward.y);
 
 export function toggleSanctuarySpace(X, cx) {
   if (checking()) return;
@@ -92,39 +101,39 @@ export default class Sanctuary {
     this.speechTargets = [];
     this.speechPolling = false;
     this.dismissed = new Set();
-    this.seen = null;
-    this.arriving = new Map();
-    this.leaving = new Map();
+    this.ballState = createBallState();
     this.said = null;
     this.flights = [];
-    this.wasBusy = false;
+    this.bootAt = Date.now();
+    this.lastRayToken = null;
     this.ray = null;
     this.trainer = null;
-    this.trainerAnimating = false;
+    this.animLoop = false;
     this.lastVisible = [];
     this.lastPages = [];
-    this.lastSpots = {};
+    this.evoAnchors = new Map();
     if (checking() || this.demo) return;
+    this.ignoredDemoToken = shared(SOOTOPOLIS_DEMO_KEY)?.token ?? null;
     cx.timer.every(2500, (c) => {
       if (checking()) return;
       if (!this.surfaceVisible()) return;
       if (this.speechTargets.length) this.pollSpeech(c);
     });
     cx.timer.every(900, (c) => {
-      if (!this.surfaceVisible()) return;
-      if (this.arriving.size || this.leaving.size || this.flights.length) c.notify();
+      if (!this.surfaceVisible()) {
+        this.ballState = createBallState();
+        return;
+      }
+      if (this.flights.length) c.notify();
     });
   }
 
   surfaceVisible() {
     if (window()?.visible === false) return false;
-    if (this.overlay || props()?.overlay) return true;
-    const own = sanctuarySpace(spaces());
-    if (!own?.active) return false;
-    const activeTab = own.tabs?.find((tab) => tab.active);
-    if (!activeTab) return false;
-    return panes().some((pane) => pane.tab === activeTab.id && pane.mod === "herdrmon");
+    return !!(this.overlay || props()?.overlay) || sanctuaryTabShown();
   }
+
+  close() { clearEvolutionWake(this); }
 
   async pollSpeech(cx) {
     if (this.speechPolling || this.demo || checking() || !this.surfaceVisible()) return;
@@ -224,28 +233,35 @@ export default class Sanctuary {
   }
 
   trainerLook() {
-    const gender = shared("herdrmon.trainerGender") === "may" ? "may" : "brendan";
-    const color = colorway(shared("herdrmon.trainerColor")).key;
-    return { walk: `${gender}_${color}`, run: `${gender}_run_${color}` };
+    const gender = !this.demo && shared("herdrmon.trainerGender") === "may" ? "may" : "brendan";
+    const color = colorway(this.demo ? null : shared("herdrmon.trainerColor")).key;
+    return { gender, color, walk: `${gender}_${color}`, run: `${gender}_run_${color}` };
   }
 
   trainerPosition(pageKey, target, page, anim, now, cx) {
-    if (!target) return null;
+    if (!target) return (this.trainer = null);
     const goal = target.trainerSpot ?? target;
+    const facing = target.terrain === "water" ? faceAt(goal, target) : "down";
     if (!this.trainer || this.trainer.pageKey !== pageKey || !anim) {
-      this.trainer = { pageKey, x: goal.x, y: goal.y, tx: goal.x, ty: goal.y, face: "down", path: null, at: now, step: 120 };
+      this.trainer = { pageKey, x: goal.x, y: goal.y, tx: goal.x, ty: goal.y, face: facing, path: null, at: now, step: 120 };
       return { ...this.trainer, moving: false };
     }
     const current = this.currentTrainerPosition(now);
     if (this.trainer.tx !== goal.x || this.trainer.ty !== goal.y) {
       const path = bfsPath(page.walkSet, Math.round(current.x), Math.round(current.y), goal.x, goal.y, page.entityTiles)
-        ?? bfsPath(page.walkSet, Math.round(current.x), Math.round(current.y), goal.x, goal.y);
+        ?? (target.terrain === "water" ? null
+          : bfsPath(page.walkSet, Math.round(current.x), Math.round(current.y), goal.x, goal.y));
+      const moving = path?.length > 1;
       this.trainer = {
-        pageKey, x: current.x, y: current.y, tx: goal.x, ty: goal.y,
-        face: path?.length > 1 ? faceToward(...path[0], ...path[1]) : "down",
-        path, at: now, step: path?.length > 16 ? Math.max(70, Math.round(1800 / (path.length - 1))) : 120,
+        pageKey, x: moving ? current.x : goal.x, y: moving ? current.y : goal.y, tx: goal.x, ty: goal.y,
+        face: moving ? faceToward(...path[0], ...path[1]) : facing, facing,
+        path: moving ? path : null, at: now,
+        step: path?.length > 16 ? Math.max(70, Math.round(1800 / (path.length - 1))) : 120,
       };
-      this.ensureTrainerTicker(cx);
+      if (this.trainer.path) this.ensureTicker(cx);
+    } else {
+      this.trainer.facing = facing;
+      if (!this.trainer.path) this.trainer.face = facing;
     }
     return this.currentTrainerPosition(now);
   }
@@ -258,6 +274,7 @@ export default class Sanctuary {
     if (elapsed >= total) {
       trainer.x = trainer.tx;
       trainer.y = trainer.ty;
+      trainer.face = trainer.facing;
       trainer.path = null;
       return { ...trainer, moving: false };
     }
@@ -271,37 +288,40 @@ export default class Sanctuary {
     return { ...trainer, moving: true };
   }
 
-  ensureTrainerTicker(cx) {
-    if (this.trainerAnimating || this.demo || checking()) return;
-    this.trainerAnimating = true;
+  ensureTicker(cx) {
+    if (this.animLoop || this.demo || checking()) return;
+    this.animLoop = true;
     const tick = (c) => {
-      if (!this.trainer?.path || !this.surfaceVisible() || !animOn()) {
-        this.trainerAnimating = false;
+      const visible = this.surfaceVisible() && animOn();
+      if (!visible) this.ballState = createBallState();
+      if (!visible || !(this.trainer?.path || this.ballState.fx.size || this.ballState.pending.size)) {
+        this.animLoop = false;
         return;
       }
       c.notify();
-      c.timer.after(40, tick);
+      c.timer.after(ballTickDelay(this.ballState, Date.now(), 40), tick);
     };
-    cx.timer.after(40, tick);
+    cx.timer.after(ballTickDelay(this.ballState, Date.now(), 40), tick);
   }
 
-  updateArrivals(fullHerd) {
-    const now = Date.now();
-    const current = new Map(fullHerd.map((person) => [person.address, person]));
-    if (this.seen && !this.demo) {
-      for (const person of fullHerd) if (!this.seen.has(person.address)) this.arriving.set(person.address, now + 900);
-      for (const [address, person] of this.seen) {
-        if (!current.has(address)) this.leaving.set(address, {
-          person,
-          spot: this.lastSpots[address] ?? null,
-          page: this.page,
-          until: now + 700,
-        });
-      }
+  syncBallEffects({ fxOn, fullHerd, allSpaces, page, pageKey, now }, cx) {
+    if (!fxOn) {
+      this.ballState = createBallState();
+      return;
     }
-    this.seen = current;
-    for (const [address, until] of this.arriving) if (until <= now) this.arriving.delete(address);
-    for (const [address, item] of this.leaving) if (item.until <= now) this.leaving.delete(address);
+    const actors = ballActorsOf(fullHerd, page.out, {
+      decorate: (_id, spot, who, root, rootSpot, index) => {
+        if (who === root.ko) return { ...spot, face: faceAt(spot, rootSpot), footOffset: 8 };
+        const face = faceAt(rootSpot, (root.status === "working" && !evolutionIsStationary(root.evoDisplay) && rootSpot.wildSpot)
+          || rootSpot.trainerSpot || rootSpot);
+        const subTarget = index != null && who.status === "working" ? rootSpot.subWildSpots?.[index] : null;
+        return { ...spot, face: subTarget ? faceAt(spot, subTarget) : face };
+      },
+    });
+    this.ballState = trackBallActors(this.ballState, {
+      enabled: fxOn, scope: "sanctuary", surface: pageKey, actors, ready: readyMachinesOf(allSpaces, machines()), now,
+    });
+    if (this.ballState.fx.size || this.ballState.pending.size) this.ensureTicker(cx);
   }
 
   updateFlights(termList, fullHerd) {
@@ -349,43 +369,56 @@ export default class Sanctuary {
     }).filter(Boolean);
   }
 
-  observeWeather(summary, cx) {
-    const busy = summary.working > 0;
-    if (!this.demo && this.wasBusy && !busy && summary.blocked === 0 && !this.ray) {
-      this.ray = { phase: 0 };
-      cx.timer.after(150, (c) => { this.ray = { phase: 1 }; c.notify(); });
-      cx.timer.after(7000, (c) => { this.ray = null; c.notify(); });
+  observeSky(now, visible, encounters, cx) {
+    if (this.demo || checking()) return;
+    if (!visible || shared(EMU_KEY)?.terminal
+      || sootopolisDemoPlaying(shared(SOOTOPOLIS_DEMO_KEY), this.ignoredDemoToken)) {
+      this.ray = null;
+      return;
     }
-    this.wasBusy = busy;
+    const flight = flightToShow(shared(SKY_FLIGHT_KEY), { now, bootAt: this.bootAt, lastToken: this.lastRayToken });
+    if (!flight) return;
+    const { token, weatherKind } = flight;
+    this.lastRayToken = token;
+    this.ray = { token, phase: 0, shiny: flightShiny(flight, encounters.rolls, encounters.odds), weatherKind };
+    cx.timer.after(150, (c) => {
+      if (this.ray?.token !== token) return;
+      this.ray.phase = 1;
+      c.notify();
+    });
+    cx.timer.after(FLIGHT_MS, (c) => {
+      if (this.ray?.token !== token) return;
+      this.ray = null;
+      c.notify();
+    });
   }
 
   renderRayquaza(vw, vh, anim) {
-    const sprite = this.X.art.walkers.rayquaza;
-    if (!sprite || !this.ray) return null;
-    const frames = sprite.frames >= 9 ? sprite.frames + 3 : sprite.frames;
-    const width = sprite.fw * D, height = sprite.fh * D;
-    let ray = div().id("hm-sanc-rayquaza").absolute()
-      .left(this.ray.phase === 0 ? vw + 40 : -width - 40)
-      .top(Math.max(24, Math.round(vh * 0.22)))
-      .w(width).h(height).overflow_hidden()
-      .transition("left", { duration: 6500, easing: "ease-in-out" })
-      .child(image(`${this.X.dir}/${sprite.file}`).absolute().left(0).top(0).w(frames * width).h(height));
-    if (anim) ray = ray.loop("top", { from: Math.max(20, Math.round(vh * 0.22) - 10), to: Math.max(28, Math.round(vh * 0.22) + 10), period: 1100 });
+    if (!this.ray) return null;
+    const size = 64 * D, top = Math.max(24, Math.round(vh * 0.22));
+    const left = !anim ? Math.round((vw - size) / 2) : this.ray.phase === 0 ? vw + 40 : -size - 40;
+    const ray = div().id("hm-sanc-rayquaza").absolute().left(left).top(top).w(size).h(size)
+      .child(rayquazaSprite(this.X, "hm-sanc-rayquaza", this.ray.shiny, anim));
+    if (anim) return ray.transition("left", { duration: 6500, easing: "ease-in-out" })
+      .loop("top", { from: top - 10, to: top + 10, period: 1100 });
     return ray;
   }
 
-  renderEntity(person, spot, anim, selected, now) {
+  renderEntity(person, spot, anim, selected, encounters, look) {
     const X = this.X, id = `hm-sanc-${person.address}`;
     const elements = [];
     const click = (_event, cx) => { cx.stop_propagation(); this.select(person.address, cx); };
     if (person.kind === "shell") {
-      const { w, h } = walkerSize(X, person.trainer);
+      const wet = spot.terrain === "water", key = wet ? swimmerKey(X, person.trainer) : person.trainer;
+      const { w, h } = walkerSize(X, key);
       elements.push(div().id(`${id}-shell`).absolute().left(spot.x * T + (T - w) / 2).top((spot.y + 1) * T - h)
-        .cursor_pointer().on_click(click).child(walker(X, person.trainer, "down", false, `${id}-walker`)));
+        .cursor_pointer().on_click(click)
+        .child(walker(X, key, wet ? faceAt(spot, spot.trainerSpot) : "down", false, `${id}-walker`))
+        .when(wet, (e) => e.child(waterRipple(X, `${id}-ripple`, anim).absolute().left(0).bottom(-3 * D))));
       if (person.ko && spot.koSpot) {
         const x = spot.koSpot.x * T + (T - 32 * D) / 2, y = (spot.koSpot.y + 1) * T - 32 * D + 8;
         elements.push(div().absolute().left(x).top(y).cursor_pointer().on_click(click)
-          .child(partnerIcon(X, person.ko, false, `${id}-ko`, D, faceToward(spot.koSpot.x, spot.koSpot.y, spot.x, spot.y))));
+          .child(fieldPartner(X, person.ko, spot.koSpot, faceAt(spot.koSpot, spot), { id: `${id}-ko`, anim, look })));
         elements.push(div().absolute().left(x + 32).top(y - 4).children(koStars(`${id}-stars`, anim, 1.2)));
         elements.push(div().absolute().left(x + 42).top(y + 42).px(3).bg(P.blocked).border(1).border_color(P.line)
           .child(txt("KO", { size: 9, color: P.paper, shadow: null, scale: false })));
@@ -393,53 +426,73 @@ export default class Sanctuary {
       return elements;
     }
 
-    const working = person.status === "working";
+    const evolving = anim && evolutionIsStationary(person.evoDisplay);
+    const working = person.status === "working" && !evolving;
     const opponent = working ? spot.wildSpot : null;
-    const face = opponent ? faceToward(spot.x, spot.y, opponent.x, opponent.y) : faceToward(spot.x, spot.y, spot.trainerSpot.x, spot.trainerSpot.y);
-    const x = spot.x * T + (T - 32 * D) / 2, y = (spot.y + 1) * T - 32 * D + 4;
-    elements.push(div().id(`${id}-mon`).absolute().left(x).top(y).cursor_pointer().on_click(click)
-      .child(partnerIcon(X, person, anim && working ? "fast" : false, `${id}-icon`, D, face)));
-    if (person.shiny) {
+    const face = faceAt(spot, opponent ?? spot.trainerSpot ?? spot);
+    const arriving = ballIsArriving(this.ballState, monBallId(person.address));
+    const { left: x, top: y } = fieldSpriteBox(spot, { tile: T, scale: D, presentation: fieldPresentation(person, spot) });
+    if (!arriving) elements.push(div().id(`${id}-mon`).absolute().left(x).top(y).cursor_pointer().on_click(click)
+      .child(fieldPartner(X, person, spot, face, { id: `${id}-icon`, anim, evolving, hop: anim && working ? "fast" : false, look })));
+    if (person.shiny && !arriving && !evolving) {
       const sparkle = shinySparkle(X, `${id}-shiny`, anim);
       if (sparkle) elements.push(div().absolute().left(x - 2).top(y).child(sparkle));
     }
-    if (opponent) {
-      const wild = pick(X.wild, `${person.address}:${Math.floor(now / 60000)}`);
-      const wx = opponent.x * T + (T - 32 * D) / 2, wy = (opponent.y + 1) * T - 32 * D + 4;
-      elements.push(div().absolute().left(opponent.x * T + 8).top(opponent.y * T + 4)
-        .child(effect(X, "tall_grass", `${id}-grass`, 600, anim)));
-      elements.push(div().absolute().left(wx).top(wy)
-        .child(icon(X, wild, anim ? "fast" : false, `${id}-wild`, D, false, faceToward(opponent.x, opponent.y, spot.x, spot.y))));
-      const move = pickAttack(person.species, person.customFile, person.address);
-      if (move) {
-        const dx = opponent.x - spot.x, dy = opponent.y - spot.y;
-        const midX = (spot.x + opponent.x + 1) * T / 2, midY = (spot.y + opponent.y + 1) * T / 2;
-        elements.push(div().absolute().left(midX - 50).top(midY - 42).w(100).h(84).overflow_hidden()
-          .children(renderAttack(move, anim, `${id}-attack`, {
-            scale: 1.7, mirrorX: Math.abs(dx) >= Math.abs(dy) && dx < 0,
-            vertical: Math.abs(dy) > Math.abs(dx) ? Math.sign(dy) : 0,
-            outline: P.line, minSize: 6, minOpacity: 0.4,
-          })));
-        const hit = div().absolute().left(wx + 22).top(wy + 20).size(20)
-          .child(div().absolute().left(1).top(8).w(18).h(4).bg(P.gold).border(1).border_color(P.line))
-          .child(div().absolute().left(8).top(1).w(4).h(18).bg(P.gold).border(1).border_color(P.line));
-        elements.push(anim ? hit.loop("opacity", { from: 0, to: 1, period: 420 }) : hit.opacity(0.85));
-      }
-    }
+    if (opponent) elements.push(...this.renderWildAttack(person, spot, opponent, anim, id, encounters));
     for (let index = 0; index < (spot.subSpots ?? []).length; index++) {
       const sub = person.subs?.[index], subSpot = spot.subSpots[index];
       if (!sub) continue;
-      elements.push(div().absolute().left(subSpot.x * T + (T - 32 * D) / 2).top((subSpot.y + 1) * T - 32 * D + 4)
+      const target = !this.demo && sub.status === "working" ? spot.subWildSpots?.[index] : null;
+      const subId = `${id}-sub-${index}`;
+      const { left, top } = fieldSpriteBox(subSpot, { tile: T, scale: D, presentation: fieldPresentation(sub, subSpot) });
+      if (!ballIsArriving(this.ballState, subBallId(person.address, sub.address))) elements.push(
+        div().absolute().left(left).top(top)
         .cursor_pointer().on_click(click)
-        .child(icon(X, sub.species, anim && sub.status === "working" ? "fast" : false, `${id}-sub-${index}`, D, !!sub.shiny, face)));
+        .child(fieldPartner(X, sub, subSpot, target ? faceAt(subSpot, target) : face,
+          { id: subId, anim, hop: anim && sub.status === "working" ? "fast" : false, look })));
+      if (target) elements.push(...this.renderWildAttack(sub, subSpot, target, anim, subId, encounters));
     }
-    if (person.status === "blocked") elements.push(div().absolute().left(x + 16).top(y - 24).child(effect(X, "exclamation", `${id}-blocked`, 500, anim)));
-    if (person.status === "done") elements.push(div().absolute().left(x + 16).top(y - 24).child(effect(X, "heart", `${id}-done`, 650, anim)));
-    if (person.status === "idle") elements.push(div().absolute().left(x + 42).top(y + 2)
-      .child(txt("zZz", { size: 12, color: P.paper, shadow: P.line })));
-    if (this.arriving.has(person.address)) elements.push(div().absolute().left(x + 24).top(y + 24).child(effect(X, "pokeball_glow", `${id}-arrive`, 360, anim, 2)));
-    if (selected) elements.push(div().absolute().left(x - 28).top((spot.y + 1) * T + 3).w(120).flex().justify_center()
-      .child(div().px(4).bg("#000000b0").child(txt(clip(upper(person.tabName || person.name), 16), { size: 11, color: P.paper, shadow: P.line }))));
+    if (!arriving) {
+      if (person.status === "blocked") elements.push(div().absolute().left(x + 16).top(y - 24).child(effect(X, "exclamation", `${id}-blocked`, 500, anim)));
+      if (person.status === "done") elements.push(div().absolute().left(x + 16).top(y - 24).child(effect(X, "heart", `${id}-done`, 650, anim)));
+      if (person.status === "idle") elements.push(div().absolute().left(x + 42).top(y + 2)
+        .child(txt("zZz", { size: 12, color: P.paper, shadow: P.line })));
+      if (selected) elements.push(div().absolute().left(x - 28).top((spot.y + 1) * T + 3).w(120).flex().justify_center()
+        .child(div().px(4).bg("#000000b0").child(txt(clip(upper(person.tabName || person.name), 16), { size: 11, color: P.paper, shadow: P.line }))));
+    }
+    return elements;
+  }
+
+  renderWildAttack(person, spot, opponent, anim, id, { rolls, odds, map }) {
+    const X = this.X, encounter = wildEncounter(encounterPoolAt(X.wild, map, opponent), rolls, person, odds, this.demo);
+    if (!encounter) return [];
+    const { species, shiny } = encounter;
+    const wx = opponent.x * T + (T - 32 * D) / 2, wy = (opponent.y + 1) * T - 32 * D + 4;
+    const elements = [
+      div().absolute().left(opponent.x * T + 8).top(opponent.y * T + 4)
+        .child(opponent.terrain === "water" ? waterRipple(X, `${id}-splash`, anim, D, null, "water_surfacing")
+          : effect(X, "tall_grass", `${id}-grass`, 600, anim)),
+      div().absolute().left(wx).top(wy)
+        .child(icon(X, species, anim ? "fast" : false, `${id}-wild`, D, shiny, faceToward(opponent.x, opponent.y, spot.x, spot.y))),
+    ];
+    if (shiny) {
+      const sparkle = shinySparkle(X, `${id}-wild-shiny`, anim);
+      if (sparkle) elements.push(div().absolute().left(wx - 2).top(wy).child(sparkle));
+    }
+    const move = pickAttack(person.species, person.customFile, person.address);
+    if (!move) return elements;
+    const dx = opponent.x - spot.x, dy = opponent.y - spot.y;
+    const midX = (spot.x + opponent.x + 1) * T / 2, midY = (spot.y + opponent.y + 1) * T / 2;
+    elements.push(div().absolute().left(midX - 50).top(midY - 42).w(100).h(84).overflow_hidden()
+      .children(renderAttack(move, anim, `${id}-attack`, {
+        scale: 1.7, mirrorX: Math.abs(dx) >= Math.abs(dy) && dx < 0,
+        vertical: Math.abs(dy) > Math.abs(dx) ? Math.sign(dy) : 0,
+        outline: P.line, minSize: 6, minOpacity: 0.4,
+      })));
+    const hit = div().absolute().left(wx + 22).top(wy + 20).size(20)
+      .child(div().absolute().left(1).top(8).w(18).h(4).bg(P.gold).border(1).border_color(P.line))
+      .child(div().absolute().left(8).top(1).w(4).h(18).bg(P.gold).border(1).border_color(P.line));
+    elements.push(anim ? hit.loop("opacity", { from: 0, to: 1, period: 420 }) : hit.opacity(0.85));
     return elements;
   }
 
@@ -490,6 +543,7 @@ export default class Sanctuary {
   render(cx) {
     const X = this.X;
     if (checking()) {
+      this.ballState = createBallState();
       return div().id("hm-sanctuary").size_full().flex().flex_col().bg("#4f9f58").border(2).border_color(P.line)
         .child(div().px(10).py(6).bg(P.versionLo).child(txt("POKéMON SANCTUARY · ROUTE 117", { size: 15, color: P.paper, shadow: P.line })))
         .child(div().id("hm-check-sanctuary-agent").m(12).w(140).h(78).bg("#75bd68").border(2).border_color(P.gold)
@@ -498,8 +552,9 @@ export default class Sanctuary {
 
     const allSpaces = this.demo ? demoSpaces(X).all : spaces();
     const termList = this.demo ? [] : terminals();
+    const now = Date.now(), rolls = this.demo ? null : readRolls(shared(ROLLS_KEY));
     const nested = new Set(termList.filter((terminal) => terminal.parent).map((terminal) => terminal.address));
-    const fullHerd = cast(X, { demo: this.demo })
+    const fullHerd = cast(X, { demo: this.demo, spaceList: allSpaces, terminalList: termList, rolls, now })
       .filter((person) => (person.kind === "agent" && !nested.has(person.address)) || (person.kind === "shell" && person.ko))
       .map((person) => {
         const space = allSpaces.find((item) => item.id === person.space);
@@ -507,7 +562,6 @@ export default class Sanctuary {
         const town = typeof rawTown === "number" ? X.towns[rawTown]?.name : X.towns.find((item) => item.key === rawTown)?.name;
         return { ...person, spaceName: space?.name ?? "SPACE", town: town ?? "HOENN" };
       });
-    this.updateArrivals(fullHerd);
     this.updateFlights(termList, fullHerd);
     const filter = normalizeSanctuaryFilter(this.demo ? "all" : shared(FILTER_KEY));
     const grouping = normalizeSanctuaryGroup(this.demo ? "none" : shared(GROUP_KEY));
@@ -515,8 +569,22 @@ export default class Sanctuary {
     const grouped = groupSanctuary(filtered, grouping);
     const groups = grouped.length ? grouped : [{ key: "all", label: "Pasture", people: [] }];
     const map = X.art.locations?.[X.sanctuaryLocation] ?? X.art.towns[X.towns[0].key];
-    const pages = groups.flatMap((group) => placePastures(group.people, map, `sanctuary:${group.key}`)
-      .map((page) => ({ ...page, groupLabel: group.label })));
+    const encounters = { rolls, odds: this.demo ? 0 : shinyOdds(), map };
+    const visible = this.demo || this.surfaceVisible();
+    const anim = animOn() && visible;
+    const evoScope = JSON.stringify([map.file, filter, grouping]);
+    if (evoScope !== this.evoScope) this.evoAnchors.clear();
+    this.evoScope = evoScope;
+    const pinned = new Map(), pinPages = new Map();
+    if (anim) for (const person of filtered) {
+      const previous = this.evoAnchors.get(person.address);
+      if (previous && evolutionIsStationary(person.evoDisplay)) {
+        pinned.set(person.address, evolutionAnchor(person, previous, previous));
+        pinPages.set(person.address, previous.page);
+      }
+    }
+    const pages = groups.flatMap((group) => placePastures(group.people, map, `sanctuary:${group.key}`, { demo: this.demo, pinned, pinPages })
+      .map((page, index) => ({ ...page, groupLabel: group.label, groupKey: group.key, index })));
     this.lastVisible = filtered;
     this.lastPages = pages;
     if (this.page >= pages.length) this.page = Math.max(0, pages.length - 1);
@@ -525,14 +593,23 @@ export default class Sanctuary {
     if (selectedPage >= 0 && !pages[this.page]?.out[this.selected]) this.page = selectedPage;
     const page = pages[this.page] ?? placePastures([], map, "sanctuary:empty")[0];
     const people = filtered.filter((person) => page.out[person.address]);
-    this.lastSpots = page.out;
     this.speechTargets = people.filter((person) => person.kind === "agent" && person.status !== "idle")
       .map((person) => ({ address: person.address, status: person.status }));
-    const now = Date.now();
-    const anim = animOn() && (this.demo || this.surfaceVisible());
+    const fxOn = !this.demo && !checking() && anim;
+    this.observeSky(now, visible, encounters, cx);
+    const pageKey = JSON.stringify([filter, grouping, page.groupKey, page.index]);
+    this.syncBallEffects({ fxOn, fullHerd, allSpaces, page, pageKey, now }, cx);
+    this.evoAnchors = new Map(people.filter((person) => person.kind === "agent" && !ballIsArriving(this.ballState, monBallId(person.address)))
+      .map((person) => {
+        const spot = page.out[person.address];
+        const anchor = anim && evolutionIsStationary(person.evoDisplay) ? evolutionAnchor(person, spot, pinned.get(person.address)) : spot;
+        return [person.address, { ...anchor, page: page.index }];
+      }));
+    syncEvolutionWake(this, cx, people.filter((p) => !ballIsArriving(this.ballState, monBallId(p.address))), now,
+      { visible: () => this.surfaceVisible() });
     const selected = people.find((person) => person.address === this.selected) ?? people[0] ?? null;
     const selectedSpot = selected ? page.out[selected.address] : null;
-    const trainer = this.trainerPosition(`${this.page}:${page.groupLabel}`, selectedSpot, page, anim, now, cx);
+    const trainer = this.trainerPosition(pageKey, selectedSpot, page, anim, now, cx);
     const zoom = Number(settings()?.zoom) || 1;
     const vw = Math.max(240, this.size.width / zoom);
     const vh = Math.max(180, (this.size.height - HEADER) / zoom);
@@ -547,7 +624,7 @@ export default class Sanctuary {
       return div().id("hm-sanc-trainer").absolute().left(trainer.x * T + (T - w) / 2).top((trainer.y + 1) * T - h)
         .child(walker(X, key, trainer.face, anim && trainer.moving, "hm-sanc-trainer-walk", D, { period: 240 }));
     })() : null;
-    const entities = people.flatMap((person) => this.renderEntity(person, page.out[person.address], anim, person.address === this.selected, now));
+    const entities = people.flatMap((person) => this.renderEntity(person, page.out[person.address], anim, person.address === this.selected, encounters, look));
     const messageSpots = { ...page.out };
     for (const person of people) {
       const spot = page.out[person.address];
@@ -555,18 +632,15 @@ export default class Sanctuary {
         messageSpots[person.subs[index].address] = spot.subSpots?.[index] ?? spot;
       }
     }
-    const departures = [...this.leaving.values()]
-      .filter((item) => item.page === this.page && item.spot)
-      .flatMap(({ person, spot }) => this.renderEntity(person, spot, false, false, now).map((element) => element.opacity(0.35)));
+    const ballFx = [...this.ballState.fx.values()].map((fx) => renderBallFx(X, fx, now, "hm-sanc"));
     const field = div().id("hm-sanc-map").absolute().left(-camX).top(-camY).w(mw).h(mh)
       .child(image(`${X.dir}/${map.file}`).absolute().left(0).top(0).w(mw).h(mh))
       .children(entities)
-      .children(departures)
+      .children(ballFx)
       .children(this.renderFlights(messageSpots, anim))
       .when(!!trainerEl, (element) => element.child(trainerEl))
-      .children(this.renderBubbles(people, page.out, camX, camY, vw, vh));
-    const regionalWeather = weather(fullHerd);
-    this.observeWeather(regionalWeather, cx);
+      .children(this.renderBubbles(people.filter((p) => !ballIsArriving(this.ballState, monBallId(p.address))), page.out, camX, camY, vw, vh));
+    const regionalWeather = this.ray ? "clear" : weather(fullHerd).kind;
     const ui = uiFont();
     const button = (id, label, onClick, tip) => div().id(id).px(7).py(2).bg(P.seaLo).border(1).border_color(P.line).rounded(3)
       .cursor_pointer().hover((state) => state.bg(P.seaHi).border_color(P.gold)).on_mouse_down("left", stop).on_click(onClick)
@@ -601,14 +675,16 @@ export default class Sanctuary {
         .child(anim ? field.transition("left", { duration: 700, easing: "ease-out" }).transition("top", { duration: 700, easing: "ease-out" }) : field)
         .child(div().absolute().left(10).top(10).px(7).py(3).bg("#000000a8").border(2).border_color(P.gold)
           .child(txt(page.groupLabel, { size: 12, color: P.paper, shadow: P.line })))
-        .when(regionalWeather.kind === "drought", (element) => element
+        .when(regionalWeather === "drought", (element) => element
           .child(div().absolute().left(0).right(0).top(0).bottom(0).bg("#ffb02822"))
           .child(div().absolute().right(18).top(18).opacity(0.85).child(front(X, "groudon", 92))))
-        .when(regionalWeather.kind === "rain", (element) => element
+        .when(regionalWeather === "rain", (element) => element
           .child(div().absolute().left(0).right(0).top(0).bottom(0).bg("#2878c833"))
           .child(div().absolute().right(18).bottom(18).opacity(0.85).child(front(X, "kyogre", 92))))
-        .when(!!this.ray, (element) => element.child(this.renderRayquaza(vw, vh, anim)))
         .when(!filtered.length, (element) => element.child(div().absolute().left(0).right(0).top(0).bottom(0).flex().items_center().justify_center()
-          .child(txt("NO POKéMON MATCH THIS FILTER", { size: 15, color: P.paper, shadow: P.line })))));
+          .child(txt("NO POKéMON MATCH THIS FILTER", { size: 15, color: P.paper, shadow: P.line }))))
+        .when(!!this.ray, (element) => element.child(this.renderRayquaza(vw, vh, anim))
+          .child(div().id("hm-sanc-ray-notice").absolute().left(8).right(8).bottom(8).child(textWindow(X, X.frameN(),
+            txt(rayquazaMessage(this.ray.shiny, this.ray.weatherKind), { size: 16 }).whitespace_normal())))));
   }
 }

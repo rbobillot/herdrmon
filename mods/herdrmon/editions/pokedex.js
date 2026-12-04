@@ -21,3 +21,9 @@ export function monGen(index) {
 export function monTypes(species) {
   return TYPES[String(species ?? "")] ?? ["normal"];
 }
+
+export function isWaterMon(species, customFile) {
+  if (customFile || !species) return false;
+  const s = String(species);
+  return Object.hasOwn(TYPES, s) && TYPES[s].includes("water");
+}

@@ -3,20 +3,41 @@
 // sprites, animations, window frame, keys), and Herdr Settings.
 
 import { div, svg } from "gpui-kit";
-import { checking, focused, machines, nextCommand, panes, run, setShared, shared, spaces, window } from "herdr";
-import { P, txt, uiFont, uiSz, upper, clip, frame, frameT, animPref, animOn, armOverlayToggle, blockShown, chevron, paneMode, setPaneMode, cyclePaneMode, toggleOverlay } from "./kit.js";
+import { checking, focused, machines, nextCommand, notify, panes, run, setShared, shared, spaces, terminals, window } from "herdr";
+import { P, txt, uiFont, uiSz, upper, clip, frame, frameT, animPref, animOn, armOverlayToggle, blockShown, chevron, paneMode, setAnimPref, setPaneMode, cyclePaneMode, toggleOverlay } from "./kit.js";
 import { ackBlockedAgent, cast, demoSpaces, demoTown, effectiveSpaces, tabMeta, towns, weather } from "./model.js";
 import { COLORWAY_KEYS, colorway } from "./appearance.js";
 import { gitStore, netEnabled } from "./git.js";
 import { PANEL_IDS, PANEL_SHORTCUTS_KEY, panelChoice, panelShortcutPresentation, planBarTabs, readPanelState, resolveTabDrop, resolveTabSlotDrop, togglePanelChoice } from "./panels.js";
-import { resolveWorldView } from "./scenes.js";
+import { resolveWorldView, resolveWorldWeather } from "./scenes.js";
 import { HOENN_MAP, SPACE_SORTS } from "./spaces.js";
 import { toggleSanctuarySpace } from "./sanctuary.js";
+import { createRng } from "./rng.js";
+import { ballFromDraw16 } from "./balls.js";
+import { SOOTOPOLIS_DEMO_KEY, sootopolisDemoPlaying } from "./demo-scenes.js";
+import {
+  AFTER_WORK_KEY, FLIGHT_MS, FLIGHT_START_WINDOW_MS, SKY_FLIGHT_KEY, afterWorkDue, cooldownSky, drawGapMs,
+  makeFlight, tickSky,
+} from "./rayquaza.js";
+import {
+  RNG_REPORT_KEY, ROLLS_KEY, agentRollKey, collectRollCandidates, formatRngReport,
+  legacyEntries, mergeRolls, pruneRolls, readRolls, reconcileWild, spaceKeyOf,
+} from "./rolls.js";
+import { trainerId } from "./shiny.js";
+import { subagentsStore } from "./subagents.js";
 import * as music from "./music.js";
 import * as emu from "./emu.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 const PANEL_STATE_KEY = "herdrmon.panels";
+const isCaptureCommand = (c) => c === "fly" || c === "sanctuary" || c === "sprites" || c === "emulator"
+  || c === "options" || c.startsWith("options:");
+function newRollSalt() {
+  try {
+    if (globalThis.crypto?.getRandomValues) return globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
+  } catch { /* QuickJS may have no usable crypto source. */ }
+  return Math.floor(Math.random() * 2 ** 32);
+}
 const knob = (id, label, onClick, { wide = false, tip = null, active = false, onMouseDown = null } = {}) => div().id(id).flex_none().px(wide ? 8 : 6).py(1).bg(active ? P.pick : P.seaLo).border(2).border_color(active ? P.gold : P.line).rounded(3)
   .cursor_pointer().hover((s) => s.bg(P.sea)).on_mouse_down("left", (e, cx) => { cx.stop_propagation(); onMouseDown?.(e, cx); }).when(!!tip, (e) => e.tooltip(tip)).on_click(onClick)
   .child(div().font_family(uiFont()).text_size(uiSz(13)).text_color(active ? P.line : P.paper).child(label));
@@ -24,13 +45,25 @@ const knob = (id, label, onClick, { wide = false, tip = null, active = false, on
 export default class Bar {
   init(pr, X, cx) {
     this.X = X; this.demo = !!pr.demo; this.index = null; this.track = -1; this.syncTick = 0;
+    this.demoCapture = this.demo && pr.demoCapture === true;
     this.signBounds = null; this.optionsBounds = null; this.tabsMoreBounds = null; this.tabsW = null;
     this.tabPressed = null; this.tabDropSlot = null;
     this.barW = 1400;
     this.panelSpace = null;
     this.visible = window()?.visible !== false;
     this.unsub = this.demo || checking() ? null : gitStore.subscribe(cx);
-    if (!checking()) {
+    // Screenshot layouts can open fixture overlays on demand, with no background work or writes.
+    if (this.demoCapture && !checking()) cx.spawn(async (c) => { for (;;) this.command(await nextCommand(), c); });
+    if (!this.demo && !checking()) {
+      this.rng = createRng();
+      this.sky = {};
+      this.wasBusy = false;
+      this.ignoredDemoToken = shared(SOOTOPOLIS_DEMO_KEY)?.token ?? null;
+      // Capture the pre-upgrade levels before World observes a new task transition.
+      if (!shared(ROLLS_KEY)?.migrated) {
+        this.legacyState = { levels: shared("herdrmon.levels"), odds: shared("herdrmon.shinyOdds") };
+      }
+      this.unsubSubs = subagentsStore.subscribe(cx);
       if (!shared(emu.EMU_KEY)?.terminal && shared(emu.EMU_RESTORE_KEY)) {
         emu.restoreWindowQuietMode();
       }
@@ -55,13 +88,102 @@ export default class Bar {
       });
       // Key commands (keys.json: "herdrmon.<command>"); README, "Commands".
       cx.spawn(async (cx) => { for (;;) { this.command(await nextCommand(), cx); cx.notify(); } });
-      cx.timer.after(20, (c) => this.syncPanels(c));
-      cx.timer.every(250, (c) => this.syncPanels(c));
+      const sync = () => { this.reconcileRolls(); this.syncPanels(); };
+      cx.timer.after(20, sync);
+      cx.timer.every(250, sync);
     }
   }
 
-  activeSpaceId() {
-    const all = spaces();
+  reconcileRolls() {
+    if (this.demo || checking() || !this.rng) return;
+    const now = Date.now(), minute = Math.floor(now / 60000);
+    const cur = readRolls(shared(ROLLS_KEY));
+    const all = spaces(), terms = terminals();
+    const people = cast(this.X, { spaceList: all, terminalList: terms, rolls: cur, now });
+    const { live, wild: working } = collectRollCandidates(people);
+    const legacy = this.legacyState;
+    const entries = legacyEntries(cur, live, legacy?.levels, legacy?.odds, now);
+    let batch;
+    const draws = () => (batch ??= this.rng.advanceBatch(now));
+    for (const [key, space] of live) {
+      if (!space || Object.hasOwn(cur.entries, key) || Object.hasOwn(entries, key)) continue;
+      entries[key] = { ...draws().method1(), ball: ballFromDraw16(draws().next16()), space, at: now };
+    }
+    const wild = reconcileWild(cur.wild, working, minute, (spaceKey) => {
+      const result = draws().method1();
+      return { ...result, draw16: draws().next16(), spaceKey };
+    });
+    const liveKeys = new Set(live.keys());
+    for (const t of terms) if (t.state === "live" && t.address) liveKeys.add(agentRollKey(t.address));
+    const unavailable = new Set(machines().filter((m) => m.layout !== "ready").map((m) => m.name ?? null));
+    const salt = cur.salt ?? (batch ? newRollSalt() : null);
+    const next = pruneRolls(mergeRolls(cur, { salt, migrated: true, entries, wild }), liveKeys, unavailable);
+    if (next !== cur) setShared(ROLLS_KEY, next);
+    this.legacyState = null;
+    this.skyTick(people, now, all);
+  }
+
+  skyEligible(now, people, all, summary) {
+    if (this.demo || checking() || window()?.visible === false || shared(emu.EMU_KEY)?.terminal
+      || sootopolisDemoPlaying(shared(SOOTOPOLIS_DEMO_KEY), this.ignoredDemoToken)) return false;
+    all ??= spaces();
+    const spaceId = this.activeSpaceId(all);
+    const flyDestination = shared("herdrmon.flyDestination");
+    if (flyDestination?.kind === "sootopolis" && (!flyDestination.spaceId || !spaceId || flyDestination.spaceId === spaceId)) return false;
+    const flight = shared(SKY_FLIGHT_KEY), age = now - flight?.at;
+    // A visible view can start near the end of the acceptance window and still gets the full flight.
+    if (typeof flight?.token === "string" && age >= 0 && age < FLIGHT_MS + FLIGHT_START_WINDOW_MS) return false;
+
+    let worldEligible = false;
+    if (blockShown("world")) {
+      const focusedAddress = focused()?.terminal ?? people.find((p) => p.focused && p.space === spaceId)?.address ?? null;
+      const view = resolveWorldView({ regionCast: people, focusedAddress, spaceId, flyDestination, talk: subagentsStore.talk(now), now });
+      const sceneMap = view.id !== "town";
+      const interior = this.X.locations?.find((location) => location.key === view.locationKey)?.interior;
+      const weatherAllowed = resolveWorldWeather(summary ?? weather(people), { ambientSootopolis: view.ambientSootopolis,
+        frame: view, sceneMap, interior }).allowed;
+      worldEligible = !sceneMap && weatherAllowed;
+    }
+    return worldEligible || blockShown("sanctuary");
+  }
+
+  skyTick(people, now = Date.now(), all) {
+    if (this.demo || checking() || !this.rng) return;
+    all ??= spaces();
+    const summary = weather(people);
+    const afterWork = afterWorkDue(shared(AFTER_WORK_KEY) === true, this.wasBusy, summary);
+    this.wasBusy = summary.working > 0;
+    const eligible = this.skyEligible(now, people, all, summary);
+    this.sky = tickSky(this.sky, now, eligible, () => drawGapMs(this.rng.next16(now)));
+    if (eligible && (this.sky.due || afterWork)) this.flySky({ now, all, people, summary, random: this.sky.due });
+  }
+
+  flySky({ now = Date.now(), all, people, summary, random = false } = {}) {
+    if (this.demo || checking() || !this.rng) return;
+    all ??= spaces();
+    people ??= cast(this.X, { spaceList: all, now });
+    summary ??= weather(people);
+    if (!this.skyEligible(now, people, all, summary)) return;
+    const cur = readRolls(shared(ROLLS_KEY));
+    if (cur.salt == null) setShared(ROLLS_KEY, mergeRolls(cur, { salt: newRollSalt() }));
+    const active = this.activeSpaceId(all);
+    const spaceKey = spaceKeyOf(all.find((space) => active != null && space.id === active) ?? all.find((space) => space.active));
+    setShared(SKY_FLIGHT_KEY, makeFlight({ now, ...this.rng.method1(now), spaceKey, weatherKind: summary.kind }));
+    this.sky = random ? { lastAt: now, remainingMs: null } : cooldownSky(this.sky, now);
+  }
+
+  reportRng(announce = false) {
+    if (this.demo || checking() || !this.rng) return;
+    const at = Date.now(), all = spaces(), active = this.activeSpaceId(all);
+    const spaceKey = spaceKeyOf(all.find((space) => active != null && space.id === active) ?? all.find((space) => space.active));
+    const report = { ...this.rng.snapshot(at), tid: spaceKey ? trainerId(spaceKey) : null, at, announce };
+    setShared(RNG_REPORT_KEY, report);
+    if (announce && (!blockShown("world") || window()?.visible === false)) {
+      notify({ title: "Herdrmon RNG", body: formatRngReport(report) });
+    }
+  }
+
+  activeSpaceId(all = spaces()) {
     return focused()?.space ?? all.find((space) => space.active)?.id ?? null;
   }
 
@@ -105,9 +227,12 @@ export default class Bar {
   }
 
   command(c, cx) {
+    if (checking() || (this.demo && (!this.demoCapture || !isCaptureCommand(c)))) return;
     const ix = this.index, X = this.X;
+    if (c === "rng") return this.reportRng(true);
+    if (c === "rayquaza") return this.flySky();
     if (c === "frame") setShared("herdrmon.frame", (X.frameN() % 20) + 1);
-    if (c === "animations") return setShared("herdrmon.animations", !animPref());
+    if (c === "animations") return setAnimPref(!animPref());
     if (c === "sfx") return setShared("herdrmon.sfx", shared("herdrmon.sfx") !== true);
     if (c === "net") return setShared("herdrmon.net", !netEnabled());
     if (c === "trainer") return setShared("herdrmon.trainerGender", shared("herdrmon.trainerGender") === "may" ? "brendan" : "may");
@@ -185,7 +310,10 @@ export default class Bar {
   openOptions(section) {
     const b = this.optionsBounds;
     const at = b ? { x: Math.max(8, Math.round(b.x + b.width - 440)), y: Math.round(b.y + b.height + 4) } : undefined;
-    toggleOverlay("options", () => ({ mod: "herdrmon", props: { role: "options", edition: this.X.key, ...(section ? { section } : {}) }, kind: "popup", width: 440, height: 420, ...(at ? { at } : {}) }));
+    toggleOverlay("options", () => {
+      this.reportRng();
+      return { mod: "herdrmon", props: { role: "options", edition: this.X.key, demo: this.demo, ...(section ? { section } : {}) }, kind: "popup", width: 440, height: 420, ...(at ? { at } : {}) };
+    });
   }
 
   openTabs(spaceId) {
@@ -198,26 +326,31 @@ export default class Bar {
 
   openSanctuary() { toggleOverlay("sanctuary", () => ({ mod: "herdrmon", props: { role: "sanctuary", edition: this.X.key, demo: this.demo }, kind: "dialog", width: 900, height: 580 })); }
 
-  openSprites() { toggleOverlay("sprites", () => ({ mod: "herdrmon", props: { role: "sprites", edition: this.X.key }, kind: "dialog", width: 860, height: 560 })); }
+  openSprites() { toggleOverlay("sprites", () => ({ mod: "herdrmon", props: { role: "sprites", edition: this.X.key, demo: this.demo }, kind: "dialog", width: 860, height: 560 })); }
 
   openFonts() { toggleOverlay("fonts", () => ({ mod: "herdrmon", props: { role: "fonts", edition: this.X.key }, kind: "dialog", width: 820, height: 540 })); }
 
   // Leaving the layout or quitting Herdr stops the music and emulator (both live in herdr-core).
-  async close() { this.unsub?.(); await music.stop(); await emu.stopEmulator(this.X); }
+  async close() {
+    this.unsub?.(); this.unsubSubs?.();
+    if (!this.demo && !checking()) { await music.stop(); await emu.stopEmulator(this.X); }
+  }
 
   render() {
-    const X = this.X, fs = focused(), all = this.demo ? [] : effectiveSpaces(), ps = this.demo ? [] : panes();
+    const X = this.X, fs = this.demo ? null : focused(), all = this.demo ? [] : effectiveSpaces(), ps = this.demo ? [] : panes();
     const shown = this.demo
       ? demoSpaces(X).all.find((s) => s.active)
       : (all.find((s) => s.id === fs?.space) ?? all.find((s) => s.active));
     const town = this.demo ? demoTown(X) : towns(X, all, gitStore.snapshot(), ps)[shown?.id] ?? X.towns[0];
-    const list = cast(X, { demo: this.demo }), w = weather(list);
+    const now = Date.now(), list = cast(X, { demo: this.demo, now }), w = weather(list);
     const flyDest = this.demo ? null : shared("herdrmon.flyDestination");
     const worldView = this.demo ? null : resolveWorldView({
       regionCast: list,
       focusedAddress: fs?.terminal ?? list.find((p) => p.focused)?.address ?? null,
       spaceId: shown?.id ?? null,
       flyDestination: flyDest,
+      talk: subagentsStore.talk(now),
+      now,
     });
     const signTown = worldView?.ambientSootopolis
       ? { name: HOENN_MAP.destinations.sootopolis.name, sub: null }

@@ -2,6 +2,10 @@
 // They exercise the production scene resolver without reading or relabelling live terminals.
 
 export const DEMO_SCENE_IDS = Object.freeze(["gym", "center", "house", "arena", "legends"]);
+export const SOOTOPOLIS_DEMO_KEY = "herdrmon.sootopolisDemo";
+
+export const sootopolisDemoPlaying = (cmd, ignoredToken) =>
+  cmd?.action === "play" && typeof cmd.token === "string" && cmd.token !== ignoredToken;
 
 export const SOOTOPOLIS_DEMO_TIMING = Object.freeze({
   tickMs: 420,
@@ -98,7 +102,7 @@ export function demoSceneCast(people, value) {
   if (!first || !second) return cast;
   first.status = "working";
   second.status = "working";
-  setLabel(focused, "herdrmon.interaction", "challenge:demo");
+  setLabel(focused, "herdrmon.interaction", scene === "arena" ? "propose:demo" : "challenge:demo");
   setLabel(first, "herdrmon.interaction", "challenge:demo");
   if (scene === "legends") {
     setLabel(second, "herdrmon.interaction", "arbitrate:demo");

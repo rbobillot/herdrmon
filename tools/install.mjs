@@ -15,7 +15,7 @@
 // <herdr-home>/herdrmon/music/, and emulator binary/saves live in <herdr-home>/herdrmon/bin|saves/,
 // so updating Herdrmon preserves all of them.
 import { execFileSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -72,7 +72,10 @@ preflightPackageOperations(packageOperations);
 const artSpec = (await import(`./editions/${EDITION}.mjs`)).default;
 const manifestPath = join(REPO, "mods", "herdrmon", "art", EDITION, "manifest.js");
 const manifestTxt = existsSync(manifestPath) ? readFileSync(manifestPath, "utf8") : "";
-const needsBake = REBUILD || !artManifestCurrent(manifestTxt, artSpec, { requireRevision: !DECOMP });
+const needsBake = REBUILD || !artManifestCurrent(manifestTxt, artSpec, {
+  requireRevision: !DECOMP,
+  hasAsset: (file) => statSync(join(dirname(manifestPath), file), { throwIfNoEntry: false })?.isFile(),
+});
 if (needsBake) {
   const args = artBuildArgs(join(REPO, "tools", "build-art.mjs"), EDITION, DECOMP);
   execFileSync(process.execPath, args, { stdio: "inherit" });

@@ -2,12 +2,18 @@
 // Art is baked ×4 (tools/build-art.mjs) and drawn ×2: one game pixel is 2 logical px on screen.
 
 import { div, image, svg } from "gpui-kit";
-import { checking, closeOverlay, exec, layout, openOverlay, run, setShared, settings, shared, window } from "herdr";
+import { checking, closeOverlay, exec, layout, openOverlay, panes, run, setShared, settings, shared, spaces, window } from "herdr";
 import emerald from "./editions/emerald.js";
 import emeraldArt from "./art/emerald/manifest.js";
 import { FONT_DEFAULTS, FONT_DESIGN_SIZES, colorway, scaleFontSize } from "./appearance.js";
 import { hash, pick } from "./shiny.js";
+import { ballFxFrame } from "./balls.js";
+import { EVO_BURST_END, EVOLVING_KEY, evolutionFrame, evolutionIsStationary, evolutionWake } from "./evolution.js";
+import { fieldPresentation } from "./field.js";
+import { SURF_PARTNER_SCALE, SURF_RISE, surfPartnerOffset } from "./interactions.js";
 import { createOverlayTracker } from "./overlay-toggle.js";
+import { sanctuarySpace } from "./spaces.js";
+import { walkerCols, walkerFrames } from "./walker-frames.js";
 
 export { hash, pick };
 
@@ -23,6 +29,11 @@ export const chevron = (collapsed = false, { size = 14, color = "#c8dcf0" } = {}
     .size(size).flex_none().text_color(color);
 
 export const animPref = () => shared("herdrmon.animations") !== false;
+export function setAnimPref(enabled) {
+  if (checking()) return;
+  if (!enabled && shared(EVOLVING_KEY)) setShared(EVOLVING_KEY, null);
+  return setShared("herdrmon.animations", enabled);
+}
 
 function findShown(node, id, parentHidden = false) {
   if (!node || typeof node !== "object") return null;
@@ -49,7 +60,24 @@ export function findLayoutNode(node, id) {
   return null;
 }
 
-export const blockShown = (id) => (IS_CHECK ? true : findShown(layout(), id) !== false);
+export function sanctuaryTabShown() {
+  if (!blockShown("middle")) return false;
+  const own = sanctuarySpace(spaces());
+  const tab = own?.active && own.tabs?.find((item) => item.active);
+  if (!tab) return false;
+  const activePanes = panes().filter((pane) => pane.tab === tab.id);
+  const zoomed = activePanes.find((pane) => pane.zoomed);
+  return zoomed ? zoomed.mod === "herdrmon" : activePanes.some((pane) => pane.mod === "herdrmon");
+}
+
+export function blockShown(id) {
+  if (IS_CHECK) return true;
+  const shown = findShown(layout(), id);
+  // Sanctuary is usually an overlay or a dedicated tab, not a layout node.
+  if (id === "sanctuary") return shown === true || isOverlayOpen(id) || sanctuaryTabShown();
+  if (id === "world") return shown === true;
+  return shown !== false;
+}
 
 export function paneMode() {
   if (IS_CHECK) return "split";
@@ -94,7 +122,30 @@ export function cyclePaneMode() {
   setPaneMode(cur === "split" ? "hidden" : cur === "hidden" ? "maximized" : "split");
 }
 export const animOn = (block) => animPref() && window()?.visible !== false && (!block || blockShown(block));
-export const shouldHop = (p, anim = true) => (!anim || !p ? false : p.status === "working" ? "fast" : p.status === "blocked" && p.focused);
+export const shouldHop = (p, anim = true) => (!anim || !p || p.evolving ? false : p.status === "working" ? "fast" : p.status === "blocked" && p.focused);
+
+export function clearEvolutionWake(view) {
+  view.evoWake?.timer?.cancel?.();
+  view.evoWake = null;
+}
+
+// Keep one absolute deadline per surface. An unrelated redraw may change the remaining delay,
+// but must not move that deadline or duplicate its callback.
+export function syncEvolutionWake(view, cx, people, now, { visible, coarse = false, demo = view.demo }) {
+  const enabled = () => !demo && !checking() && animOn() && visible();
+  const next = enabled() ? evolutionWake(people, now, coarse) : null;
+  const pending = view.evoWake;
+  if (next && pending?.wakeToken === next.wakeToken && (pending.deadline === next.deadline
+    || (!coarse && pending.deadline > now && pending.deadline < next.deadline))) return;
+  clearEvolutionWake(view);
+  if (!next) return;
+  view.evoWake = next;
+  next.timer = cx.timer.after(next.nextDelay, (c) => {
+    if (view.evoWake !== next) return;
+    view.evoWake = null;
+    if (enabled()) c.notify();
+  });
+}
 
 export const EDITIONS = { emerald: { ed: emerald, art: emeraldArt } };
 export const D = 2; // logical px per game pixel
@@ -209,19 +260,13 @@ export function flick(X, file, fw, fh, count, a, b, period, id, scale = D) {
     .child(on(cell(X, file, fw, fh, count, b, `${id}-b`, scale).absolute().left(0).top(0), period));
 }
 
-// Overworld sheets (12 frames once baked): 0 down, 1 up, 2 left, 3-4 walking down, 5-6 up,
-// 7-8 left, 9 right, 10-11 walking right.
-const FACE = { down: [0, 3, 4], up: [1, 5, 6], left: [2, 7, 8], right: [9, 10, 11] };
-
 /** An overworld sprite facing `face`, walking in place when `walk`. */
 export function walker(X, key, face = "down", walk = false, id = key, scale = D, opts = {}) {
   const w = X.art.walkers[key] ?? X.art.walkers.boy_1;
-  const f = FACE[face] ?? FACE.down, has = w.frames >= 9;
   const period = typeof opts?.period === "number" ? opts.period : 520;
   const draw = (spr, sid) => {
-    const n = spr.frames >= 9 ? spr.frames + 3 : spr.frames;
-    if (!has) return flick(X, spr.file, spr.fw, spr.fh, n, 0, walk && n > 1 ? 1 : null, period, sid, scale);
-    return walk ? flick(X, spr.file, spr.fw, spr.fh, n, f[1], f[2], period, sid, scale) : cell(X, spr.file, spr.fw, spr.fh, n, f[0], sid, scale);
+    const [stand, a, b] = walkerFrames(spr, face);
+    return flick(X, spr.file, spr.fw, spr.fh, walkerCols(spr), walk ? a : stand, walk ? b : null, period, sid, scale);
   };
   const base = draw(w, id);
   const shoe = opts?.shoeKey ? X.art.walkers[opts.shoeKey] : null;
@@ -268,7 +313,140 @@ export function customSprite(file, size = 32 * D, hop = false, id = "custom") {
 /** A partner's icon: either a custom uploaded sprite or its Pokémon party icon. */
 export function partnerIcon(X, who, hop = false, id = "partner", scale = D, face = "left") {
   if (who?.customFile) return customSprite(who.customFile, 32 * scale, hop, id);
-  return icon(X, who?.species ?? who, hop, id, scale, !!who?.shiny, face);
+  if (who?.evoDisplay?.phase === "flash") {
+    const w = 32 * scale;
+    const white = silhouette(X, { species: who.evoDisplay.to }, face, w, w, `${id}-evo-white`);
+    if (white) return white;
+  }
+  return icon(X, who?.visualSpecies ?? who?.species ?? who, !who?.evolving && hop, id, scale, !!who?.shiny, face);
+}
+
+export function silhouette(X, who, face, w, h, id) {
+  const mon = X.art.mons[who?.species ?? who] ?? X.art.mons.kecleon;
+  if (who?.customFile || !mon?.iconWhite) return null;
+  const col = face === "right" ? 1 : 0;
+  return div().id(id).relative().w(w).h(h).flex_none().overflow_hidden()
+    .child(image(`${X.dir}/${mon.iconWhite}`).absolute().left(-col * w).top(0).w(2 * w).h(h));
+}
+
+export function renderEvolution(X, who, hop, id, scale = D, face = "left") {
+  const display = who.evoDisplay;
+  if (!evolutionIsStationary(display)) return partnerIcon(X, who, hop, id, scale, face);
+  const f = evolutionFrame(display.elapsed), w = 32 * scale;
+  const species = display[f.sprite];
+  const mon = icon(X, species, false, `${id}-evo-color`, scale, !!who.shiny, face);
+  const white = f.white ? silhouette(X, { species }, face, w, w, `${id}-evo-white`) : null;
+  const light = (dx, dy, size, opacity, index) => {
+    const n = Math.round(size * scale);
+    return div().id(`${id}-evo-light-${index}`).absolute()
+      .left(Math.round(w / 2 + dx * scale - n / 2)).top(Math.round(w * 0.62 + dy * scale - n / 2))
+      .w(n).h(n).rounded(Math.max(1, Math.floor(n / 2))).bg("#ffffec").opacity(opacity);
+  };
+  const sparkle = display.phase === "reveal" && display.elapsed < EVO_BURST_END && who.shiny
+    ? shinySparkle(X, `${id}-evo-shiny`, true, scale) : null;
+  return div().id(`${id}-evolution`).relative().w(w).h(w).flex_none()
+    .child(mon.absolute().left(0).top(0))
+    .when(!!white, (e) => e.child(white.absolute().left(0).top(0).opacity(f.white)))
+    .when(f.flash > 0, (e) => e.child(light(0, 0, 15 + f.flash * 16, f.flash * (white ? 0.55 : 0.75), "flash")))
+    .children(f.particles.map(({ dx, dy, size, opacity }, i) => light(dx, dy, size, opacity, i)))
+    .when(!!sparkle, (e) => e.child(div().absolute().left(0).top(0).child(sparkle)));
+}
+
+const femaleTrainers = new Set(["may", "lass", "beauty", "picnicker", "hex_maniac", "nurse", "roxanne", "flannery", "winona"]);
+const femaleTrainer = (key = "") => femaleTrainers.has(key) || /_f$|^girl_/.test(key);
+export const swimmerKey = (X, key) => {
+  const swimmer = femaleTrainer(key) ? "swimmer_f" : "swimmer_m";
+  return X.art.walkers[swimmer] ? swimmer : key;
+};
+
+/** Place the rider, original navy blob and front passenger in a single bobbing layer. */
+export function surfStack(X, who, face, { id, anim = false, evolving = false, scale = D, look = {}, player = false } = {}) {
+  const gender = player ? look?.gender : femaleTrainer(who?.trainer) ? "may" : "brendan";
+  const colors = ["red", "green", "blue"].filter((color) => color !== look?.color);
+  const color = player ? look?.color : pick(colors, `${who?.address}:surf`);
+  const key = `${gender}_surf_${color}`, blob = X.art.effects.surf_blob;
+  const partner = evolving ? renderEvolution : partnerIcon;
+  if (!blob || !X.art.walkers[key]) {
+    return who ? partner(X, who, false, `${id}-partner`, scale, face) : walker(X, look?.walkKey, face, false, `${id}-rider`, scale);
+  }
+  const w = 32 * scale, rise = SURF_RISE * scale, size = w * SURF_PARTNER_SCALE;
+  const offset = surfPartnerOffset(face, scale);
+  let layer = div().absolute().left(0).top(0).w(w).h(w + rise)
+    .child(cell(X, blob.file, blob.fw, blob.fh, walkerCols(blob), blob.faces[face]?.[0] ?? 0, `${id}-blob`, scale)
+      .absolute().left(0).top(rise))
+    .child(walker(X, key, face, false, `${id}-rider`, scale).absolute().left(0).top(0))
+    .when(!!who, (e) => e.child(partner(X, who, false, `${id}-partner`, scale * SURF_PARTNER_SCALE, face)
+      .absolute().left(w / 2 + offset.x - size / 2).top(w / 2 + offset.y - size / 2)));
+  if (anim && !evolving) layer = layer.loop("top", { from: 0, to: -2 * scale, period: 840, easing: "ease-in-out" });
+  return div().relative().w(w).h(w + rise).child(layer);
+}
+
+export function waterRipple(X, id, anim, scale = D, frame = null, key = "ripple") {
+  const sheet = X.art.effects[key];
+  if (!sheet) return div();
+  if (frame != null) return cell(X, sheet.file, sheet.fw, sheet.fh, sheet.frames, frame, id, scale);
+  return flick(X, sheet.file, sheet.fw, sheet.fh, sheet.frames, anim ? 0 : 2, anim ? 2 : null, 640, id, scale);
+}
+
+export function fieldPartner(X, who, spot, face, { id, anim = false, evolving = false, hop = false, look, scale = D } = {}) {
+  const presentation = fieldPresentation(who, spot);
+  if (presentation === "surf") return surfStack(X, who, face, { id, anim, evolving, look, scale });
+  const partner = (evolving ? renderEvolution : partnerIcon)(X, who, hop, id, scale, face);
+  if (presentation === "land") return partner;
+  return div().relative().w(32 * scale).h(32 * scale)
+    .child(partner.absolute().left(0).top(0))
+    .child(waterRipple(X, `${id}-ripple`, anim && !evolving, scale).absolute().left(8 * scale).bottom(-3 * scale));
+}
+
+/** A non-interactive send-out or recall layer. All sprites share one foot anchor. */
+export function renderBallFx(X, fx, now, prefix) {
+  const { actor: { id: actorId, who: actor }, spot, ball, at, kind } = fx;
+  const who = actor.evoDisplay ? { ...actor, evoDisplay: null, visualSpecies: null } : actor;
+  const f = ballFxFrame(kind, now - at), id = `${prefix}-ball-${actorId}`;
+  const { x, y, face = "left", scale = D, terrain, waterScale = scale, offsetX = 0, offsetY = 0, footOffset = 4 } = spot;
+  const cx = x * 16 * D + 8 * D + offsetX, feet = (y + 1) * 16 * D + footOffset + offsetY;
+  const u = terrain === "water" ? scale : D;
+  const position = (node, x, y, opacity) => node.absolute().left(Math.round(x)).top(Math.round(y)).opacity(opacity);
+  const spriteSize = 32 * scale;
+  const layers = [];
+  if (terrain === "water") {
+    layers.push(position(waterRipple(X, `${id}-ripple`, false, waterScale, Math.min(4, Math.floor(Math.max(0, now - at) / 100))),
+      (x * 16 + 8) * D - 8 * waterScale, (y + 1) * 16 * D + footOffset - 13 * waterScale, 0.85));
+  }
+  if (f.white) {
+    const size = Math.max(1, Math.round(spriteSize * f.size));
+    const white = silhouette(X, who, face, size, size, `${id}-white`);
+    const shape = white ?? partnerIcon(X, who, false, `${id}-shape`, size / 32, face);
+    layers.push(position(shape, cx - size / 2, feet - size, f.white * (white ? 1 : 0.75)));
+  }
+  if (f.sprite) {
+    layers.push(position(partnerIcon(X, who, false, `${id}-sprite`, scale, face), cx - spriteSize / 2, feet - spriteSize, f.sprite));
+  }
+  if (f.beam) {
+    const h = Math.round(Math.max(4 * u, (spriteSize - 12 * u) * f.size));
+    layers.push(position(div().w(6 * u).h(h).bg("#F83018")
+      .child(div().absolute().left(2 * u).w(2 * u).h_full().bg("#f8b090")), cx - 3 * u, feet - 7 * u - h, f.beam));
+  }
+  const spec = X.art.ballFrame, file = X.art.balls?.[ball];
+  if (f.ball && spec && file) {
+    layers.push(position(cell(X, file, spec.w, spec.h, 3, spec[f.ball], `${id}-sheet`, u),
+      cx - spec.w * u / 2 + f.x * u, feet - spec.h * u + f.y * u, f.opacity));
+  }
+  if (f.flash) {
+    const flash = X.art.effects.ball_open ? "ball_open" : "pokeball_glow";
+    if (X.art.effects[flash]) {
+      const { fw, fh } = X.art.effects[flash];
+      layers.push(position(effect(X, flash, `${id}-flash`, 500, false, u), cx - fw * u / 2, feet - fh * u, f.flash));
+    }
+    if (X.art.effects.sparkle) {
+      const drift = (now - at - 200) / 50;
+      for (const dir of [-1, 1]) {
+        layers.push(position(effect(X, "sparkle", `${id}-spark-${dir}`, 500, false, u),
+          cx - 8 * u + dir * (9 + 9 * drift) * u, feet - (19 + 6 * drift) * u, f.flash));
+      }
+    }
+  }
+  return div().absolute().left(0).top(0).children(layers);
 }
 
 /** Render declarative type attack layers (native GPUI loops when `anim`). */
@@ -351,6 +529,13 @@ export function shinySparkle(X, id, anim = true, scale = D) {
   if (!sp) return null;
   const el = flick(X, sp.file, sp.fw, sp.fh, sp.frames, 2, anim && sp.frames > 3 ? 3 : null, 420, id, scale);
   return anim ? el.loop("top", { from: 0, to: -4, period: 900 }) : el;
+}
+
+// The overworld Rayquaza sprite is coiled; both sky surfaces use the flying battle pose.
+export function rayquazaSprite(X, id, shiny, anim) {
+  const sparkle = shiny ? shinySparkle(X, `${id}-sparkle`, anim) : null;
+  return div().relative().child(front(X, "rayquaza", 64 * D, shiny))
+    .when(!!sparkle, (e) => e.child(div().absolute().right(6).top(10).child(sparkle)));
 }
 
 // ---- window frames --------------------------------------------------------------------------------

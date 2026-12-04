@@ -7,22 +7,28 @@
 //   sub-agent  → another Pokémon of that trainer, sent out of its ball
 //   shell      → a townsperson, dressed for what runs in it (a hiker builds, a scientist tests…)
 
-import { agents, machines, panes, spaces, terminals, shared, setShared } from "herdr";
-import { pick } from "./kit.js";
-import { SHINY_ODDS, isShiny } from "./shiny.js";
+import { agents, checking, machines, panes, spaces, terminals, shared, setShared } from "herdr";
+import { animPref, pick } from "./kit.js";
+import { shinyOddsOf } from "./shiny.js";
+import { ROLLS_KEY, agentRollKey, ballOf, readRolls, shinyOf, spaceKeyOf } from "./rolls.js";
 import { assignTowns, whereOf } from "./spaces.js";
 import { monLabel } from "./editions/pokedex.js";
 import { demoCacheKey, demoSceneCast } from "./demo-scenes.js";
 import { createBlockedSeenTracker } from "./blocked-seen.js";
+import { mergeParentSubagents } from "./subagents-model.js";
+import { subagentsStore } from "./subagents.js";
+import {
+  EVOLVING_KEY, EVERSTONE_KEY, evolutionEntries, everstoneEntries, evolutionDisplay, evolutionExpiry,
+  evolutionIsActive, evolutionToken, evolutionVisualSpecies, everstoneFor, speciesAt,
+} from "./evolution.js";
+
+export { speciesAt };
 
 export const START_LEVEL = 5;
 const blockedSeen = createBlockedSeenTracker();
 export const ackBlockedAgent = (agent) => blockedSeen.ack(agent);
 export const effectiveSpaces = (spaceList = spaces()) => blockedSeen.effectiveSpaces(spaceList, agents());
-export const shinyOdds = () => {
-  const v = Number(shared("herdrmon.shinyOdds"));
-  return Number.isFinite(v) && v >= 0 ? v : SHINY_ODDS;
-};
+export const shinyOdds = () => shinyOddsOf(shared("herdrmon.shinyOdds"));
 
 // What a card says first: the tab's name if someone named it, else the pane's, else the terminal's
 // title (agents set it to their task) without its leading spinner or symbol, else the folder.
@@ -36,14 +42,6 @@ export const customPartners = () => {
   const v = shared("herdrmon.partners");
   return v && typeof v === "object" && !Array.isArray(v) ? v : {};
 };
-
-/** The species a partner line has reached at `lv`: ["torchic", 16, "combusken", 36, "blaziken"]. */
-export function speciesAt(line, lv) {
-  if (!Array.isArray(line) || !line.length) return "kecleon";
-  let s = line[0];
-  for (let i = 1; i + 1 < line.length; i += 2) if (lv >= line[i]) s = line[i + 1];
-  return s;
-}
 
 export function partnerKeyOf(X, program, app, ov = customPartners()) {
   const k = program?.key;
@@ -146,20 +144,49 @@ const _demoCastCache = {};
 const _demoSpacesCache = {};
 const _lastAgents = new Map();
 const _crashedFallback = new Map();
+const interruptedEvolutions = new Map();
+
+function stoppedPartner(partner, entry, level) {
+  const stone = everstoneFor(entry, partner, level);
+  return stone ? { ...partner, species: stone.species, displaySpecies: monLabel(stone.species), evolveStopped: true } : partner;
+}
+
+function displayPartner(partner, entry, stone, level, now) {
+  const stopped = stoppedPartner(partner, stone, level);
+  if (!entry || interruptedEvolutions.has(evolutionToken(entry))) return stopped;
+  const evoDisplay = evolutionDisplay(entry, partner, level, now);
+  if (!evoDisplay || (evoDisplay.phase === "cancelled") !== !!stopped.evolveStopped) return stopped;
+  const visualSpecies = evolutionVisualSpecies(evoDisplay);
+  return { ...stopped, visualSpecies, displaySpecies: monLabel(visualSpecies), evoDisplay, evolving: evolutionIsActive(evoDisplay.phase) };
+}
 
 /** Everyone, for one space or all of them. */
-export function cast(X, { space = null, demo = false, demoScene = null } = {}) {
+export function cast(X, { space = null, demo = false, demoScene = null, spaceList, terminalList, rolls, now } = {}) {
   if (demo) {
     const key = demoCacheKey(X.key, demoScene);
     return (_demoCastCache[key] ??= demoSceneCast(demoCast(X), demoScene));
   }
-  const lv = levels(), ov = customPartners(), odds = shinyOdds(), tabSpace = {}, tabs = {}, all = spaces(), paneById = {}, termByAddr = {};
-  for (const s of all) for (const t of s.tabs) { tabSpace[t.id] = s; tabs[t.id] = t; }
-  const ps = panes(), ts = terminals(), allAgents = agents();
+  const lv = levels(), ov = customPartners(), odds = shinyOdds(), tabSpace = {}, tabs = {}, paneById = {}, termByAddr = {};
+  const spaceById = new Map();
+  for (const s of spaceList ?? spaces()) {
+    if (s.id != null && s.id !== "") spaceById.set(s.id, s);
+    for (const t of s.tabs) { tabSpace[t.id] = s; tabs[t.id] = t; }
+  }
+  const ps = panes(), ts = terminalList ?? terminals(), allAgents = agents();
   blockedSeen.sync(allAgents);
   for (const p of ps) paneById[p.pane] = p;
   for (const t of ts) termByAddr[t.address] = t;
-  const now = Date.now();
+  const rollState = rolls ?? readRolls(shared(ROLLS_KEY));
+  now ??= Date.now();
+  const live = !checking(), animated = live && animPref();
+  const stones = live ? everstoneEntries(shared(EVERSTONE_KEY)) : {};
+  const evolving = live ? evolutionEntries(shared(EVOLVING_KEY)) : {};
+  for (const [token, expiry] of interruptedEvolutions) if (now >= expiry) interruptedEvolutions.delete(token);
+  if (live && !animated) {
+    for (const entry of Object.values(evolving)) {
+      if (now < evolutionExpiry(entry)) interruptedEvolutions.set(evolutionToken(entry), evolutionExpiry(entry));
+    }
+  }
   for (const a of allAgents) {
     _crashedFallback.delete(a.address);
     _lastAgents.set(a.address, { status: a.status, program: a.program, app: a.app, at: now });
@@ -171,31 +198,30 @@ export function cast(X, { space = null, demo = false, demoScene = null } = {}) {
   for (const a of allAgents) {
     if (space && a.space !== space) continue;
     const level = lv[a.address] ?? START_LEVEL;
-    const partner = partnerOf(X, a.program, a.app, level, ov);
+    const partner = displayPartner(partnerOf(X, a.program, a.app, level, ov), animated ? evolving[a.address] : null, stones[a.address], level, now);
     const pane = paneById[a.pane];
     const terminal = termByAddr[a.address];
+    const rollKey = agentRollKey(a.address), spaceKey = spaceKeyOf(spaceById.get(a.space));
     people.push({
       kind: "agent", address: a.address, pane: a.pane, space: a.space, tab: a.tab,
+      rollKey, spaceKey, ball: ballOf(rollState, rollKey),
       tabNamed: Boolean(tabs[a.tab]?.named), tabName: label(tabs[a.tab], a.pane_name, a.title, pane?.cwd),
       paneName: a.pane_name ?? pane?.name ?? null, title: a.title || pane?.title || "", cwd: pane?.cwd ?? null,
-      status: blockedSeen.effectiveAgentStatus(a), focused: a.focused, name: a.pane_name ?? a.program?.name ?? "Agent", program: a.program,
+      status: blockedSeen.effectiveAgentStatus(a), rawStatus: a.status, focused: a.focused,
+      name: a.pane_name ?? a.program?.name ?? "Agent", program: a.program, app: a.app ?? null,
       labels: sceneLabels(terminal?.labels), parent: null,
-      trainer: pick(X.trainers, a.address), level, ...partner, shiny: !partner.customFile && isShiny(a.address, odds), subs: [],
+      trainer: pick(X.trainers, a.address), level, ...partner, shiny: !partner.customFile && shinyOf(rollState, rollKey, odds), subs: [],
     });
   }
-  const byAddress = Object.fromEntries(people.map((p) => [p.address, p]));
-  for (const t of ts) {
-    const parent = t.parent && byAddress[t.parent];
-    if (!parent) continue;
-    parent.subs.push({
-      address: t.address,
-      parent: parent.address,
-      status: t.status ?? "idle",
-      species: pick(X.party, t.address),
-      shiny: isShiny(t.address, odds),
-      name: t.name ?? "",
-      title: t.name ?? "",
-      labels: sceneLabels(t.labels),
+  const paneByTerminal = Object.fromEntries(ps.filter((p) => p.terminal).map((p) => [p.terminal, p]));
+  for (const parent of people) {
+    parent.subs = mergeParentSubagents(parent, ts, subagentsStore.forTerminal(parent.address), {
+      now,
+      pickSpecies: (id) => pick(X.party, id),
+      isShiny: (_id, _kind, rollKey) => shinyOf(rollState, rollKey, odds),
+      ballFor: (rollKey) => ballOf(rollState, rollKey),
+      sceneLabels,
+      paneByTerminal,
     });
   }
   for (const p of ps) {
@@ -223,14 +249,17 @@ export function cast(X, { space = null, demo = false, demoScene = null } = {}) {
       : fallback
         ? partnerOf(X, fallback.program, fallback.app, koLevel, ov)
         : null;
+    const rollKey = koPartner ? agentRollKey(p.terminal) : null;
     const ko = koPartner ? {
-      ...koPartner,
+      ...stoppedPartner(koPartner, stones[p.terminal], koLevel),
       level: koLevel,
-      shiny: !koPartner.customFile && isShiny(p.terminal, odds),
+      rollKey, ball: ballOf(rollState, rollKey),
+      shiny: !koPartner.customFile && shinyOf(rollState, rollKey, odds),
       crashedAt: Number(term?.labels?.["revive.at"]) || fallback?.crashedAt || null,
     } : null;
     people.push({
       kind: "shell", address: p.terminal, pane: p.pane, space: s?.id, tab: p.tab,
+      rollKey, spaceKey: spaceKeyOf(s),
       tabNamed: Boolean(tabs[p.tab]?.named), tabName: label(tabs[p.tab], p.name, p.program?.shell ? "" : p.title, p.cwd),
       paneName: p.name ?? null, title: p.title ?? "", cwd: p.cwd ?? null, shellBin,
       status: busy ? "working" : "idle", focused: p.focused, name: p.name ?? p.program?.name ?? "shell", program: p.program,
@@ -271,11 +300,11 @@ function demoCast(X) {
   };
   return [
     row(0, "agent", "claude", "working", "fix login", 17, ["working", "working", "idle"]),
-    row(1, "agent", "codex", "blocked", "migrate db", 12),
-    row(2, "agent", "gemini", "done", "write docs", 36),
+    { ...row(1, "agent", "codex", "blocked", "migrate db", 12), demoTerrain: "water" },
+    { ...row(2, "agent", "gemini", "done", "write docs", 36), demoTerrain: "water" },
     row(3, "agent", "opencode", "idle", "triage", 8),
     row(4, "shell", "cargo", "working", "build", 0),
-    row(5, "shell", "shell", "idle", "scratch", 0),
+    { ...row(5, "shell", "shell", "idle", "scratch", 0), demoTerrain: "water" },
   ];
 }
 

@@ -5,10 +5,11 @@
 import * as fs from "fs/promises";
 import { div, image } from "gpui-kit";
 import { Input, InputState, ScrollHandle } from "gpui-base";
-import { agents, appHome, checking, closeOverlay, exec, knownAgents, pickFiles, props, setShared } from "herdr";
+import { agents, appHome, checking, closeOverlay, exec, knownAgents, pickFiles, props, setShared, shared } from "herdr";
 import { P, clip, customSprite, front, icon, partnerIcon, txt, uiFont, uiSz, upper } from "./kit.js";
 import { monLabel } from "./editions/pokedex.js";
-import { customPartners, partnerOf } from "./model.js";
+import { customPartners, partnerKeyOf, partnerOf } from "./model.js";
+import { EVERSTONE_KEY, EVOLVING_KEY, everstoneEntries, evolutionEntries, evolutionState } from "./evolution.js";
 
 const DEFAULT_NAMES = {
   claude: "Claude Code",
@@ -145,9 +146,17 @@ export default class Sprites {
   }
 
   updateOverride(agentKey, value) {
-    const next = { ...customPartners() };
+    if (this.demo || checking()) return;
+    const previous = customPartners(), next = { ...previous };
     if (value == null) delete next[agentKey];
     else next[agentKey] = value;
+    const switched = new Set(agents().filter(({ program, app }) =>
+      partnerKeyOf(this.X, program, app, previous) !== partnerKeyOf(this.X, program, app, next)).map((p) => p.address));
+    for (const [key, read] of [[EVOLVING_KEY, evolutionEntries], [EVERSTONE_KEY, everstoneEntries]]) {
+      const entries = Object.entries(read(shared(key)));
+      const kept = entries.filter(([address, entry]) => entry.partnerKey !== agentKey && !switched.has(address));
+      if (kept.length !== entries.length) setShared(key, evolutionState(Object.fromEntries(kept)));
+    }
     setShared("herdrmon.partners", Object.keys(next).length ? next : null);
   }
 
@@ -173,7 +182,10 @@ export default class Sprites {
   }
 
   resetAll() {
+    if (this.demo || checking()) return;
     this.error = null;
+    if (shared(EVOLVING_KEY)) setShared(EVOLVING_KEY, null);
+    if (shared(EVERSTONE_KEY)) setShared(EVERSTONE_KEY, null);
     setShared("herdrmon.partners", null);
   }
 

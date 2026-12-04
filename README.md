@@ -87,8 +87,9 @@ herdr-app do layout.switch '{"name":"main"}' &&
   **Ruby**, or **Sapphire** palette for both the outfit and Herdrmon chrome, runs along walkable
   tiles inside the same town, and uses the Gen 3 Fly animation when jumping between towns.
   Finishing tasks levels partners up and evolves them at game levels (e.g. Charmeleon at 16,
-  Charizard at 36), with a 1-in-128 chance of shiny variants (for partners, sub-agents, and wild
-  encounters) complete with `★` badges and sparkles.
+  Charizard at 36). Emerald's seed-zero RNG gives partners, sub-agents, and wild encounters
+  shiny variants with `★` badges and sparkles. Odds default to 1-in-128; choose Emerald's
+  1-in-8192 or Off in **Herdrmon ▾ → TOOLS**.
 - **Custom sprites (`ctrl-shift-s`):** pick any Gen 1–3 Emerald Pokémon (#001–#386) or upload your
   own sprite image.
 - **Pixel & UI typography (`ctrl-shift-t`):** Region title and pixel text default to
@@ -104,8 +105,10 @@ herdr-app do layout.switch '{"name":"main"}' &&
   to jump back to terminals, and live shell output with green/red exit-code status.
 - **Pokémon states & legendary weather:** working battles wild Pokémon in tall grass; blocked
   pops `!` and **Needs you!**; done celebrates with `♥` and a level-up; idle sleeps (`zZz`).
-  3+ working agents trigger Groudon's drought, 2+ blocked bring Kyogre's rain, and Rayquaza
-  clears the sky when all work finishes.
+  3+ working agents trigger Groudon's drought and 2+ blocked bring Kyogre's rain. Rayquaza flies
+  over visible towns or the Sanctuary at random, about 1–2 times per visible hour, and can be
+  shiny. Summon it with `ctrl-shift-r` or enable **TOOLS → Rayquaza after work** to also see it
+  when the last agent finishes and nobody is blocked.
 - **Party sidebar & top bar:** `TEAM` (with split-pane tab grouping), `TOWNSFOLK`, and `SPACES`
   (semantic git chips, PR Gym badges, worktree chevrons, pinned spaces, sorting by
   Manual/Recent/Name/Status, drag-reorder, context menu); top bar tabs with drag-to-reorder,
@@ -139,11 +142,11 @@ herdr-app do layout.switch '{"name":"main"}' &&
 
 ![Activity scene demo: Gym Leader battle, Pokémon Center healing, Rest House, Battle Arena, and Legends arbitration](docs/scenes.gif)
 
-![Full demo: Split mode, Files & Changes panels, Overworld-only speech bubbles & Reply…, Settings (Look / Work / Tools), Sprites, Town Map with Sootopolis, Sanctuary, Emulator, Playable Sootopolis demo, activity scenes, and Rayquaza](docs/demo.gif)
+![Full demo: Split mode, Files & Changes, Hidden panes and quick reply, settings, Sprites, Town Map, Sanctuary, Emulator, activity scenes, and Rayquaza](docs/demo.gif)
 
 ![Playable Sootopolis demo: Groudon on its rock island, Kyogre in the water, surfing trainer under heavy rain, and Rayquaza intervention](docs/sootopolis.png)
 
-![Overworld-only mode (Hidden panes) with live agent & townsfolk speech bubbles](docs/overworld.png)
+![Overworld-only mode (Hidden panes)](docs/overworld.png)
 
 ![Files and Changes utility panels](docs/panels.png)
 
@@ -171,15 +174,16 @@ herdr-app do layout.switch '{"name":"main"}' &&
 
 | Where | Click | Does |
 |---|---|---|
-| Overworld | trainer, Pokémon, or townsperson | focuses that agent (`agent.focus`) or shell pane (`pane.focus`); in `Hidden` panes mode, stays in the overworld without reopening panes |
-| Overworld speech bubble | `Reply…` / `Open panes ▸` / `×` | opens quick-reply popup (`hc send`), switches back to `Split` panes on that terminal, or dismisses the bubble |
+| Overworld actor | Pokémon or townsperson | selects the terminal; in `Hidden` mode, opens dialogue when the trainer faces the actor |
+| Overworld emote | `…` or another status icon | opens bottom dialogue immediately in `Hidden` mode without switching terminals |
+| Bottom dialogue | `▼` / `REPLY` / `OPEN PANES` | next page, quick reply, or Split mode on that terminal; when the box has focus, use `↑`/`↓`, `A`/`Enter`/`Space`, and `B`/`Esc` |
 | Left column, `TEAM` / `TOWNSFOLK` | card / split tab header | focuses that agent, shell pane, or split tab |
 | Left column, `SPACES` | `Fly` / `+ New` / row / PR chip / chevron / pin | opens Fly, creates space, selects space (or folds worktrees when already focused), opens PR, folds worktrees, unpins; right-click opens space menu; drag reorders in Manual sort |
 | Left column header | `Fly` / `+ New` (when empty) | opens Fly or creates a new space |
 | Left column sections | `TEAM` / `TOWNSFOLK` / `SPACES` | collapses or expands section |
 | Top bar | map-name sign / tabs / `+` / `Tabs (N) ▾` / **N need(s) you!** / **N working** | opens Fly, switches/reorders/creates tabs, focuses & acknowledges blocked agent, opens Pokémon Sanctuary |
 | Top bar | **Files** / **Changes** (when enabled in Herdrmon settings) | toggles the remembered utility panel for the current space (BAG / POKéNAV) |
-| Top bar | **Herdrmon ▾** | opens **HERDRMON SETTINGS**, grouped into sprite-guided `LOOK` (trainer, Game color, sprites, fonts, frame), `WORK` (panes, sorting, top-bar panels, animations, network), `SOUND` (soundtrack and effects), and `TOOLS` (Sootopolis demo, emulator, and keys) |
+| Top bar | **Herdrmon ▾** | opens **HERDRMON SETTINGS**, grouped into sprite-guided `LOOK` (trainer, Game color, sprites, fonts, frame), `WORK` (panes, sorting, top-bar panels, animations, network), `SOUND` (soundtrack and effects), and `TOOLS` (Trainer Card, shiny odds, Sootopolis demo, emulator, and keys) |
 | Top bar | **Settings** | opens Herdr settings (`app.settings`) |
 | Pane header | `▸` `▾` `□` `✕` | split right, split down, zoom, close |
 
@@ -214,6 +218,7 @@ Run via `herdr-app do herdrmon.<command>`, or merge [`KEYS.json`](KEYS.json) int
 | `ctrl-shift-x` | `herdrmon.sfx` | toggle sound effects (`done` / `blocked`) |
 | `ctrl-shift-n` | `herdrmon.net` | toggle PRs & git fetch |
 | `ctrl-shift-o` | `herdrmon.frame` | cycle window frame (1–20) |
+| — | `herdrmon.rng` | report the current space's public Trainer ID and live RNG frame/seed (also available from the Trainer Card) |
 | `ctrl-shift-r` | `herdrmon.rayquaza` | summon Rayquaza's flyover (`herdrmon.sootopolis_demo` / `_stop` runs the Sootopolis demo) |
 | `ctrl-shift-i` | `herdrmon.emulator` | open GB / GBC / GBA emulator launcher (`play_rom:<path>`, `emu_mute`, `emu_save`, `emu_load`, `emu_stop`) |
 | `ctrl-shift-k` | `herdrmon.keys` | open the centered, category-grouped key bindings dialog |
@@ -338,7 +343,8 @@ are shipped.
   walkable grids, overworld sheets, party/battle sprites, 20 window frames, and field effects.
 - **State in `shared.json` &amp; Herdr home:** `herdrmon.levels`, `herdrmon.partners`, `herdrmon.towns`,
   `herdrmon.shut`, `herdrmon.pinned`, `herdrmon.sort`, `herdrmon.recent`, `herdrmon.net`,
-  `herdrmon.frame`, `herdrmon.animations`, `herdrmon.shinyOdds`, `herdrmon.music`,
+  `herdrmon.frame`, `herdrmon.animations`, `herdrmon.shinyOdds`, `herdrmon.rolls` (saved PIDs),
+  `herdrmon.rngReport` (latest public sample), `herdrmon.music`,
   `herdrmon.panelShortcuts` (default-off Files/Changes top-bar controls),
   `herdrmon.flyDestination` (transient Sootopolis Fly visit), `herdrmon.sootopolisDemo` (playable Sootopolis demo trigger),
   `herdrmon.shellRuns` (including an up-to-40-line shell baseline until a later send ages it out), and

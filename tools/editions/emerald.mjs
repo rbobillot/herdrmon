@@ -1,12 +1,42 @@
 // Where Emerald's art comes from in the pokeemerald decompilation.
 import ed, { speciesOf } from "../../mods/herdrmon/editions/emerald.js";
+import { isWaterMon } from "../../mods/herdrmon/editions/pokedex.js";
 import { isTerrainTile } from "../../mods/herdrmon/scene-choreography.js";
+import { BALL_WEIGHTS } from "../../mods/herdrmon/balls.js";
 
 const P = "graphics/object_events/pics";
-const people = [...new Set([...ed.trainers, ...ed.townsfolk, "hiker", "scientist_1", "artist", "fisherman", "sailor", "cameraman", "nurse", "steven", "prof_birch", "archie", "maxie"])];
+const people = [...new Set([...ed.trainers, ...ed.townsfolk, "hiker", "scientist_1", "artist", "fisherman", "sailor", "cameraman", "nurse", "steven", "prof_birch", "archie", "maxie", "swimmer_m", "swimmer_f"])];
 const where = { brendan: `${P}/people/brendan/walking.png`, may: `${P}/people/may/walking.png`, archie: `${P}/people/team_aqua/archie.png`, maxie: `${P}/people/team_magma/maxie.png` };
 for (const t of ed.towns) if (t.leader) where[t.leader] = `${P}/people/gym_leaders/${t.leader}.png`;
 const walkers = Object.fromEntries([...people, ...ed.towns.filter((t) => t.leader).map((t) => t.leader)].map((k) => [k, where[k] ?? `${P}/people/${k}.png`]));
+
+export const SURF_RATES = [60, 30, 5, 4, 1];
+export const encounterMapOf = (entry) => entry.encounterMap ?? entry.layout.replace(/^LAYOUT_/, "MAP_");
+
+export function readWaterWild(source, entries = [...ed.towns, ...ed.locations]) {
+  const headers = source.wild_encounter_groups?.find(({ label, for_maps }) => label === "gWildMonHeaders" && for_maps);
+  const rates = headers?.fields?.find(({ type }) => type === "water_mons")?.encounter_rates;
+  if (!Array.isArray(headers?.encounters) || String(rates) !== String(SURF_RATES)) {
+    throw new Error("wild_encounters.json: invalid gWildMonHeaders water fields");
+  }
+  const required = new Set(entries.map(encounterMapOf));
+  const byMap = new Map();
+  for (const { map, water_mons: water } of headers.encounters) {
+    if (!required.has(map) || !water) continue;
+    if (!Array.isArray(water.mons) || water.mons.length !== SURF_RATES.length || byMap.has(map)) {
+      throw new Error(`invalid water encounter table: ${map}`);
+    }
+    const slots = water.mons.map(({ species: symbol, min_level: min, max_level: max }, i) => {
+      const species = String(symbol).replace(/^SPECIES_/, "").toLowerCase();
+      if (!isWaterMon(species) || !Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max < min || max > 100) {
+        throw new Error(`invalid water encounter slot: ${map}[${i}] ${symbol}`);
+      }
+      return { species, min, max, rate: SURF_RATES[i] };
+    });
+    byMap.set(map, { slots });
+  }
+  return byMap;
+}
 
 export function sparseMapPaths(layouts, edition = ed) {
   const byId = new Map((layouts ?? []).map((layout) => [layout.id, layout]));
@@ -92,20 +122,29 @@ export default {
       "/data/layouts/layouts.json",
       "/data/tilesets/primary/general/", "/data/tilesets/primary/building/", "/data/tilesets/secondary/",
       "!/data/tilesets/**/anim/",
-      "/src/data/object_events/", "/src/event_object_movement.c", "/src/pokemon_icon.c",
+      "/src/data/object_events/", "/src/data/wild_encounters.json", "/src/data/field_effects/", "/src/event_object_movement.c", "/src/pokemon_icon.c",
       `/${P}/people/`, `/${P}/pokemon/`, "/graphics/object_events/palettes/",
       "/graphics/pokemon/", "!/graphics/pokemon/**/footprint.png", "!/graphics/pokemon/**/back.png",
       "!/graphics/pokemon/unown/[b-z]/**", "!/graphics/pokemon/unown/*_mark/**",
-      "/graphics/text_window/", "/graphics/field_effects/pics/",
+      "/graphics/text_window/", "/graphics/field_effects/pics/", "/graphics/balls/",
     ],
+  },
+  surfVariants: {
+    encounters: "src/data/wild_encounters.json",
+    pools: { towns: ["petalburg", "dewford", "slateport", "pacifidlog"], locations: ["route117", "legends"] },
+    faces: { down: [0], up: [2], left: [4], right: ["flip", 4], mount_down: [1], mount_up: [3], mount_left: [5], mount_right: ["flip", 5] },
+    blob: { file: "graphics/field_effects/pics/surf_blob.png", faces: { down: [0], up: [1], left: [2], right: ["flip", 2] } },
   },
   sparseMapPaths: (layouts) => sparseMapPaths(layouts, ed),
   walkers,
-  // Bigger overworld sprites: [file, frame width, frame height].
+  balls: Object.fromEntries(Object.keys(BALL_WEIGHTS).map((ball) => [ball, `graphics/balls/${ball}.png`])),
+  ballFrame: { w: 16, h: 16, closed: 0, half: 1, open: 2 },
+  ballOpen: "graphics/balls/open.png",
+  // Bigger overworld sprites: [file, frame width, frame height, optional facing metadata].
   bigWalkers: {
     rayquaza: [`${P}/pokemon/rayquaza.png`, 64, 64],
-    kyogre: [`${P}/pokemon/kyogre.png`, 32, 32],
-    groudon: [`${P}/pokemon/groudon.png`, 32, 32],
+    kyogre: [`${P}/pokemon/kyogre.png`, 32, 32, { faces: { down: [0, 1], up: [0, 1], left: [2, 3], right: ["flip", 2, 3] } }],
+    groudon: [`${P}/pokemon/groudon.png`, 32, 32, { faces: { down: [0, 1], up: [0, 1], left: [2, 3], right: ["flip", 2, 3] } }],
     wingull: [`${P}/pokemon/wingull.png`, 16, 16],
   },
   // Field effects: [file, frame width].
@@ -114,6 +153,8 @@ export default {
     question: ["graphics/field_effects/pics/emotion_question.png", 16],
     heart: ["graphics/field_effects/pics/emotion_heart.png", 16],
     tall_grass: ["graphics/field_effects/pics/tall_grass.png", 16],
+    water_surfacing: ["graphics/field_effects/pics/water_surfacing.png", 16],
+    ripple: ["graphics/field_effects/pics/ripple.png", 16],
     sparkle: ["graphics/field_effects/pics/sparkle.png", 16],
     pokeball_glow: ["graphics/field_effects/pics/pokeball_glow.png", 8],
     fly_bird: ["graphics/field_effects/pics/bird.png", 32],
@@ -124,12 +165,14 @@ export default {
     brendan: {
       walk: `${P}/people/brendan/walking.png`,
       run: `${P}/people/brendan/running.png`,
+      surf: `${P}/people/brendan/surfing.png`,
       palRed: "graphics/object_events/palettes/ruby_sapphire_brendan.pal",
       palBase: "graphics/object_events/palettes/brendan.pal",
     },
     may: {
       walk: `${P}/people/may/walking.png`,
       run: `${P}/people/may/running.png`,
+      surf: `${P}/people/may/surfing.png`,
       palRed: "graphics/object_events/palettes/ruby_sapphire_may.pal",
       palBase: "graphics/object_events/palettes/may.pal",
     },

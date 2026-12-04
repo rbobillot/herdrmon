@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import emerald, { encounterMapOf, readWaterWild } from "./editions/emerald.mjs";
+import { blank, crop, decode, flipX, keyOut, scale, walkerSheet, whiten } from "./lib/png.mjs";
+import { isWaterMon } from "../mods/herdrmon/editions/pokedex.js";
+import { walkerCols, walkerFrames } from "../mods/herdrmon/walker-frames.js";
 import {
   artBuildArgs,
   artManifestCurrent,
@@ -88,6 +92,230 @@ test("art schema validation requires every declared scene map and the managed re
   assert.equal(artManifestCurrent(schema.replace('"ground":', ""), edition), false);
   assert.equal(artManifestCurrent(schema.replace("pinned-revision", ""), edition), false);
   assert.equal(artManifestCurrent(schema.replace("pinned-revision", ""), edition, { requireRevision: false }), true);
+});
+
+test("Emerald art is stale without the ball schema, flash, or any of the eleven ball sheets", () => {
+  const keys = ["dive", "great", "luxury", "master", "nest", "net", "poke", "premier", "repeat", "timer", "ultra"];
+  assert.deepEqual(Object.keys(emerald.balls).sort(), keys);
+  assert.deepEqual(emerald.ballFrame, { w: 16, h: 16, closed: 0, half: 1, open: 2 });
+  assert.equal(emerald.ballOpen, "graphics/balls/open.png");
+  assert.ok(emerald.decomp.paths.includes("/graphics/balls/"));
+  const edition = { ...emerald, locations: [], surfVariants: null };
+  const balls = Object.fromEntries(keys.map((ball) => [ball, `balls/${ball}.png`]));
+  for (const ball of keys) assert.equal(emerald.balls[ball], `graphics/${balls[ball]}`);
+  const walkers = Object.fromEntries(["groudon", "kyogre"].map((key) => [key, {
+    file: `walkers/${key}.png`, frames: 4, cols: 6, faces: { down: [0, 1], up: [0, 1], left: [2, 3], right: [4, 5] },
+  }]));
+  const version = JSON.stringify({ walkVer: 3, walkers, ballVer: 1, ballFrame: emerald.ballFrame, balls,
+    effects: { ball_open: { file: "effects/ball_open.png" } }, iconWhite: "mons/treecko-icon-white.png" });
+  const schema = `${version} iconShiny iconCols walkVer brendan_red "sceneVer":5 "locations": "terrainAnchors": "entrance": "ground": "water": "scene":{"kind":"gym" fly_bird ${emerald.decomp.revision}`;
+  assert.equal(artManifestCurrent(schema, edition), true);
+  for (const token of ['"ballVer":1', '"ballFrame":', '"balls":', '"ball_open":', '"iconWhite":', '"effects/ball_open.png"',
+    ...Object.values(balls).map((file) => `"${file}"`)]) {
+    assert.equal(artManifestCurrent(schema.replace(token, ""), edition), false, token);
+  }
+  for (const file of ["effects/ball_open.png", ...Object.values(balls)]) {
+    assert.equal(artManifestCurrent(schema, edition, { hasAsset: (name) => name !== file }), false, file);
+  }
+  for (const token of ['"walkVer":3', '"cols":6', '"faces":', '"walkers/groudon.png"', '"walkers/kyogre.png"']) {
+    for (const replace of ["replace", "replaceAll"]) {
+      assert.equal(artManifestCurrent(schema[replace](token, ""), edition), false, token);
+    }
+  }
+  for (const { file } of Object.values(walkers)) {
+    assert.equal(artManifestCurrent(schema, edition, { hasAsset: (name) => name !== file }), false, file);
+  }
+});
+
+test("short Legends walker sheets bake front, left and mirrored right crops into six columns", () => {
+  const expected = { down: [0, 1], up: [0, 1], left: [2, 3], right: [4, 5] };
+  const fixture = blank(8, 2);
+  for (let i = 0; i < fixture.w * fixture.h; i++) fixture.data.set([i + 1, 0, 0, 255], i * 4);
+  const artDir = path.resolve(import.meta.dirname, "../mods/herdrmon/art/emerald");
+  const manifestPath = path.join(artDir, "manifest.json");
+  const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, "utf8")) : null;
+  for (const key of ["groudon", "kyogre"]) {
+    const { faces } = emerald.bigWalkers[key][3];
+    const { sheet, ...metadata } = walkerSheet(fixture, 2, 2, faces, key);
+    assert.deepEqual(metadata, { frames: 4, cols: 6, faces: expected });
+    const assertCrops = (img, fw, fh) => {
+      assert.equal(img.w, 6 * fw);
+      assert.equal(img.h, fh);
+      const tiles = Array.from({ length: 6 }, (_, i) => crop(img, fw * i, 0, fw, fh));
+      assert.notDeepEqual(tiles[0].data, tiles[2].data);
+      assert.notDeepEqual(tiles[2].data, tiles[3].data);
+      assert.deepEqual(tiles[4].data, flipX(tiles[2]).data);
+      assert.deepEqual(tiles[5].data, flipX(tiles[3]).data);
+    };
+    assertCrops(sheet, 2, 2);
+    assert.equal(walkerCols(metadata), 6);
+    assert.deepEqual(walkerFrames(metadata, "down"), [0, 0, 1]);
+    assert.deepEqual(walkerFrames(metadata, "left"), [2, 2, 3]);
+    assert.deepEqual(walkerFrames(metadata, "right"), [4, 4, 5]);
+    assert.throws(() => walkerSheet(fixture, 2, 2, { right: ["flip", 4] }, key), /invalid walker frames/);
+    // A clean checkout still tests the production baker; a local art bake also verifies actual PNGs.
+    if (manifest) {
+      const baked = manifest.walkers[key];
+      assert.equal(manifest.walkVer, 3);
+      assert.deepEqual(baked.faces, expected);
+      assertCrops(decode(fs.readFileSync(path.join(artDir, baked.file))), baked.fw * manifest.scale, baked.fh * manifest.scale);
+    }
+  }
+  assert.equal(walkerCols({ frames: 9 }), 12);
+  assert.deepEqual(walkerFrames({ frames: 9 }, "right"), [9, 10, 11]);
+  assert.deepEqual(walkerFrames({ frames: 1 }, "right"), [0, 0, undefined]);
+});
+
+test("Surf art requires the shore graph, ordered encounter tables, swimmers, both riders and all effects", () => {
+  const faceMap = (faces) => Object.fromEntries(Object.entries(faces).map(([key, frame]) => [key, [frame]]));
+  const riders = faceMap({ down: 0, up: 2, left: 4, right: 6, mount_down: 1, mount_up: 3, mount_left: 5, mount_right: 7 });
+  const blob = faceMap({ down: 0, up: 1, left: 2, right: 3 });
+  const artDir = path.resolve(import.meta.dirname, "../mods/herdrmon/art/emerald");
+  const spec = { ...emerald, balls: null, bigWalkers: {}, towns: [{ key: "petalburg" }], locations: [],
+    surfVariants: { ...emerald.surfVariants, pools: { towns: ["petalburg"] } } };
+  const sprite = (file, fw, fh, frames, cols, faces) => ({ file: `${file}.png`, fw, fh, frames, cols, faces });
+  const walker = (key, ...args) => sprite(`walkers/${key}`, ...args);
+  const art = {
+    surfVer: 1, walkVer: 3, sceneVer: 5, source: { revision: emerald.decomp.revision },
+    towns: { petalburg: { ground: [], water: [], surf: [[2, 3, 1]], waterWild: { slots: [60, 30, 5, 4, 1]
+      .map((rate, i) => ({ species: "marill", min: 5 + i, max: 20, rate })) } } },
+    locations: { gym: { scene: { kind: "gym", terrainAnchors: {}, entrance: {} } } },
+    mons: { marill: { iconShiny: "", iconCols: 2 } },
+    walkers: {
+      brendan_red: {},
+      swimmer_m: walker("swimmer_m", 16, 32, 9), swimmer_f: walker("swimmer_f", 16, 32, 9),
+      ...Object.fromEntries(["brendan", "may"].flatMap((who) => ["red", "green", "blue"].map((color) => {
+        const key = `${who}_surf_${color}`;
+        return [key, walker(key, 32, 32, 6, 8, riders)];
+      }))),
+    },
+    effects: { fly_bird: {}, surf_blob: sprite("effects/surf_blob", 32, 32, 3, 4, blob),
+      water_surfacing: sprite("effects/water_surfacing", 16, 16, 5), ripple: sprite("effects/ripple", 16, 16, 5) },
+  };
+  const current = (value = art, options) => artManifestCurrent(`export default ${JSON.stringify(value)};\n`, spec, options);
+  assert.equal(current(), true);
+  for (const edit of [
+    (a) => { a.surfVer = 0; }, (a) => { delete a.towns.petalburg.surf; },
+    (a) => { delete a.towns.petalburg.waterWild; }, (a) => { a.towns.petalburg.waterWild.slots[2] = null; },
+    (a) => { a.towns.petalburg.waterWild.slots[0].species = "missing"; },
+    (a) => { a.towns.petalburg.waterWild.slots[0].rate = 59; },
+    (a) => { a.walkers.may_surf_blue.faces.mount_right = [6]; }, (a) => { a.effects.surf_blob.cols = 3; },
+  ]) {
+    const changed = structuredClone(art);
+    edit(changed);
+    assert.equal(current(changed), false);
+  }
+  for (const file of [...Object.values(art.walkers), ...Object.values(art.effects)].map((s) => s.file).filter(Boolean)) {
+    assert.equal(current(art, { hasAsset: (name) => name !== file }), false, file);
+  }
+  for (const [key, faces, count, actual] of [
+    ["brendan_surf_red", emerald.surfVariants.faces, 6, riders],
+    ["surf_blob", emerald.surfVariants.blob.faces, 3, blob],
+  ]) {
+    const fixture = blank(count * 2, 2);
+    for (let i = 0; i < fixture.w * fixture.h; i++) fixture.data.set([i + 1, 0, 0, 255], i * 4);
+    const { sheet, ...metadata } = walkerSheet(fixture, 2, 2, faces, key);
+    assert.deepEqual(metadata, { frames: count, cols: count === 6 ? 8 : 4, faces: actual });
+    const assertMirrors = (img, size) => {
+      for (const face of ["right", ...(count === 6 ? ["mount_right"] : [])]) {
+        const left = actual[face.replace("right", "left")][0], right = actual[face][0];
+        assert.deepEqual(crop(img, right * size, 0, size, size).data, flipX(crop(img, left * size, 0, size, size)).data);
+      }
+    };
+    assertMirrors(sheet, 2);
+    const manifestFile = path.join(artDir, "manifest.json");
+    const baked = fs.existsSync(manifestFile) && JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+    if (baked?.surfVer === 1) {
+      const sprite = baked.walkers[key] ?? baked.effects[key];
+      assert.deepEqual(sprite.faces, actual);
+      assertMirrors(decode(fs.readFileSync(path.join(artDir, sprite.file))), sprite.fw * baked.scale);
+      assert.ok(artManifestCurrent(JSON.stringify(baked), emerald, { hasAsset: (file) => fs.existsSync(path.join(artDir, file)) }));
+    }
+  }
+});
+
+test("Emerald's map encounter loader keeps repeated slots and validates every exported species", () => {
+  const locations = Object.fromEntries(emerald.locations.map((location) => [location.key, location]));
+  assert.equal(encounterMapOf(locations.route117), "MAP_ROUTE117");
+  assert.equal(encounterMapOf(locations.legends), "MAP_SOOTOPOLIS_CITY");
+  assert.equal(encounterMapOf(emerald.towns.find(({ key }) => key === "dewford")), "MAP_DEWFORD_TOWN");
+  const route = ["MARILL", "MARILL", "MARILL", "MARILL", "GOLDEEN"]
+    .map((species, i) => ({ species: `SPECIES_${species}`, min_level: i + 10, max_level: i + 20 }));
+  const source = { wild_encounter_groups: [{
+    label: "gWildMonHeaders", for_maps: true, fields: [{ type: "water_mons", encounter_rates: [60, 30, 5, 4, 1] }],
+    encounters: [
+      { map: "MAP_ROUTE117", water_mons: { mons: route } },
+      { map: "MAP_UNUSED", water_mons: { mons: route.map((m) => ({ ...m, species: "SPECIES_GOLBAT" })) } },
+    ],
+  }] };
+  assert.deepEqual([...readWaterWild(source)], [["MAP_ROUTE117", { slots: [
+    { species: "marill", min: 10, max: 20, rate: 60 },
+    { species: "marill", min: 11, max: 21, rate: 30 },
+    { species: "marill", min: 12, max: 22, rate: 5 },
+    { species: "marill", min: 13, max: 23, rate: 4 },
+    { species: "goldeen", min: 14, max: 24, rate: 1 },
+  ] }]]);
+  route[4].species = "SPECIES_GOLBAT";
+  assert.throws(() => readWaterWild(source), /invalid water encounter slot: MAP_ROUTE117\[4\]/);
+});
+
+test("local Emerald bake keeps Surf connected to dry land without changing event water or the blob's palette", () => {
+  const root = path.resolve(import.meta.dirname, ".."), artDir = path.join(root, "mods/herdrmon/art/emerald");
+  const manifestPath = path.join(artDir, "manifest.json");
+  if (!fs.existsSync(manifestPath)) return;
+  const art = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  if (art.surfVer !== 1 || !art.source?.managed) return;
+  const maps = { ...art.towns, ...art.locations };
+  const neighbors = ([x, y]) => [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]];
+  for (const [key, map] of Object.entries(maps)) {
+    const walk = new Set(map.walk.map(([x, y]) => `${x},${y}`));
+    const water = new Set((map.water ?? []).map(String)), remaining = new Map(map.surf.map((t) => [String(t.slice(0, 2)), t]));
+    assert.equal(remaining.size, map.surf.length);
+    for (const [pos, tile] of remaining) {
+      assert.equal(walk.has(pos), false, key);
+      assert.ok(water.has(pos), `${key}: ${pos} is in broad water`);
+      assert.equal(tile[2], Number(neighbors(tile).some((t) => walk.has(String(t)))), key);
+    }
+    while (remaining.size) {
+      const [first, tile] = remaining.entries().next().value;
+      const component = [tile];
+      remaining.delete(first);
+      for (let i = 0; i < component.length; i++) for (const xy of neighbors(component[i])) {
+        const n = String(xy);
+        if (remaining.has(n)) { component.push(remaining.get(n)); remaining.delete(n); }
+      }
+      assert.ok(component.length >= 6 && component.some(([, , shore]) => shore), key);
+    }
+    for (const { species } of map.waterWild?.slots ?? []) assert.ok(isWaterMon(species) && art.mons[species], key);
+  }
+  for (const key of ["petalburg", "dewford", "slateport", "pacifidlog", "route117"]) {
+    assert.ok(maps[key].surf.length && maps[key].waterWild.slots.length === 5, key);
+  }
+  for (const x of [33, 34, 35]) {
+    assert.ok(maps.dewford.water.some(([tx, ty]) => tx === x && ty === 16));
+    assert.equal(maps.dewford.surf.some(([tx, ty]) => tx === x && ty === 16), false);
+  }
+  assert.equal(maps.legends.surf.length, 0);
+  assert.equal(maps.legends.waterWild.slots[0].species, "magikarp");
+  for (const key of ["rustboro", "mauville"]) {
+    assert.equal(maps[key].surf.length, 0);
+    assert.equal(maps[key].waterWild, undefined);
+  }
+  const original = path.join(root, ".cache/pokeemerald", emerald.surfVariants.blob.file);
+  if (fs.existsSync(original)) {
+    const rgba = scale(keyOut(decode(fs.readFileSync(original))), art.scale);
+    const baked = decode(fs.readFileSync(path.join(artDir, art.effects.surf_blob.file)));
+    for (let i = 0; i < rgba.data.length; i += 4) {
+      if (!rgba.data[i + 3]) rgba.data.fill(0, i, i + 3);
+    }
+    assert.equal(Buffer.compare(crop(baked, 0, 0, rgba.w, rgba.h).data, rgba.data), 0);
+  }
+});
+
+test("white silhouette RGB changes only on visible pixels and preserves every alpha", () => {
+  const img = { w: 3, h: 1, data: Uint8Array.of(1, 2, 3, 0, 4, 5, 6, 128, 7, 8, 9, 255) };
+  assert.equal(whiten(img), img);
+  assert.deepEqual([...img.data], [1, 2, 3, 0, 248, 248, 248, 128, 248, 248, 248, 255]);
 });
 
 test("destination resolution covers explicit, XDG, macOS/Linux, and Windows homes", () => {

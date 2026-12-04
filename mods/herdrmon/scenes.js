@@ -1,5 +1,8 @@
 // Pure activity/interaction resolver. It classifies metadata only, never terminal output.
 
+import { buildInteractionIndex, declaredLinks, declaredSides, talkComponent } from "./interactions.js";
+export { parseInteraction } from "./interactions.js";
+
 export const SCENE_IDS = Object.freeze(["town", "route", "gym", "center", "house", "lab", "mart", "arena", "legends"]);
 
 const SCENE_SET = new Set(SCENE_IDS);
@@ -10,9 +13,6 @@ const ACTIVITIES = Object.freeze([
   { id: "lab", explicit: ["read", "search", "research", "investigate", "investigation", "explore", "plan"] },
   { id: "mart", explicit: ["install", "setup", "configure", "configuration", "dependency", "dependencies", "package", "upgrade"] },
 ]);
-const CHALLENGER_RE = /\b(reviewer|critic|challenger|opponent)\b/i;
-const ARBITER_RE = /\b(arbiter|judge|referee|tie[- ]?breaker)\b/i;
-
 const labelsOf = (person) => person?.labels && typeof person.labels === "object" ? person.labels : {};
 const wordsOf = (value) => String(value ?? "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
@@ -77,110 +77,50 @@ export function sceneForPerson(person) {
   return sceneSignal(person).id;
 }
 
-export function parseInteraction(value) {
-  const match = String(value ?? "").trim().toLowerCase().match(/^(challenge|arbitrate):([a-z0-9._-]{1,64})$/);
-  return match ? { role: match[1], group: match[2] } : null;
-}
-
-function fallbackInteraction(person, group) {
-  if (person?.status !== "working") return null;
-  const name = `${person?.name ?? ""} ${person?.title ?? ""}`.trim();
-  if (CHALLENGER_RE.test(name)) return { role: "challenge", group };
-  if (ARBITER_RE.test(name)) return { role: "arbitrate", group };
-  return null;
-}
-
-function actorsOf(regionCast) {
-  const actors = [];
-  for (const person of regionCast ?? []) {
-    const explicit = parseInteraction(labelsOf(person)["herdrmon.interaction"]);
-    actors.push({
-      person,
-      address: person.address,
-      rootAddress: person.address,
-      source: "agent",
-      role: explicit?.role ?? null,
-      group: explicit?.group ?? null,
-    });
-    for (const sub of person.subs ?? []) {
-      const subExplicit = parseInteraction(labelsOf(sub)["herdrmon.interaction"]);
-      const interaction = subExplicit ?? fallbackInteraction(sub, `parent:${person.address}`);
-      actors.push({
-        person: { ...sub, parent: person.address, space: person.space },
-        address: sub.address,
-        rootAddress: person.address,
-        source: "sub",
-        role: interaction?.role ?? null,
-        group: interaction?.group ?? null,
-      });
-    }
-  }
-  return actors.sort((a, b) => String(a.address).localeCompare(String(b.address)));
-}
-
-export function bindSceneParticipants(regionCast, focusedAddress) {
-  const actors = actorsOf(regionCast);
-  const focused = actors.find((actor) => actor.address === focusedAddress);
+export function bindSceneParticipants(regionCast, focusedAddress, index = buildInteractionIndex(regionCast)) {
+  const focused = index.actors.get(focusedAddress);
   if (!focused) return null;
-  const focusedRoot = focused.rootAddress;
-  const ownedGroups = [...new Set(actors
-    .filter((actor) => actor.rootAddress === focusedRoot && actor.group)
-    .map((actor) => actor.group))];
-  const group = focused.group ?? (ownedGroups.length === 1 ? ownedGroups[0] : null);
-  if (!group) return null;
-  const grouped = actors.filter((actor) => actor.group === group);
-  const challengers = grouped.filter((actor) => actor.role === "challenge");
-  const arbitrators = grouped.filter((actor) => actor.role === "arbitrate");
-  return { group, focusedRoot, challengers, arbitrators, participants: grouped };
+  const owned = index.groups.filter((group) => group.participants.some((a) => a.rootAddress === focused.rootAddress));
+  const group = owned.find((g) => g.participants.some((a) => a.address === focusedAddress && a.role !== "referee"))
+    ?? (owned.length === 1 ? owned[0] : null);
+  return group && { ...group, focusedRoot: focused.rootAddress, sides: declaredSides(group, focused), links: declaredLinks(group, focused) };
 }
 
-export function resolveScene(regionCast, { focusedAddress = null } = {}) {
-  const focused = (regionCast ?? []).find((person) => person.address === focusedAddress) ?? null;
-  const signal = focused ? sceneSignal(focused) : { id: "town", cue: null, source: "town" };
+export function resolveScene(regionCast, { focusedAddress = null, talk = [], now, index = buildInteractionIndex(regionCast, { talk, now }) } = {}) {
+  const focused = index.actors.get(focusedAddress);
+  const signal = focused ? sceneSignal(focused.person) : { id: "town", cue: null, source: "town" };
+  const solo = { ...signal, locationKey: signal.id === "town" ? null : signal.id === "route" ? "route117" : signal.id,
+    reason: signal.source, challengers: [], arbitrators: [], participants: focused ? [focused] : [], links: [] };
   if (signal.source === "explicit") {
-    return {
-      ...signal,
-      locationKey: signal.id === "town" ? null : signal.id,
-      reason: "explicit",
-      challengers: [],
-      arbitrators: [],
-      participants: focused ? [{
-        person: focused,
-        address: focused.address,
-        rootAddress: focused.address,
-        source: "agent",
-        role: null,
-        group: null,
-      }] : [],
-    };
+    return solo;
   }
-  const binding = bindSceneParticipants(regionCast, focusedAddress);
-  if (binding?.challengers.length >= 3
-    && binding.challengers.some((actor) => actor.rootAddress === binding.focusedRoot)) {
-    return { id: "arena", cue: "challenge", source: "interaction", locationKey: "arena", reason: "interaction", ...binding };
+  const binding = bindSceneParticipants(regionCast, focusedAddress, index);
+  if (binding?.duelists.length === 2 && binding.arbitrators.length === 1) {
+    const staged = { ...binding, referee: null, sides: { ...binding.sides, referee: null },
+      participants: binding.participants.filter((actor) => actor.role !== "referee"),
+      links: binding.links.filter(({ a, b }) => a !== binding.referee?.address && b !== binding.referee?.address) };
+    return { id: "legends", cue: "arbitration", source: "interaction", locationKey: "legends", reason: "interaction", ...staged };
   }
-  if (binding?.challengers.length === 2 && binding.arbitrators.length === 1) {
-    return { id: "legends", cue: "arbitration", source: "interaction", locationKey: "legends", reason: "interaction", ...binding };
+  const conversation = focused && talkComponent(index, focused);
+  const fleet = binding?.duelists.length >= 3 || (binding?.duelists.length === 2 && binding.referee && binding.mixed)
+    ? binding : conversation?.participants.length >= 3 && conversation.sides ? conversation : null;
+  if (fleet) {
+    return { id: "arena", cue: "challenge", source: "interaction", locationKey: "arena", reason: "interaction", ...fleet };
   }
-  return {
-    ...signal,
-    locationKey: signal.id === "town" ? null : signal.id,
-    reason: signal.id === "town" ? "town" : signal.source,
-    challengers: [],
-    arbitrators: [],
-    participants: focused ? [{
-      person: focused,
-      address: focused.address,
-      rootAddress: focused.address,
-      source: "agent",
-      role: null,
-      group: null,
-    }] : [],
+  const coLocated = (first, second) => {
+    const a = first?.person.space, b = second?.person.space;
+    return !a || !b || a === b;
   };
+  const declaredPair = [binding, ...index.groups].find((g) => g?.participants.length === 2
+    && g.participants.some((a) => a.rootAddress === focused?.rootAddress) && coLocated(...g.participants));
+  const talkPair = conversation?.links.some(({ a, b }) => coLocated(index.actors.get(a), index.actors.get(b)));
+  const pair = declaredPair ?? (talkPair ? conversation : null);
+  if (pair) return { ...pair, id: "town", cue: null, source: "interaction", locationKey: null, reason: "interaction-pair" };
+  return solo;
 }
 
-export function resolveWorldView({ regionCast = [], focusedAddress = null, spaceId = null, flyDestination = null } = {}) {
-  const resolved = resolveScene(regionCast, { focusedAddress });
+export function resolveWorldView({ regionCast = [], focusedAddress = null, spaceId = null, flyDestination = null, talk = [], now, index } = {}) {
+  const resolved = resolveScene(regionCast, { focusedAddress, talk, now, index });
   const visitingSootopolis = flyDestination?.kind === "sootopolis"
     && (!flyDestination.spaceId || !spaceId || flyDestination.spaceId === spaceId);
   if (visitingSootopolis && resolved.id !== "legends") {

@@ -1,4 +1,4 @@
-// Reply popup opened from an overworld bubble's "Reply…" button in Hidden panes mode.
+// Reply popup opened by the overworld dialogue's REPLY choice, the reply command, or other roles.
 // Sends text directly to the target terminal via `hc send` without reopening terminal panes.
 
 import { div } from "gpui-kit";
@@ -45,7 +45,7 @@ export default class Reply {
   }
 
   async send(cx) {
-    if (this.sending) return;
+    if (checking() || this.sending) return;
     const p = props() ?? {};
     const msg = String(this.input?.value?.() ?? this.text ?? "").trim();
     if (!msg) {
@@ -81,7 +81,7 @@ export default class Reply {
         payload = wrapped.payload;
         tagged = wrapped.tagged;
       }
-      const args = ["send", ...(p.status === "blocked" ? ["--force"] : []), "--json", address, payload];
+      const args = ["send", ...(p.rawStatus === "blocked" || p.status === "blocked" ? ["--force"] : []), "--json", address, payload];
       const r = await hc(args);
       if (!r || r.code !== 0) {
         const detail = String(r?.stderr || r?.stdout || "").trim();
@@ -119,6 +119,7 @@ export default class Reply {
     const title = p.title || (isDemo ? "fix login" : "Terminal");
     const progName = p.progName || (kind === "agent" ? "Agent" : "Shell");
     const lastSaid = p.lastSaid || (isDemo ? "Waiting for your reply…" : "");
+    const subagentNote = String(p.subagentNote || "");
     const st = kind === "agent" ? (STATE[status] ?? STATE.idle) : { word: progName, color: P.seaHi };
     const sub = kind === "agent"
       ? `${p.species ? `${p.species}${p.level ? ` Lv ${p.level}` : ""} · ` : ""}${progName}`
@@ -140,6 +141,8 @@ export default class Reply {
           .child(div().font_family(ui).text_size(uiSz(10.5)).text_color(kind === "agent" ? P.line : P.paper).child(st.word))))
       .child(div().flex_1().min_h(0).flex().flex_col().gap(8).p(10)
         .child(div().font_family(ui).text_size(uiSz(11.5)).text_color("#d4e8fc").child(`To ${sub}`))
+        .when(!!subagentNote, (e) => e.child(div().px(8).py(5).rounded(4).bg(P.seaLo).border(1).border_color("#4a88c8")
+          .child(div().font_family(ui).text_size(uiSz(10.5)).text_color("#d4e8fc").whitespace_normal().child(subagentNote))))
         .when(!!lastSaid, (e) => e.child(div().px(8).py(6).rounded(4).bg(P.cream).border(1).border_color(P.line)
           .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.ink).whitespace_normal().child(clip(lastSaid, 170)))))
         .child(Input.new(this.input).h(32).px(8).rounded(4).border(2).border_color(P.line).bg(P.paper).text_size(uiSz(12.5)).text_color(P.line))
