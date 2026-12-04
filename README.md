@@ -99,6 +99,15 @@ herdr-app do layout.switch '{"name":"main"}' &&
   for the running binary (`build`, `test`, `nvim`, `git`, `docker`, `doctor`…), arrive and leave
   via Gen 3 Fly, and show head-level status bubbles (`...` while running, green `✓` on success,
   `!` on failure, cleared once focused).
+- **Send-out and recall:** a finished partner or sub-agent returns to the ball it arrived in,
+  even while its terminal stays in Team. Resuming work sends it back onto the field. World and
+  Sanctuary agree on who is out; with animations off you see the final state immediately.
+- **Fleet conversations:** three or more linked participants stage in the Battle Arena, including
+  three-way exchanges. Use the [sender hooks or pane-scoped native adapter](docs/wiki/cursor-and-subagents.md#confirmed-hc-send-deliveries)
+  to show actual `hc send` deliveries. The pager keeps larger groups reachable.
+- **New-shell greeting:** the welcome never takes focus. On stock Herdr 0.1.20 it dismisses when
+  the prompt visibly changes, on an outside click, or after six seconds. Detecting silent input
+  such as typing with echo off requires the optional [host input-counter patch](docs/compat/terminal-input.md).
 - **Overworld-only mode (`ctrl-shift-h` / `ctrl-shift-z`):** switch `Panes` between `Hidden`,
   `Split`, and `Max`. With panes hidden, the town expands full-height with non-overlapping speech
   bubbles for agents and townsfolk, a **`Reply…`** popup (`ctrl-shift-e`), **`Open panes ▸`**

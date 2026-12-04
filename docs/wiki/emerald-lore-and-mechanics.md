@@ -35,6 +35,7 @@ Tools. See [Model & Cast](model-and-cast.md) for the space IDs, timing, and defa
 - At the pinned revision each ball type is a 16×48 indexed PNG: closed, half-open, and open 16×16 frames stacked vertically. `open.png` is a separate 16×16 flash (`gOpenPokeballGfx`); these PNGs have embedded palettes.
 - **Send-out:** Ball lands/opens (`open.png` + `pokeball_glow` + flash/particles tinted by `gBallOpenFadeColors`), white flash/silhouette grows into the Pokémon's sprite.
 - **Recall:** Red/pink recall beam/tint shrinks the Pokémon back into the ball, which closes and disappears.
+- In the [original ball animation code](https://github.com/pret/pokeemerald/blob/3dfc6a03000c10c66923850a0e8b38539349a284/src/pokeball.c), `GetBattlerPokeballItemId` reads `MON_DATA_POKEBALL` from the party member: a Pokémon keeps its capture ball. Herdrmon's random ball **per appearance** is a layout rule, not an Emerald mechanic. Send-out and recall within that appearance must match.
 - Herdrmon uses all non-Safari balls, with its own 16-bit weights (Poké Ball 50%, Master Ball 1/4096). Bar consumes one ball draw after each new Method 1 PID and before the wild-encounter batch. Legacy rolls derive a ball from a separate `ball:` hash namespace and do not spend a draw.
 
 ## 4. Evolution Sequence (`src/evolution_scene.c`)
@@ -69,6 +70,12 @@ their poses and lunge in turn; reduced motion uses one static side frame and no 
 The flyover uses the locally baked battle pose instead of the coiled Sky Pillar overworld sprite.
 Its shiny variant uses Emerald's palette and the same Method 1 PID and Trainer ID comparison as
 other encounters.
+
+## 7. Battle Frontier: Battle Arena
+
+The [lobby rules board and attendant](https://github.com/pret/pokeemerald/blob/3dfc6a03000c10c66923850a0e8b38539349a284/data/maps/BattleFrontier_BattleArenaLobby/scripts.inc) describe the Set KO Tourney. Each trainer enters three Pokémon in a fixed order; only one per side fights at a time and neither can switch out voluntarily. If neither wins in three turns, the referee judges **Mind** (offensive intent), **Skill** (effective moves) and **Body** (HP retained).
+
+Herdrmon borrows the room, opposing positions and referee to make a fleet's conversation legible. Several agents sharing the floor is a visualization, not an Emerald double-battle rule. Link dots indicate actual interaction partners; a layout side does not declare every member to be talking to every opponent.
 
 ## Related Pages
 

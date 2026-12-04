@@ -13,6 +13,7 @@ const buckets = Object.entries(BALL_WEIGHTS);
 export const BALL_IN_MS = 500;
 export const BALL_OUT_MS = 500;
 export const BALL_WAIT_MS = 320;
+export const FIELD_KEY = "herdrmon.fieldPresence";
 
 export function ballFromDraw16(draw16) {
   for (const [ball, weight] of buckets) {
@@ -48,7 +49,7 @@ export function ballActorsOf(people, spots, { overrides, decorate = (_id, spot) 
   const actors = [];
   const add = (id, kind, address, who, spot, owner, root, index) => {
     spot = overrides ? overrides.get(id) : spot && decorate(id, spot, who, owner, root, index);
-    actors.push({ id, kind, address, who, rollKey: who.rollKey ?? (kind === "ko" ? owner.rollKey : null),
+    actors.push({ id, kind, address, who, machine: machineOfAddress(owner.address), rollKey: who.rollKey ?? (kind === "ko" ? owner.rollKey : null),
       ball: who.ball ?? null, terminal: kind !== "sub" || who.kind === "terminal", spot: ballSpotOf(spot, who) ?? null });
   };
   for (const person of people) {
@@ -65,7 +66,8 @@ export function ballActorsOf(people, spots, { overrides, decorate = (_id, spot) 
 }
 
 export function createBallState() {
-  return { scope: null, surface: null, ready: new Set(), prev: new Map(), pending: new Map(), fx: new Map() };
+  return { scope: null, rosterScope: null, surface: null, ready: new Set(), field: new Map(), ledger: null,
+    prev: new Map(), pending: new Map(), fx: new Map() };
 }
 
 const terminalKey = (actor) => actor.terminal ? actor.address : null;
@@ -73,6 +75,25 @@ const fallback = (actor) => ballOfEntry(actor.rollKey ?? actor.id, { pid: 0 });
 const transfer = (actor, before) => actor && before && actor.id !== before.id
   && (actor.kind !== before.kind || actor.kind === "sub");
 export const ballIsArriving = (state, id) => state.pending.has(id) || state.fx.get(id)?.kind === "in";
+const absent = (status) => status === "recalled" || status === "gone" || status === "gone-ko";
+export const ballIsHidden = (state, id) => absent(state.field.get(id)?.status) || ballIsArriving(state, id);
+
+// Keep the logical field shared between views. Store only identity, status, generation
+// and the locked ball. Independent hook caches need their last transition's revision
+// to reject stale observations. Placement, animation times and the cast remain view-local.
+const fieldKey = (actor) => actor.terminal ? `t:${actor.address}` : `h:${actor.id}`;
+function fieldStatus(actor, before) {
+  if (actor.kind === "ko") return "ko";
+  const raw = actor.who.rawStatus ?? actor.who.status ?? "idle";
+  const finished = raw === "done" || (actor.kind === "sub" && actor.who.finishedAt != null)
+    || (raw === "idle" && before === "working");
+  // A raw blocked prompt is a live task, even if polling missed the short
+  // working turn. A finished hook error above remains a completion.
+  if (finished || (raw === "idle" && (before === "recalled" || before === "finishing"))) {
+    return actor.who.evoDisplay ? "finishing" : "recalled";
+  }
+  return raw;
+}
 
 export function ballTickDelay(state, now, frameMs) {
   let delay = frameMs;
@@ -83,17 +104,25 @@ export function ballTickDelay(state, now, frameMs) {
   return delay;
 }
 
-export function trackBallActors(previous, { enabled, scope, surface, actors, ready, now }) {
-  if (!enabled) return createBallState();
-  if (previous.scope !== scope) previous = createBallState();
-  const sameSurface = previous.surface === surface;
+export function trackBallActors(previous, { enabled, scope, surface, actors, ready, now, ledger = previous.ledger }) {
+  const oldLedger = ledger?.v === 1 && ledger.entries && typeof ledger.entries === "object" ? ledger.entries : {};
+  let entries = oldLedger;
+  const write = (key, status, gen, ball, revision = entries[key]?.revision) => {
+    const old = entries[key];
+    if (old?.status === status && old.gen === gen && old.ball === ball) return old;
+    if (entries === oldLedger) entries = { ...oldLedger };
+    return entries[key] = { status, gen, ball, ...(revision != null ? { revision } : {}) };
+  };
+  const sameScope = enabled && previous.scope === scope;
+  const sameSurface = sameScope && previous.surface === surface;
   const fx = new Map(), pending = new Map(), prev = new Map(), current = new Map(), terminals = new Map();
+  const field = new Map(), liveKeys = new Set();
   const beforeTerminals = new Map();
   const returning = new Map();
-  const continuous = (actor) => ready.has(actor.machine) && previous.ready.has(actor.machine);
+  const continuous = (actor) => sameScope && ready.has(actor.machine) && previous.ready.has(actor.machine);
 
   for (const actor of actors) {
-    const machine = machineOfAddress(actor.address);
+    const machine = actor.machine ?? machineOfAddress(actor.address);
     const terminal = terminalKey(actor);
     const next = { ...actor, machine };
     const other = terminal && terminals.get(terminal);
@@ -110,25 +139,54 @@ export function trackBallActors(previous, { enabled, scope, surface, actors, rea
     const key = terminalKey(actor);
     if (key) beforeTerminals.set(key, actor);
   }
+  for (const actor of current.values()) {
+    const key = fieldKey(actor), old = entries[key], before = old?.status;
+    const revision = actor.who.kind === "hook" ? actor.who.finishedAt ?? actor.who.updatedAt ?? actor.who.startedAt ?? null : null;
+    const observed = fieldStatus(actor, before);
+    // A view whose filesystem watcher has not caught up cannot revive a finished job
+    // or replay an older completion over a known restart. Equal revisions favor finish.
+    const stale = old?.revision != null && (revision < old.revision
+      || (revision === old.revision && absent(before) && observed === "working"));
+    const status = before && (!ready.has(actor.machine) || stale) ? before : observed;
+    const resumed = !absent(status) && status !== "finishing" && status !== "ko"
+      && (before === "recalled" || before === "gone");
+    const gen = (old?.gen ?? 0) + (resumed ? 1 : 0);
+    // Put the generation first so successive draws mix through the entire identity.
+    const ball = resumed ? ballFromDraw16(hash(`appearance:${gen}:${key}`) >>> 16) : old?.ball ?? null;
+    field.set(actor.id, write(key, status, gen, ball, status !== before ? revision : old?.revision));
+    liveKeys.add(key);
+  }
+  // A different roster is a baseline, not evidence that actors in the old
+  // roster left. Track roster scope independently of whether FX were enabled.
+  for (const before of previous.rosterScope === scope ? previous.field.values() : []) {
+    const key = before.key;
+    if (liveKeys.has(key) || !ready.has(before.machine) || !previous.ready.has(before.machine)) continue;
+    const old = entries[key];
+    if (old && old.status === before.status && old.gen === before.gen)
+      write(key, before.status === "ko" ? "gone-ko" : "gone", old.gen, old.ball);
+  }
   for (const [id, effect] of previous.fx) {
     if (!sameSurface || !continuous(effect.actor)) continue;
     const live = current.get(id);
     if (effect.kind === "out") {
       const reappeared = live ?? terminals.get(terminalKey(effect.actor));
       if (now - effect.at >= BALL_OUT_MS) continue;
-      if (reappeared) returning.set(reappeared.id, effect);
+      if (reappeared && !absent(field.get(reappeared.id)?.status)) returning.set(reappeared.id, effect);
       else fx.set(id, effect);
-    } else if (live?.spot && now - effect.at < BALL_IN_MS) {
+    } else if (live?.spot && !absent(field.get(id)?.status) && now - effect.at < BALL_IN_MS) {
       fx.set(id, { ...effect, actor: live, spot: live.spot });
     }
   }
   for (const actor of current.values()) {
     const { id, spot } = actor;
     const old = previous.prev.get(id);
+    const key = fieldKey(actor), life = field.get(id);
+    const hidden = absent(life.status);
+    const resumed = !!old && life.gen !== old.gen;
     const ghost = returning.get(id);
     const related = beforeTerminals.get(terminalKey(actor)) ?? ghost?.actor;
     const handoff = transfer(actor, related) ? related : null;
-    let ball = old?.ball ?? handoff?.ball ?? ghost?.ball ?? actor.ball;
+    let ball = life.ball ?? (resumed ? null : old?.ball ?? handoff?.ball ?? ghost?.ball) ?? actor.ball;
     const start = () => {
       ball ??= fallback(actor);
       fx.set(id, { kind: "in", actor, spot, ball, at: now });
@@ -136,16 +194,21 @@ export function trackBallActors(previous, { enabled, scope, surface, actors, rea
     // Machine reconnects and new scopes are baselines. Only revival visibly
     // sends out across representations; fainting and terminal.keep hand off silently.
     const waiting = sameSurface ? previous.pending.get(id) : null;
-    if (continuous(actor) && spot && actor.kind !== "ko") {
-      if (waiting != null || (!old && (!handoff || (handoff.kind === "ko" && actor.kind === "mon")))) {
+    if (continuous(actor) && !hidden && spot && actor.kind !== "ko") {
+      if (waiting != null || (resumed && sameSurface) || (!old && (!handoff || (handoff.kind === "ko" && actor.kind === "mon")))) {
         const since = waiting ?? now;
         if (ball != null || now - since >= BALL_WAIT_MS) start();
         else pending.set(id, since);
       }
     }
-    const visible = !!spot && !pending.has(id);
+    const visible = !hidden && !!spot && !pending.has(id);
+    if (hidden && sameSurface && continuous(actor) && old?.visible) {
+      fx.set(id, { kind: "out", actor: old, spot: old.spot, ball: old.ball, at: now });
+    }
     // Once shown, retain this exact ball even if a slower Bar later fills the roll.
-    prev.set(id, { ...actor, ball: ball ?? (visible ? fallback(actor) : null), visible });
+    ball ??= visible ? fallback(actor) : null;
+    field.set(id, { ...write(key, life.status, life.gen, ball), key, machine: actor.machine });
+    if (enabled) prev.set(id, { ...actor, ball, gen: life.gen, visible });
   }
   for (const actor of previous.prev.values()) {
     const { id, spot } = actor;
@@ -153,7 +216,14 @@ export function trackBallActors(previous, { enabled, scope, surface, actors, rea
       || transfer(terminals.get(terminalKey(actor)), actor)) continue;
     fx.set(id, { kind: "out", actor, spot, ball: actor.ball, at: now });
   }
-  return { scope, surface, ready: new Set(ready), prev, pending, fx };
+  // Keep a bounded tail of absent identities for same-address reappearances.
+  if (entries !== oldLedger) {
+    const missing = Object.keys(entries).filter((key) => !liveKeys.has(key) && ready.has(machineOfAddress(
+      key.startsWith("t:") ? key.slice(2) : key.slice("h:sub:".length).split(":")[0])));
+    for (const key of missing.slice(0, Math.max(0, missing.length - 512))) delete entries[key];
+  }
+  return { scope: enabled ? scope : null, rosterScope: scope, surface, ready: new Set(ready), prev, pending, fx, field,
+    ledger: entries === oldLedger ? ledger : { v: 1, entries } };
 }
 
 /** Phase values in game pixels; the renderer supplies ground position and pixel scale. */

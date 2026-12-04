@@ -64,10 +64,36 @@ exit 0
 ### Claude Code (`~/.claude/settings.json`) & Codex (`~/.codex/hooks.json`)
 
 Invoke `/path/to/subagents-hook.mjs --agent claude` (or `--agent codex`, without `--no-decision`) on:
-- `PreToolUse` (matcher `"Agent|Task"` for Claude Code, `"spawn_agent"` for Codex)
-- `PostToolUse` / `PostToolUseFailure` (same matcher)
+- `PreToolUse` (`Agent|Task|Bash` for Claude Code, `spawn_agent|Agent|Task|shell|exec_command` for Codex)
+- `PostToolUse` (`Agent|Task|Bash` for Claude Code, `spawn_agent|Agent|Task|Bash|shell|shell_command|exec_command` for Codex; Codex can call its shell tool `Bash`)
+- `PostToolUseFailure` (`Agent|Task` for Claude Code, `spawn_agent|Agent|Task` for Codex)
 - `SubagentStart` / `SubagentStop` (Claude Code)
 - `UserPromptSubmit`, `Stop`, `SessionEnd`
+
+### Native sends without provider hooks
+
+For an agent or interactive shell running **inside a Herdr pane**, start just that process with
+the adapter first on its `PATH`. Use an absolute checkout path (the agent can change directories):
+
+```sh
+env PATH="/absolute/path/to/herdrmon/tools/native-bin:$PATH" sh -i
+# Inside this shell, use hc as usual:
+hc send t7 "Ready for review"
+```
+
+Replace `sh -i` with your agent command to scope this to its session. Exiting that process
+undoes the opt-in. Nothing replaces the installed `hc`, edits your shell profile or affects
+other panes. The adapter needs Node and locates the next executable `hc` on `PATH`, skipping
+symlinks to itself. For a shell that resets `PATH`, or on Windows, invoke it directly
+(`node /absolute/path/to/herdrmon/tools/native-bin/hc send t7 "Ready for review"`). Set
+`HERDRMON_REAL_HC` to the absolute path of the real `hc` / `hc.exe` if needed.
+
+The adapter passes arguments and streams through unchanged. It writes only the sender address,
+target address, timestamp and schema tags after `hc send` succeeds; it never stores the message
+or output. A foreground or background launch alone is not delivery. A long `send --wait` cannot
+revive an old edge. Names that cannot be pinned to the same live address across the call are
+omitted. No desktop or unintegrated sender is inferred from pane focus. For provider hooks,
+use a direct `hc send t7 "…"`: a chain's exit status cannot prove that the send ran.
 
 ---
 

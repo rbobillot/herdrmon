@@ -11,7 +11,7 @@ import {
   rayquazaSprite, renderBallFx, sanctuaryTabShown, setPaneMode, shinySparkle, swimmerKey, syncEvolutionWake, textWindow,
   txt, uiFont, uiSz, upper, walker, walkerSize, waterRipple,
 } from "./kit.js";
-import { ballActorsOf, ballIsArriving, ballTickDelay, createBallState, monBallId, subBallId, trackBallActors } from "./balls.js";
+import { ballActorsOf, ballIsHidden, ballTickDelay, createBallState, FIELD_KEY, monBallId, subBallId, trackBallActors } from "./balls.js";
 import { evolutionIsStationary } from "./evolution.js";
 import { SOOTOPOLIS_DEMO_KEY, sootopolisDemoPlaying } from "./demo-scenes.js";
 import { readyMachinesOf } from "./dialogue.js";
@@ -29,6 +29,7 @@ import { SANCTUARY_SPACE, sanctuarySpace } from "./spaces.js";
 import { ROLLS_KEY, encounterPoolAt, readRolls, wildEncounter } from "./rolls.js";
 import { FLIGHT_MS, SKY_FLIGHT_KEY, flightShiny, flightToShow, rayquazaMessage } from "./rayquaza.js";
 import { EMU_KEY } from "./emu.js";
+import { subagentsStore } from "./subagents.js";
 
 const T = 16 * D;
 const HEADER = 42;
@@ -113,6 +114,7 @@ export default class Sanctuary {
     this.lastPages = [];
     this.evoAnchors = new Map();
     if (checking() || this.demo) return;
+    this.unsubSubs = subagentsStore.subscribe(cx);
     this.ignoredDemoToken = shared(SOOTOPOLIS_DEMO_KEY)?.token ?? null;
     cx.timer.every(2500, (c) => {
       if (checking()) return;
@@ -133,7 +135,7 @@ export default class Sanctuary {
     return !!(this.overlay || props()?.overlay) || sanctuaryTabShown();
   }
 
-  close() { clearEvolutionWake(this); }
+  close() { this.unsubSubs?.(); clearEvolutionWake(this); }
 
   async pollSpeech(cx) {
     if (this.speechPolling || this.demo || checking() || !this.surfaceVisible()) return;
@@ -304,12 +306,8 @@ export default class Sanctuary {
     cx.timer.after(ballTickDelay(this.ballState, Date.now(), 40), tick);
   }
 
-  syncBallEffects({ fxOn, fullHerd, allSpaces, page, pageKey, now }, cx) {
-    if (!fxOn) {
-      this.ballState = createBallState();
-      return;
-    }
-    const actors = ballActorsOf(fullHerd, page.out, {
+  syncBallEffects({ fxOn, fullHerd, allSpaces, page, pageKey, visible, now }, cx) {
+    const actors = ballActorsOf(fullHerd, visible ? page.out : {}, {
       decorate: (_id, spot, who, root, rootSpot, index) => {
         if (who === root.ko) return { ...spot, face: faceAt(spot, rootSpot), footOffset: 8 };
         const face = faceAt(rootSpot, (root.status === "working" && !evolutionIsStationary(root.evoDisplay) && rootSpot.wildSpot)
@@ -318,9 +316,12 @@ export default class Sanctuary {
         return { ...spot, face: subTarget ? faceAt(spot, subTarget) : face };
       },
     });
+    const ledger = this.demo ? null : shared(FIELD_KEY);
     this.ballState = trackBallActors(this.ballState, {
-      enabled: fxOn, scope: "sanctuary", surface: pageKey, actors, ready: readyMachinesOf(allSpaces, machines()), now,
+      enabled: fxOn, scope: "sanctuary", surface: pageKey, actors, ledger: ledger ?? this.ballState.ledger,
+      ready: this.demo ? new Set([""]) : readyMachinesOf(allSpaces, machines()), now,
     });
+    if (!this.demo && this.ballState.ledger !== (ledger ?? null)) setShared(FIELD_KEY, this.ballState.ledger);
     if (this.ballState.fx.size || this.ballState.pending.size) this.ensureTicker(cx);
   }
 
@@ -430,29 +431,29 @@ export default class Sanctuary {
     const working = person.status === "working" && !evolving;
     const opponent = working ? spot.wildSpot : null;
     const face = faceAt(spot, opponent ?? spot.trainerSpot ?? spot);
-    const arriving = ballIsArriving(this.ballState, monBallId(person.address));
+    const hidden = ballIsHidden(this.ballState, monBallId(person.address));
     const { left: x, top: y } = fieldSpriteBox(spot, { tile: T, scale: D, presentation: fieldPresentation(person, spot) });
-    if (!arriving) elements.push(div().id(`${id}-mon`).absolute().left(x).top(y).cursor_pointer().on_click(click)
+    if (!hidden) elements.push(div().id(`${id}-mon`).absolute().left(x).top(y).cursor_pointer().on_click(click)
       .child(fieldPartner(X, person, spot, face, { id: `${id}-icon`, anim, evolving, hop: anim && working ? "fast" : false, look })));
-    if (person.shiny && !arriving && !evolving) {
+    if (person.shiny && !hidden && !evolving) {
       const sparkle = shinySparkle(X, `${id}-shiny`, anim);
       if (sparkle) elements.push(div().absolute().left(x - 2).top(y).child(sparkle));
     }
-    if (opponent) elements.push(...this.renderWildAttack(person, spot, opponent, anim, id, encounters));
+    if (opponent && !hidden) elements.push(...this.renderWildAttack(person, spot, opponent, anim, id, encounters));
     for (let index = 0; index < (spot.subSpots ?? []).length; index++) {
       const sub = person.subs?.[index], subSpot = spot.subSpots[index];
-      if (!sub) continue;
+      if (!sub || ballIsHidden(this.ballState, subBallId(person.address, sub.address))) continue;
       const target = !this.demo && sub.status === "working" ? spot.subWildSpots?.[index] : null;
       const subId = `${id}-sub-${index}`;
       const { left, top } = fieldSpriteBox(subSpot, { tile: T, scale: D, presentation: fieldPresentation(sub, subSpot) });
-      if (!ballIsArriving(this.ballState, subBallId(person.address, sub.address))) elements.push(
+      elements.push(
         div().absolute().left(left).top(top)
         .cursor_pointer().on_click(click)
         .child(fieldPartner(X, sub, subSpot, target ? faceAt(subSpot, target) : face,
           { id: subId, anim, hop: anim && sub.status === "working" ? "fast" : false, look })));
       if (target) elements.push(...this.renderWildAttack(sub, subSpot, target, anim, subId, encounters));
     }
-    if (!arriving) {
+    if (!hidden) {
       if (person.status === "blocked") elements.push(div().absolute().left(x + 16).top(y - 24).child(effect(X, "exclamation", `${id}-blocked`, 500, anim)));
       if (person.status === "done") elements.push(div().absolute().left(x + 16).top(y - 24).child(effect(X, "heart", `${id}-done`, 650, anim)));
       if (person.status === "idle") elements.push(div().absolute().left(x + 42).top(y + 2)
@@ -593,19 +594,20 @@ export default class Sanctuary {
     if (selectedPage >= 0 && !pages[this.page]?.out[this.selected]) this.page = selectedPage;
     const page = pages[this.page] ?? placePastures([], map, "sanctuary:empty")[0];
     const people = filtered.filter((person) => page.out[person.address]);
-    this.speechTargets = people.filter((person) => person.kind === "agent" && person.status !== "idle")
-      .map((person) => ({ address: person.address, status: person.status }));
     const fxOn = !this.demo && !checking() && anim;
     this.observeSky(now, visible, encounters, cx);
     const pageKey = JSON.stringify([filter, grouping, page.groupKey, page.index]);
-    this.syncBallEffects({ fxOn, fullHerd, allSpaces, page, pageKey, now }, cx);
-    this.evoAnchors = new Map(people.filter((person) => person.kind === "agent" && !ballIsArriving(this.ballState, monBallId(person.address)))
+    this.syncBallEffects({ fxOn, fullHerd, allSpaces, page, pageKey, visible, now }, cx);
+    const drawnRoots = people.filter((p) => p.kind !== "agent" || !ballIsHidden(this.ballState, monBallId(p.address)));
+    this.speechTargets = drawnRoots.filter((person) => person.kind === "agent" && person.status !== "idle")
+      .map((person) => ({ address: person.address, status: person.status }));
+    this.evoAnchors = new Map(drawnRoots.filter((person) => person.kind === "agent")
       .map((person) => {
         const spot = page.out[person.address];
         const anchor = anim && evolutionIsStationary(person.evoDisplay) ? evolutionAnchor(person, spot, pinned.get(person.address)) : spot;
         return [person.address, { ...anchor, page: page.index }];
       }));
-    syncEvolutionWake(this, cx, people.filter((p) => !ballIsArriving(this.ballState, monBallId(p.address))), now,
+    syncEvolutionWake(this, cx, drawnRoots, now,
       { visible: () => this.surfaceVisible() });
     const selected = people.find((person) => person.address === this.selected) ?? people[0] ?? null;
     const selectedSpot = selected ? page.out[selected.address] : null;
@@ -625,11 +627,14 @@ export default class Sanctuary {
         .child(walker(X, key, trainer.face, anim && trainer.moving, "hm-sanc-trainer-walk", D, { period: 240 }));
     })() : null;
     const entities = people.flatMap((person) => this.renderEntity(person, page.out[person.address], anim, person.address === this.selected, encounters, look));
-    const messageSpots = { ...page.out };
+    const messageSpots = Object.fromEntries(drawnRoots.map((p) => [p.address, page.out[p.address]]));
     for (const person of people) {
       const spot = page.out[person.address];
       for (let index = 0; index < (person.subs ?? []).length; index++) {
-        messageSpots[person.subs[index].address] = spot.subSpots?.[index] ?? spot;
+        const sub = person.subs[index];
+        if (spot.subSpots?.[index] && !ballIsHidden(this.ballState, subBallId(person.address, sub.address))) {
+          messageSpots[sub.address] = spot.subSpots[index];
+        }
       }
     }
     const ballFx = [...this.ballState.fx.values()].map((fx) => renderBallFx(X, fx, now, "hm-sanc"));
@@ -639,7 +644,7 @@ export default class Sanctuary {
       .children(ballFx)
       .children(this.renderFlights(messageSpots, anim))
       .when(!!trainerEl, (element) => element.child(trainerEl))
-      .children(this.renderBubbles(people.filter((p) => !ballIsArriving(this.ballState, monBallId(p.address))), page.out, camX, camY, vw, vh));
+      .children(this.renderBubbles(drawnRoots, page.out, camX, camY, vw, vh));
     const regionalWeather = this.ray ? "clear" : weather(fullHerd).kind;
     const ui = uiFont();
     const button = (id, label, onClick, tip) => div().id(id).px(7).py(2).bg(P.seaLo).border(1).border_color(P.line).rounded(3)

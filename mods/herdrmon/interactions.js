@@ -5,132 +5,32 @@ const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const ordered = (a, b) => cmp(a, b) <= 0 ? [a, b] : [b, a];
 const labelsOf = (person) => person?.labels ?? {};
 
-// Keep this standalone parser identical to the copy in tools/subagents-hook.mjs.
-export function parseHcSendTargets(command, self = "") {
-  const targets = new Set();
-  function segments(text) {
-    const result = [];
-    let words = [], value = "", started = false, quote = "", dynamic = false, quoted = false;
-    const push = () => {
-      if (started) words.push({ value, dynamic });
-      value = ""; started = dynamic = quoted = false;
-    };
-    const split = () => { push(); if (words.length) result.push(words); words = []; };
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i], next = text[i + 1];
-      if (ch === quote) { quote = ""; continue; }
-      if (!quote && (ch === "'" || ch === '"')) { quote = ch; started = quoted = true; continue; }
-      if (quote !== "'" && ch === "\\"
-        && (!quote || next === "$" || next === "`" || next === '"' || next === "\\" || next === "\n")) {
-        if (next === undefined) return result;
-        if (next !== "\n") { value += next; started = quoted = true; }
-        i++;
-        continue;
-      }
-      // Do not mistake substitutions or here-doc text for commands. This is a literal parser.
-      if (quote !== "'" && (ch === "`" || (ch === "$" && next === "("))) return result;
-      if (!quote && ((ch === "<" && next === "<") || (/[<>]/.test(ch) && next === "("))) return result;
-      if (!quote && ch === "#" && !started) {
-        split();
-        const end = text.indexOf("\n", i);
-        if (end < 0) break;
-        i = end;
-        continue;
-      }
-      if (!quote && (/[<>]/.test(ch) || ch === "&" && next === ">")) {
-        // A literal redirection's operator and destination aren't command arguments.
-        if (ch !== "&" && !quoted && /^\d+$/.test(value)) { value = ""; started = dynamic = false; }
-        push(); words.push({ redirect: true });
-        if (next && (/[<>&]/.test(next) || ch === ">" && next === "|")) i++;
-        if (ch === "&" && text[i + 1] === ">") i++;
-        continue;
-      }
-      if (!quote && /[;&|()\n]/.test(ch)) { split(); continue; }
-      if (!quote && /\s/.test(ch)) { push(); continue; }
-      if ((quote !== "'" && ch === "$") || (!quote && /[*?[\]~]/.test(ch))) dynamic = true;
-      value += ch; started = true;
-    }
-    if (!quote) split();
-    return result;
-  }
-  function visit(input, depth) {
-    if (depth > 8) return;
-    const batches = Array.isArray(input)
-      ? input.every((value) => typeof value === "string") ? [input.map((value) => ({ value }))] : []
-      : typeof input === "string" ? segments(input) : [];
-    for (const raw of batches) {
-      const batch = [];
-      let malformed = false;
-      for (let i = 0; i < raw.length; i++) {
-        if (!raw[i].redirect) batch.push(raw[i]);
-        else if (!raw[i + 1] || raw[++i].redirect) { malformed = true; break; }
-      }
-      if (malformed) continue;
-      let start = 0;
-      while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(batch[start]?.value ?? "")) start++;
-      const [bin, verb, ...args] = batch.slice(start);
-      if (!bin || bin.dynamic) continue;
-      const name = bin.value.split("/").pop();
-      if (/^(?:bash|sh|zsh)$/.test(name)) {
-        for (let i = 1; i < batch.length - start; i++) {
-          const option = batch[start + i].value;
-          if (!/^-[a-zA-Z]+$/.test(option)) break;
-          if (option.includes("c")) { visit(batch[start + i + 1]?.value, depth + 1); break; }
-        }
-        continue;
-      }
-      if (name !== "hc" || verb?.value !== "send" || verb.dynamic) continue;
-      const positional = [];
-      let options = true, valid = true;
-      for (let i = 0; i < args.length; i++) {
-        const arg = args[i], word = arg.value;
-        if (options && word === "--") { options = false; continue; }
-        if (options && (word === "-h" || word === "--help")) { valid = false; break; }
-        if (options && ["--wait", "--force", "--json"].includes(word)) continue;
-        if (options && /^--(?:timeout|if)=.+/.test(word)) continue;
-        if (options && (word === "--timeout" || word === "--if")) {
-          if (!args[++i]?.value || args[i].value.startsWith("-")) { valid = false; break; }
-          continue;
-        }
-        if (options && word.startsWith("-")) { valid = false; break; }
-        positional.push(arg);
-      }
-      const [target, text] = positional;
-      const to = target?.value;
-      if (valid && positional.length === 2 && !target.dynamic && text.value.trim()
-        && to.trim() === to && to && to !== self && to !== "." && to !== ".."
-        && !/[\u0000-\u001f\u007f]/.test(to)) targets.add(to);
-    }
-  }
-  visit(command, 0);
-  return [...targets];
-}
-
 export function parseTalkRecord(record, now) {
-  if (record?.kind !== "talk" || record.version !== 1 || !Number.isSafeInteger(record.at)
+  // v1 was recorded BEFORE tool execution and is not evidence that anything was sent.
+  if (record?.kind !== "talk" || record.version !== 2 || !Number.isSafeInteger(record.at)
     || !Number.isFinite(now) || record.at < 0 || now - record.at < 0 || now - record.at >= TALK_TTL_MS) return null;
   const endpoint = (s) => typeof s === "string" && s.length > 0 && s.length <= 256
     && s === s.trim() && s !== "." && s !== ".." && !/[\u0000-\u001f\u007f]/.test(s);
   const { from, to, at } = record;
-  return endpoint(from) && endpoint(to) && from !== to ? { kind: "talk", version: 1, from, to, at } : null;
+  return endpoint(from) && endpoint(to) && from !== to ? { kind: "talk", version: 2, from, to, at } : null;
 }
 
 export function resolveTalkRecords(records, terms, panes, now) {
-  const addresses = new Set(), names = new Map(), paneIds = new Map();
-  const add = (map, key, address) => {
+  const addresses = new Set(), aliases = new Map();
+  const add = (key, address) => {
     if (typeof key !== "string" || !key) return;
-    map.set(key, !map.has(key) || map.get(key) === address ? address : null);
+    aliases.set(key, !aliases.has(key) || aliases.get(key) === address ? address : null);
   };
   for (const t of terms) {
     if (t.state !== "live" || !t.address) continue;
     addresses.add(t.address);
-    add(names, t.name, t.address);
+    add(t.name, t.address);
   }
-  for (const p of panes) if (addresses.has(p.terminal)) add(paneIds, p.pane, p.terminal);
+  for (const p of panes) if (addresses.has(p.terminal)) add(p.pane, p.terminal);
   return records.flatMap((raw) => {
     const rec = parseTalkRecord(raw, now);
     if (!rec || !addresses.has(rec.from)) return [];
-    const to = addresses.has(rec.to) ? rec.to : (names.get(rec.to) ?? paneIds.get(rec.to));
+    const to = addresses.has(rec.to) ? rec.to : aliases.get(rec.to);
     return to && to !== rec.from ? [{ ...rec, to }] : [];
   });
 }
@@ -260,7 +160,7 @@ export function talkComponent(index, focused) {
   const links = index.talk.filter(({ a, b }) => colors.has(a) && colors.has(b));
   const sides = clean ? { left: participants.filter((a) => colors.get(a.address) === 0),
     right: participants.filter((a) => colors.get(a.address) === 1), neutral: [], referee: null } : null;
-  return { group: `talk:${participants[0].address}`, kind: "talk", participants, links, sides,
+  return { group: `talk:${participants[0].address}`, kind: "talk", participants, links, sides, focus: start,
     challengers: [], arbitrators: [], focusedRoot: focused.rootAddress };
 }
 
@@ -312,6 +212,23 @@ export function interactionFacing(index, visibleAnchors, { now, planLinks, planG
     links: [...links.values()], membership, interactingVisible: new Set(peers.keys()),
     facing: new Map([...peers].map(([a, { to: b }]) => [a, faceX(visibleAnchors.get(a), visibleAnchors.get(b), a, b)])),
   };
+}
+
+// Partner icons have only left/right art. Separate linked feet in a shared column
+// within their original tiles; collision, pathfinding and evolution anchors stay integral.
+export function interactionStagger(links, anchors) {
+  const columns = new Map(), shifts = new Map();
+  for (const { a, b } of links) {
+    const first = anchors.get(a), second = anchors.get(b);
+    if (!first || !second || first.x !== second.x) continue;
+    if (!columns.has(first.x)) columns.set(first.x, new Set());
+    columns.get(first.x).add(a).add(b);
+  }
+  for (const ids of columns.values()) {
+    const rows = [...ids].sort((a, b) => anchors.get(a).y - anchors.get(b).y || cmp(a, b));
+    rows.forEach((id, i) => shifts.set(id, 0.7 * (i / (rows.length - 1) - 0.5)));
+  }
+  return shifts;
 }
 
 /** Interior dots between final sprite centers (ends are kept clear for the sprites). */

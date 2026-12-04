@@ -1,0 +1,2 @@
+# A blank context line in unified diff syntax is one literal space.
+docs/compat/*.patch text eol=lf whitespace=-blank-at-eol

@@ -29,7 +29,7 @@ import {
 } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const NO_DECISION = process.argv.includes("--no-decision");
@@ -40,105 +40,61 @@ const SPAWN_TOOL_NAMES = new Set(["Task", "Agent", "spawn_agent"]);
 const SHELL_TOOL_NAMES = new Set(["Shell", "Bash", "shell", "exec_command", "shell_command"]);
 const TALK_KEEP_MS = 60_000;
 
-// Keep this standalone parser identical to the copy in mods/herdrmon/interactions.js.
-export function parseHcSendTargets(command, self = "") {
-  const targets = new Set();
-  function segments(text) {
-    const result = [];
-    let words = [], value = "", started = false, quote = "", dynamic = false, quoted = false;
-    const push = () => {
-      if (started) words.push({ value, dynamic });
-      value = ""; started = dynamic = quoted = false;
-    };
-    const split = () => { push(); if (words.length) result.push(words); words = []; };
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i], next = text[i + 1];
-      if (ch === quote) { quote = ""; continue; }
-      if (!quote && (ch === "'" || ch === '"')) { quote = ch; started = quoted = true; continue; }
-      if (quote !== "'" && ch === "\\"
-        && (!quote || next === "$" || next === "`" || next === '"' || next === "\\" || next === "\n")) {
-        if (next === undefined) return result;
-        if (next !== "\n") { value += next; started = quoted = true; }
-        i++;
-        continue;
-      }
-      // Do not mistake substitutions or here-doc text for commands. This is a literal parser.
-      if (quote !== "'" && (ch === "`" || (ch === "$" && next === "("))) return result;
-      if (!quote && ((ch === "<" && next === "<") || (/[<>]/.test(ch) && next === "("))) return result;
-      if (!quote && ch === "#" && !started) {
-        split();
-        const end = text.indexOf("\n", i);
-        if (end < 0) break;
-        i = end;
-        continue;
-      }
-      if (!quote && (/[<>]/.test(ch) || ch === "&" && next === ">")) {
-        // A literal redirection's operator and destination aren't command arguments.
-        if (ch !== "&" && !quoted && /^\d+$/.test(value)) { value = ""; started = dynamic = false; }
-        push(); words.push({ redirect: true });
-        if (next && (/[<>&]/.test(next) || ch === ">" && next === "|")) i++;
-        if (ch === "&" && text[i + 1] === ">") i++;
-        continue;
-      }
-      if (!quote && /[;&|()\n]/.test(ch)) { split(); continue; }
-      if (!quote && /\s/.test(ch)) { push(); continue; }
-      if ((quote !== "'" && ch === "$") || (!quote && /[*?[\]~]/.test(ch))) dynamic = true;
-      value += ch; started = true;
-    }
-    if (!quote) split();
-    return result;
-  }
-  function visit(input, depth) {
-    if (depth > 8) return;
-    const batches = Array.isArray(input)
-      ? input.every((value) => typeof value === "string") ? [input.map((value) => ({ value }))] : []
-      : typeof input === "string" ? segments(input) : [];
-    for (const raw of batches) {
-      const batch = [];
-      let malformed = false;
-      for (let i = 0; i < raw.length; i++) {
-        if (!raw[i].redirect) batch.push(raw[i]);
-        else if (!raw[i + 1] || raw[++i].redirect) { malformed = true; break; }
-      }
-      if (malformed) continue;
-      let start = 0;
-      while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(batch[start]?.value ?? "")) start++;
-      const [bin, verb, ...args] = batch.slice(start);
-      if (!bin || bin.dynamic) continue;
-      const name = bin.value.split("/").pop();
-      if (/^(?:bash|sh|zsh)$/.test(name)) {
-        for (let i = 1; i < batch.length - start; i++) {
-          const option = batch[start + i].value;
-          if (!/^-[a-zA-Z]+$/.test(option)) break;
-          if (option.includes("c")) { visit(batch[start + i + 1]?.value, depth + 1); break; }
-        }
-        continue;
-      }
-      if (name !== "hc" || verb?.value !== "send" || verb.dynamic) continue;
-      const positional = [];
-      let options = true, valid = true;
-      for (let i = 0; i < args.length; i++) {
-        const arg = args[i], word = arg.value;
-        if (options && word === "--") { options = false; continue; }
-        if (options && (word === "-h" || word === "--help")) { valid = false; break; }
-        if (options && ["--wait", "--force", "--json"].includes(word)) continue;
-        if (options && /^--(?:timeout|if)=.+/.test(word)) continue;
-        if (options && (word === "--timeout" || word === "--if")) {
-          if (!args[++i]?.value || args[i].value.startsWith("-")) { valid = false; break; }
-          continue;
-        }
-        if (options && word.startsWith("-")) { valid = false; break; }
-        positional.push(arg);
-      }
-      const [target, text] = positional;
-      const to = target?.value;
-      if (valid && positional.length === 2 && !target.dynamic && text.value.trim()
-        && to.trim() === to && to && to !== self && to !== "." && to !== ".."
-        && !/[\u0000-\u001f\u007f]/.test(to)) targets.add(to);
+// Only ONE literal command. A shell's exit code does not attest to any individual
+// command inside a list, pipeline, substitution, redirection or background job.
+function literalArgv(command) {
+  if (Array.isArray(command)) return command.every((arg) => typeof arg === "string") ? command : [];
+  if (typeof command !== "string") return [];
+  // A Windows provider may use cmd or PowerShell. Trust only their common literal subset.
+  if (process.platform === "win32" && !/^[\w.:\-/= \t"]+$/.test(command)) return [];
+  const words = [], token = /[ \t]+|[a-zA-Z0-9_./:=,+%@-]+|'([^']*)'|"([^"$`\\!]*)"/gy;
+  let word = "", started = false;
+  for (let i = 0; i < command.length;) {
+    const m = token.exec(command);
+    if (!m) return [];
+    i = token.lastIndex;
+    if (/^[ \t]/.test(m[0])) {
+      if (started) words.push(word);
+      word = ""; started = false;
+    } else {
+      word += m[1] ?? m[2] ?? m[0]; started = true;
     }
   }
-  visit(command, 0);
-  return [...targets];
+  if (started) words.push(word);
+  return words;
+}
+
+// Native argv, not shell text. Unknown flags (including help) cannot establish a delivery.
+export function sendIntent(args) {
+  let i = args[0] === "--json" ? 1 : 0;
+  if (args[i++] !== "send") return null;
+  const positional = [];
+  let options = true, wait = false;
+  for (; i < args.length; i++) {
+    const arg = args[i];
+    if (options && arg === "--") { options = false; continue; }
+    if (options && arg.startsWith("-")) {
+      if (arg === "--wait") wait = true;
+      else if (arg === "--if" || arg === "--timeout") {
+        if (!args[++i] || args[i].startsWith("-")) return null;
+      } else if (arg !== "--force" && arg !== "--json" && !/^--(?:if|timeout)=.+$/.test(arg)) return null;
+    } else positional.push(arg);
+  }
+  const [to, text] = positional;
+  return positional.length === 2 && to && to === to.trim() && to.length <= 256
+    && !/[\x00-\x1f\x7f]/.test(to) && text.trim() ? { to, wait } : null;
+}
+
+// Native terminal addresses are immutable; names can be reassigned to another terminal.
+export function isAddress(s) {
+  return typeof s === "string" && s.length <= 256
+    && /^(?:(?!\.{1,2}\/)[\w.-]+\/)?t[1-9][0-9bcdfghjkmnpqrstvwxyz]*$/.test(s);
+}
+
+export function deliverySender() {
+  const { HC_TERMINAL_ID: from, HC_TERMINAL_SOCKET, HC_SOCKET } = process.env;
+  if (HC_TERMINAL_SOCKET && HC_SOCKET && HC_TERMINAL_SOCKET !== HC_SOCKET) return null;
+  return isAddress(from) ? from : null;
 }
 
 function readFlagValue(flag) {
@@ -157,7 +113,13 @@ function finish() {
 }
 
 function appHome() {
-  return process.env.HERDR_APP_HOME || join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "herdr-app");
+  if (process.env.HERDR_APP_HOME) return process.env.HERDR_APP_HOME;
+  const legacy = join(homedir(), ".config", "herdr-app");
+  if (process.platform === "win32" && process.env.APPDATA) {
+    const roaming = join(process.env.APPDATA, "herdr-app");
+    return existsSync(roaming) || !existsSync(legacy) ? roaming : legacy;
+  }
+  return process.env.XDG_CONFIG_HOME ? join(process.env.XDG_CONFIG_HOME, "herdr-app") : legacy;
 }
 
 function safeId(raw) {
@@ -167,24 +129,55 @@ function safeId(raw) {
   return id === "." || id === ".." ? "" : id;
 }
 
-function recordTalk(event, from, now) {
-  if (!SHELL_TOOL_NAMES.has(event.tool_name)) return;
-  // Preserve a machine-qualified sender in the record but never use a slash in the directory.
-  const parts = from.split("/");
-  if (from.length > 256 || parts.length > 2
-    || parts.some((s) => !/^[A-Za-z0-9._-]+$/.test(s) || s === "." || s === "..")) return;
-  const input = parseMaybeJson(event.tool_input);
-  const command = input?.command ?? input?.cmd ?? event.command ?? event.cmd;
-  const targets = parseHcSendTargets(command, from);
+export function recordDelivery(from, to, at, now = Date.now()) {
+  if (!isAddress(from) || !isAddress(to) || from === to || !Number.isSafeInteger(at)
+    || at < 0 || at > now || now - at >= 30_000) return;
   const dir = join(appHome(), "herdrmon-talk", encodeURIComponent(from));
   if (existsSync(dir)) for (const name of readdirSync(dir)) {
     if (!name.endsWith(".json")) continue;
     const file = join(dir, name), record = readJson(file);
     if (record?.kind === "talk" && now - record.at > TALK_KEEP_MS) rmSync(file, { force: true });
   }
-  for (const to of targets) if (to.length <= 256) {
-    writeJsonAtomic(join(dir, `${now}-${randomUUID()}.json`), { kind: "talk", version: 1, from, to, at: now });
+  writeJsonAtomic(join(dir, `${at}-${randomUUID()}.json`), { kind: "talk", version: 2, from, to, at });
+}
+
+function unsuccessful(output) {
+  return output && (output.error || output.is_error || output.isError || output.success === false
+    || output.interrupted || output.cancelled || output.timed_out || output.signal
+    || output.isAsync || output.background || output.isBackground || output.backgroundTaskId || output.background_task_id
+    || output.status && !["completed", "success", "done"].includes(output.status));
+}
+
+function nativeReceipt(raw) {
+  const r = parseMaybeJson(raw);
+  return r && !r.error && r.wait == null && (r.status === null || typeof r.status === "string")
+    && Number.isSafeInteger(r.turn) && r.turn >= 0
+    && (r.started === null || typeof r.started === "boolean");
+}
+
+function recordHookDelivery(event, agent, now) {
+  const from = deliverySender();
+  if (!from || !SHELL_TOOL_NAMES.has(event.tool_name) || event.tool_target_is_remote || unsuccessful(event)) return;
+  const input = parseMaybeJson(event.tool_input);
+  if (!input || input.run_in_background || input.background || input.is_background || input.block_until_ms === 0
+    || input.env || input.shell) return;
+  const [bin, ...args] = literalArgv(input.command ?? input.cmd);
+  if (!bin || /^[A-Za-z_]\w*=/.test(bin) || !["hc", "hc.exe"].includes(basename(bin))) return;
+  const send = sendIntent(args);
+  // A post hook has no send timestamp for --wait and cannot pin a reusable name after the fact.
+  if (!send || send.wait || !isAddress(send.to)) return;
+  const raw = event.tool_output ?? event.tool_response;
+  // Codex Bash can supply just the command's output string, not an exit-code envelope.
+  // In that case only hc's own structured SendResult is evidence. Never store that output.
+  if (typeof raw === "string" && agent !== "cursor") {
+    if (!nativeReceipt(raw)) return;
+  } else {
+    const out = parseMaybeJson(raw);
+    if (!out || unsuccessful(out) || out.session_id != null || out.stderr) return;
+    const codes = [out.exitCode, out.exit_code].filter((c) => c !== undefined);
+    if (codes.length ? !codes.every((c) => c === 0) : !nativeReceipt(out.stdout)) return;
   }
+  recordDelivery(from, send.to, now);
 }
 
 function readJson(path) {
@@ -442,14 +435,14 @@ export async function runSubagentsHook() {
   try {
     const raw = await readStdin();
     const event = raw.trim() ? JSON.parse(raw) : null;
-    if (event && typeof event === "object") handleEvent(event, terminalId, terminal);
+    if (event && typeof event === "object") handleEvent(event, terminalId);
   } catch {
     // Never block agent hooks on state write failures or malformed input.
   }
   finish();
 }
 
-function handleEvent(event, terminalId, terminal) {
+function handleEvent(event, terminalId) {
   const termDir = join(appHome(), "herdrmon-subagents", terminalId);
   const hookRaw = String(event.hook_event_name || "");
   const hookName = normalizeEventName(hookRaw);
@@ -539,7 +532,6 @@ function handleEvent(event, terminalId, terminal) {
       writeJsonAtomic(file, record);
     }
   } else if (hookName === "preToolUse") {
-    try { recordTalk(event, terminal, now); } catch { /* independent of subagent bookkeeping */ }
     const childInfo = parseSubagentTranscriptPath(event.transcript_path);
     if (SPAWN_TOOL_NAMES.has(event.tool_name)) {
       const input = parseMaybeJson(event.tool_input) || {};
@@ -583,6 +575,9 @@ function handleEvent(event, terminalId, terminal) {
       }
     }
   } else if (hookName === "postToolUse" || hookName === "postToolUseFailure") {
+    if (hookName === "postToolUse") {
+      try { recordHookDelivery(event, agentKey, now); } catch { /* never affect subagent bookkeeping */ }
+    }
     const childInfo = parseSubagentTranscriptPath(event.transcript_path);
     if (SPAWN_TOOL_NAMES.has(event.tool_name)) {
       const subId = safeId(event.tool_use_id);

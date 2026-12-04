@@ -32,6 +32,9 @@ use `person.address` and `subParent`, not a generated sprite ID.
 
 Agent entries keep `rawStatus` from Herdr alongside the acknowledged `status` used for map and
 sidebar indicators. Dialogue snapshots use `rawStatus` when a blocked prompt needs `hc send --force`.
+World also uses it for task completion: acknowledging a blocked prompt is not a level-up or
+recall. The roster still includes recalled Pokémon for TEAM, levels and inspector actions.
+Children have their own field lifecycles; a hook `finishedAt` is terminal even on an error.
 
 ## Levels & Evolutions
 
@@ -58,7 +61,9 @@ sidebar indicators. Dialogue snapshots use `rawStatus` when a blocked prompt nee
   SID from the key and per-install salt.
 - A new PID takes one additional `next16()` draw for its `ball`, before Bar processes wild encounters.
   `ballOf()` reads it for standalone, nested and KO Pokémon; old entries derive it from their
-  key and PID without sharing the shininess calculation or advancing RNG.
+  key and PID without sharing the shininess calculation or advancing RNG. This is the first
+  field appearance's ball. `balls.js` mixes a returning actor's identity and appearance generation
+  for subsequent weighted draws; these never advance Bar's RNG or change the Pokémon's PID.
 - `shinyOf()` recomputes `(tid ^ sid ^ pidHi ^ pidLo) < shinyThreshold(odds)` without rerolling.
   Missing `herdrmon.shinyOdds` uses `1/128` (threshold `512`); Emerald uses `1/8192`
   (threshold `8`). Explicit `0` hides shinies but still records PIDs, and `1` makes all PID rolls

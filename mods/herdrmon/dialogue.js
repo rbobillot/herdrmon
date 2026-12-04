@@ -8,7 +8,7 @@ export const GREETING_TEXT = "Hello! What can I do for you?";
 export const GREET_MS = 6000;
 export const GREET_PENDING_MS = 6000;
 export const GREET_MAX_KNOWN = 512;
-export const GREET_WATCH_MAX = 10;
+export const GREET_WATCH_MAX = 14; // Covers the 6 s welcome at 250 ms, then 450 ms per read.
 const TALK_INTENT_MS = 6000;
 
 export function machineOfAddress(address) {
