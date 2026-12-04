@@ -290,8 +290,9 @@ function roleWithStubs(name, globals) {
   });
 }
 
-test("visiting another town does not release a still-rostered recalled Pokémon from its ball", () => {
+test("open sessions stay out between turns and visits, including v0.21.1 task-based recalls", () => {
   let state = Balls.createBallState(), now = 0;
+  state.ledger = { v: 1, entries: { "t:host": { status: "recalled", gen: 3, ball: "master" } } };
   const town = (scope, address, status) => {
     const id = Balls.monBallId(address);
     state = Balls.trackBallActors(state, { scope, surface: scope, enabled: true, ready: new Set([""]), now: ++now,
@@ -299,11 +300,14 @@ test("visiting another town does not release a still-rostered recalled Pokémon 
     return Balls.ballIsHidden(state, id);
   };
   assert.equal(town("rustboro", "host", "working"), false);
-  assert.equal(town("rustboro", "host", "idle"), true);
+  assert.equal(town("rustboro", "host", "idle"), false);
+  assert.equal(town("rustboro", "host", "done"), false);
   assert.equal(town("petalburg", "peer", "idle"), false);
-  assert.equal(town("rustboro", "host", "idle"), true, "same appearance; changing space is not a restart");
+  assert.equal(town("rustboro", "host", "idle"), false);
   town("rustboro", "host", "blocked");
-  assert.equal(state.fx.get("mon:host")?.kind, "in", "an active prompt must reappear even if the working transition was missed");
+  assert.equal(state.fx.size, 0);
+  assert.equal(state.prev.get("mon:host").gen, 3);
+  assert.equal(state.prev.get("mon:host").ball, "master");
 });
 
 test("the 16-bit ball draw covers all weighted non-Safari balls, with a 1/4096 Master Ball", () => {
@@ -510,30 +514,44 @@ test("readiness baselines each machine independently and disables both FX maps w
   assert.equal(s.fx.has("mon:dev/new"), false, "disconnect cancels in-progress ghost");
   s = atBall(s, [local], spots, 5, { enabled: false });
   assert.equal(s.fx.size + s.pending.size + s.prev.size, 0);
-  assert.equal(s.field.get("mon:local").status, "idle");
+  assert.equal(s.field.get("mon:local").status, "present");
 });
 
 test("cast propagates persisted balls to agents, KO, terminal children, and hook actors", () => {
   const source = runtimeSource("model.js").replace(/^import [\s\S]*?;\n/gm, "").replace(/^export /gm, "");
+  const startingPane = { pane: "p2", terminal: "starting", tab: "tab", program: { key: "cursor" } };
+  let startingReport = false;
   const cast = runInNewContext(`${source}\ncast`, {
     ...Evo, checking: () => false, animPref: () => true,
-    agents: () => [{ address: "root", status: "idle", space: "s1", tab: "tab", program: { key: "cursor" } }],
-    panes: () => [{ terminal: "ko", tab: "tab" }], shared: () => null,
+    agents: () => [{ address: "root", status: "idle", space: "s1", tab: "tab", program: { key: "cursor" } },
+      ...(startingReport ? [{ address: "starting", pane: "p2", status: "working", space: "s1", tab: "tab", program: startingPane.program }] : [])],
+    panes: () => [{ terminal: "ko", tab: "tab" }, startingPane], shared: () => null,
     pick: (items) => items[0], shinyOddsOf, shinyOf, ballOf, agentRollKey, spaceKeyOf, mergeParentSubagents,
     createBlockedSeenTracker: () => ({ sync() {}, effectiveAgentStatus: (agent) => agent.status }),
     subagentsStore: { forTerminal: () => [{ id: "job", parentTerminal: "root", status: "working" }] },
     monLabel: (s) => s,
   });
-  const roster = cast({ partners: { cursor: ["treecko"] }, trainers: ["may"], townsfolk: ["boy_1"], jobs: [], party: ["treecko"] }, {
-    spaceList: [{ id: "s1", tabs: [{ id: "tab" }] }],
-    terminalList: [{ address: "root" }, { address: "t2", parent: "root" }, { address: "ko", labels: { "revive.agent": "cursor" } }],
+  const read = () => cast({ partners: { cursor: ["treecko"] }, trainers: ["may"], townsfolk: ["boy_1"], jobs: [], party: ["treecko"] }, {
+    spaceList: [{ id: "s1", tabs: [{ id: "tab", settled: true }] }],
+    terminalList: [{ address: "root" }, { address: "t2", parent: "root", state: "finished" }, { address: "ko", labels: { "revive.agent": "cursor" } },
+      { address: "starting", state: "live", foreground: { argv: ["cursor-agent"] } }],
     rolls: readRolls({ entries: { "a:root": { ball: "master" }, "a:t2": { ball: "net" },
       "h:root:job": { ball: "premier" }, "a:ko": { ball: "ultra" } } }),
   });
+  const roster = read();
   assert.equal(roster[0].ball, "master");
+  assert.ok(roster[0].tabSettled && roster[0].subs[0].tabSettled && roster[0].subs[0].exited);
   assert.equal(roster[0].subs[0].ball, "net");
   assert.equal(roster[0].subs[1].ball, "premier");
-  assert.equal(roster[1].ko.ball, "ultra");
+  assert.equal(roster.find((p) => p.address === "ko").ko.ball, "ultra");
+  assert.equal(roster.find((p) => p.address === "starting").kind, "agent");
+  startingReport = true;
+  assert.equal(read().filter((p) => p.address === "starting").length, 1);
+  startingReport = false;
+  startingPane.program = { key: "shell", shell: true };
+  const returned = read().find((p) => p.address === "starting");
+  assert.equal(returned.kind, "shell");
+  assert.equal(returned.ko, null, "exiting or suspending a working program isn't evidence of a crash");
 });
 
 test("actual cast keeps canonical combat identity, validated display names and terminal-scoped cancellation", () => {
@@ -959,7 +977,7 @@ test("World observes a parallel crossing before the level write and drives sprit
   f.render(expiry);
   assert.equal(f.nodes.has("hm-dialogue"), false);
   assert.deepEqual(f.nodes.get("hm-t1-pi").kids, ["combusken", true]);
-  assert.ok(f.nodes.has("test-ball-out-mon:t2"), "the still-idle sibling recalls after its evolution");
+  assert.ok(f.nodes.has("hm-t2-pi") && !f.nodes.has("test-ball-out-mon:t2"), "the idle sibling stays out after evolution");
   f.render(expiry + Balls.BALL_OUT_MS);
   assert.equal(f.world.animTimer, null);
 });

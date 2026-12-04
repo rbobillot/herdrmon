@@ -199,6 +199,7 @@ export function mergeParentSubagents(parent, terminalChildren = [], hookRecords 
   ballFor = () => null,
   sceneLabels,
   paneByTerminal = {},
+  tabs = {},
 } = {}) {
   const subs = [];
   const seen = new Set();
@@ -219,6 +220,8 @@ export function mergeParentSubagents(parent, terminalChildren = [], hookRecords 
       parent: parent.address,
       rollKey, spaceKey: parent.spaceKey ?? null, ball: ballFor(rollKey),
       pane: pane?.pane ?? null,
+      tabSettled: pane ? tabs[pane.tab]?.settled === true : parent.tabSettled === true,
+      exited: t.state === "finished",
       status: t.status ?? "idle",
       species: pickSpecies(addr),
       shiny: isShiny(addr, "terminal", rollKey, parent.spaceKey),
@@ -258,6 +261,8 @@ export function mergeParentSubagents(parent, terminalChildren = [], hookRecords 
       parent: parent.address,
       rollKey, spaceKey: parent.spaceKey ?? null, ball: ballFor(rollKey),
       pane: null,
+      tabSettled: parent.tabSettled === true,
+      background: rec.background === true,
       status,
       species: pickSpecies(subId),
       shiny: isShiny(subId, "hook", rollKey, parent.spaceKey),

@@ -554,8 +554,11 @@ export default class Sanctuary {
     const allSpaces = this.demo ? demoSpaces(X).all : spaces();
     const termList = this.demo ? [] : terminals();
     const now = Date.now(), rolls = this.demo ? null : readRolls(shared(ROLLS_KEY));
-    const nested = new Set(termList.filter((terminal) => terminal.parent).map((terminal) => terminal.address));
-    const fullHerd = cast(X, { demo: this.demo, spaceList: allSpaces, terminalList: termList, rolls, now })
+    const roster = cast(X, { demo: this.demo, spaceList: allSpaces, terminalList: termList, rolls, now });
+    // A kept child can outlive its parent. Suppress its standalone row only
+    // when the parent actually represents it in this cast.
+    const nested = new Set(roster.flatMap((p) => (p.subs ?? []).filter((s) => s.kind === "terminal").map((s) => s.address)));
+    const fullHerd = roster
       .filter((person) => (person.kind === "agent" && !nested.has(person.address)) || (person.kind === "shell" && person.ko))
       .map((person) => {
         const space = allSpaces.find((item) => item.id === person.space);

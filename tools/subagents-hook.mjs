@@ -607,6 +607,7 @@ function handleEvent(event, terminalId) {
           conversationId: conversationId || prev?.conversationId || "",
           childConversationId: agentId || prev?.childConversationId || "",
           transcriptPath: derivedPath || prev?.transcriptPath || null,
+          background: stillBackground,
           status: stillBackground ? "working" : (hookName === "postToolUseFailure" ? "error" : "done"),
           updatedAt: now,
           finishedAt: stillBackground ? null : now,
@@ -657,7 +658,8 @@ function handleEvent(event, terminalId) {
         if (!name.endsWith(".json")) continue;
         const file = join(termDir, name);
         const rec = readJson(file);
-        if (!rec || rec.status !== "working") continue;
+        // A parent turn can end while an asynchronous child keeps running.
+        if (!rec || rec.status !== "working" || rec.background === true) continue;
         if (conversationId && rec.conversationId && rec.conversationId !== conversationId) continue;
         writeJsonAtomic(file, {
           ...rec,

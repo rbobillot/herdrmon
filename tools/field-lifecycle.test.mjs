@@ -110,7 +110,7 @@ function fieldFixture({ demo = false, check = false } = {}) {
   } };
 }
 
-test("World recalls the old visible spot once, keeps working children and cancels a recall on resume", () => {
+test("turns keep their partners on the field; background, return and exit animate once at the drawn spot", () => {
   const f = fieldFixture(), world = f.make("world");
   const sub = person("child", { kind: "terminal", subagentId: "child" });
   const hook = person("a:hook", { kind: "hook", subagentId: "hook" });
@@ -125,10 +125,14 @@ test("World recalls the old visible spot once, keeps working children and cancel
   f.state.cast = [root, peer];
   f.render(world, 102);
   world.selectedSub = { parent: "a", address: "a:hook" };
-  const done = { ...root, x: 9, status: "idle", subs: [sub, { ...hook, status: "blocked", finishedAt: 103 }] };
+  const done = { ...root, status: "idle", subs: [{ ...sub, status: "done" }, { ...hook, status: "blocked", finishedAt: 103 }] };
   f.state.cast = [done, peer];
   f.render(world, 103);
-  assert.ok(f.paint("#F83018") && f.has("hm-ball-mon:a-sheet") && f.has("hm-ball-sub:a:a:hook-sheet"));
+  assert.ok(f.has("hm-a-p") && f.has("hm-a-s0") && f.has("hm-ix-link-0"));
+  assert.ok(!f.has("hm-ball-mon:a-sheet") && f.has("hm-ball-sub:a:a:hook-sheet") && !f.has("hm-sub-bubble-hook"));
+  f.state.cast = [{ ...done, tabSettled: true, x: 9 }, peer];
+  f.render(world, 104);
+  assert.ok(f.paint("#F83018") && f.has("hm-ball-mon:a-sheet"));
   assert.equal(world.ballState.fx.get("mon:a").spot.x, 2, "recall is at the previous sprite, not the reallocated tile");
   assert.ok(!f.has("hm-a-p") && !f.has("hm-a-s1") && !f.has("hm-sub-bubble-hook") && !f.has("hm-a-emote"));
   assert.ok(f.has("hm-a-s0") && f.has("hm-b-p") && !f.has("hm-ix-link-0"));
@@ -146,7 +150,7 @@ test("World recalls the old visible spot once, keeps working children and cancel
   assert.ok(f.has("hm-ball-sub:a:child-sheet") && !f.has("hm-a-s0"), "an exited terminal child is recalled");
 });
 
-test("World, scripted Gym and Sanctuary share settled presence with motion off, including recreated views", () => {
+test("World, Gym and Sanctuary keep open partners across task turns and respect explicit backgrounding", () => {
   const f = fieldFixture(), world = f.make("world"), sanctuary = f.make("sanctuary");
   const sub = person("kid", { kind: "terminal", subagentId: "kid" }), root = person("a", { subs: [sub] });
   const idle = person("b", { status: "idle" });
@@ -155,29 +159,32 @@ test("World, scripted Gym and Sanctuary share settled presence with motion off, 
   f.render(world);
   f.state.cast = [{ ...root, status: "idle" }, idle];
   f.render(world, 101);
-  assert.ok(!f.has("hm-a-p") && !f.has("hm-ball-mon:a-sheet") && f.has("hm-a-s0") && f.has("hm-b-p"));
+  assert.ok(f.has("hm-a-p") && !f.has("hm-ball-mon:a-sheet") && f.has("hm-a-s0") && f.has("hm-b-p"));
   f.state.anim = true;
   f.render(sanctuary, 102);
-  assert.ok(!f.has("hm-sanc-a-mon") && !f.has("hm-sanc-bubble-a") && !f.has("hm-sanc-ball-mon:a-sheet"));
+  assert.ok(f.has("hm-sanc-a-mon") && !f.has("hm-sanc-ball-mon:a-sheet"));
   assert.ok(f.has("hm-sanc-a-sub-0") && f.has("hm-sanc-b-mon"));
   f.sharedState.set("herdrmon.sanctuaryFilter", "working");
   f.render(sanctuary, 103);
   f.sharedState.delete("herdrmon.sanctuaryFilter");
   f.render(sanctuary, 104);
-  assert.ok(!f.has("hm-sanc-a-mon") && !f.has("hm-sanc-ball-mon:a-sheet"));
+  assert.ok(f.has("hm-sanc-a-mon") && !f.has("hm-sanc-ball-mon:a-sheet"));
   f.state.cast = [{ ...root, status: "idle", labels: { "herdrmon.scene": "gym" } }, idle];
   const next = f.make("world");
   f.render(next, 200);
   f.scene(next, 500);
-  assert.ok(f.has("gym-leader") && f.has("sub-kid") && !f.has("focused-partner"));
+  assert.ok(f.has("gym-leader") && f.has("sub-kid") && f.has("focused-partner"));
   f.state.cast = [{ ...f.state.cast[0], status: "working" }, idle];
   f.render(next, 501);
-  assert.ok(f.has("hm-ball-mon:a-sheet") && !f.has("focused-partner") && f.has("sub-kid"));
+  assert.ok(!f.has("hm-ball-mon:a-sheet") && f.has("focused-partner") && f.has("sub-kid"));
   f.render(next, 1002);
   assert.ok(f.has("focused-partner") && !f.has("hm-ball-mon:a-sheet"));
   f.render(sanctuary, 1002);
   f.state.cast = [{ ...f.state.cast[0], status: "done" }, idle];
   f.render(sanctuary, 1003);
+  assert.ok(f.has("hm-sanc-a-mon") && !f.has("hm-sanc-ball-mon:a-sheet"));
+  f.state.cast = [{ ...f.state.cast[0], tabSettled: true }, idle];
+  f.render(sanctuary, 1004);
   assert.ok(f.paint("#F83018") && f.has("hm-sanc-ball-mon:a-sheet") && !f.has("hm-sanc-a-mon"));
 });
 
@@ -186,7 +193,7 @@ test("static demo resolves done without FX, and check never subscribes or writes
     const f = fieldFixture({ demo: true }), view = f.make(name);
     f.state.cast = [person("a", { status: "done", subs: [person("kid", { kind: "hook" })] })];
     f.render(view);
-    assert.ok(!f.paint("#F83018") && !f.has(name === "world" ? "hm-a-p" : "hm-sanc-a-mon"));
+    assert.ok(!f.paint("#F83018") && f.has(name === "world" ? "hm-a-p" : "hm-sanc-a-mon"));
     assert.ok(f.has(name === "world" ? "hm-a-s0" : "hm-sanc-a-sub-0"));
     assert.equal(f.sharedState.size, 0);
     const check = fieldFixture({ check: true }), checkView = check.make(name);
@@ -196,12 +203,12 @@ test("static demo resolves done without FX, and check never subscribes or writes
   }
 });
 
-test("a reconnect retains a recalled remote actor without replay; a genuine task advances one generation", () => {
+test("reconnection baselines a backgrounded remote actor; foregrounding advances one generation", () => {
   const f = fieldFixture(), world = f.make("world");
   const remote = person("remote/worker");
   f.state.cast = [remote];
   f.render(world);
-  f.state.cast = [{ ...remote, status: "done" }];
+  f.state.cast = [{ ...remote, status: "done", tabSettled: true }];
   f.render(world, 101);
   assert.ok(f.has("hm-ball-mon:remote/worker-sheet") && !f.has("hm-remote/worker-p"));
   f.state.ready = false;
@@ -209,7 +216,7 @@ test("a reconnect retains a recalled remote actor without replay; a genuine task
   f.render(world, 120);
   assert.ok(!f.has("hm-ball-mon:remote/worker-sheet"));
   f.state.ready = true;
-  f.state.cast = [{ ...remote, status: "idle" }];
+  f.state.cast = [{ ...remote, status: "idle", tabSettled: true }];
   f.render(world, 130);
   assert.ok(!f.has("hm-ball-mon:remote/worker-sheet") && !f.has("hm-remote/worker-p"));
   f.state.cast = [remote];
@@ -242,9 +249,62 @@ test("a stale Sanctuary hook snapshot cannot revive a finished child or replay i
   assert.equal(sanctuary.ballState.fx.get(key).kind, "in");
   show(done);
   f.render(world, 202);
-  assert.equal(world.ballState.field.get(key).status, "working");
+  assert.equal(world.ballState.field.get(key).status, "present");
   assert.equal(world.ballState.fx.get(key).kind, "in");
   assert.equal(world.ballState.field.get(key).gen, 1);
+});
+
+test("background is independent of task activity, tab focus and a hook's reporting delay", () => {
+  const f = fieldFixture(), w = f.make("world"), s = f.make("sanctuary");
+  const hook = person("a:h", { kind: "hook", status: "working", updatedAt: 50 });
+  const show = (child) => { f.state.cast = [person("a", { subs: [child] }), person("b")]; };
+  const id = "sub:a:a:h";
+  show(hook);
+  f.render(w);
+  f.render(s);
+  f.state.focus = "b";
+  f.render(w, 105);
+  assert.ok(f.has("hm-a-p") && f.has("hm-a-s0") && !w.ballState.fx.size);
+  show({ ...hook, background: true, updatedAt: 110 });
+  f.render(w, 110);
+  assert.equal(w.ballState.fx.get(id).kind, "out");
+  show(hook);
+  f.render(s, 111);
+  assert.ok(!f.has("hm-sanc-a-sub-0"));
+  show({ ...hook, background: true, updatedAt: 112, finishedAt: 112, status: "done" });
+  f.render(w, 112);
+  assert.equal(w.ballState.fx.get(id).at, 110, "finishing in the background is not a second recall");
+  show({ ...hook, updatedAt: 113 });
+  f.render(w, 113);
+  assert.equal(w.ballState.fx.get(id).kind, "in");
+});
+
+test("a terminal child is visible without a pane from birth; explicitly parking a kept child recalls it", () => {
+  const f = fieldFixture(), w = f.make("world");
+  const child = person("kid", { kind: "terminal", pane: null, status: "idle" });
+  const id = "sub:a:kid";
+  const show = (sub) => { f.state.cast = [person("a", { subs: [sub] })]; };
+  show(child);
+  f.render(w);
+  assert.ok(f.has("hm-a-s0"));
+  show({ ...child, pane: "p1", status: "done" });
+  f.render(w, 101);
+  assert.ok(f.has("hm-a-s0") && !w.ballState.fx.size);
+  show(child);
+  f.render(w, 102);
+  assert.equal(w.ballState.fx.get(id).kind, "out");
+  f.render(w, 605);
+  assert.ok(!f.has("hm-a-s0") && !w.ballState.fx.size);
+  show({ ...child, pane: "p2" });
+  f.render(w, 606);
+  assert.equal(w.ballState.fx.get(id).kind, "in");
+  f.render(w, 1110);
+  show({ ...child, pane: "p2", exited: true });
+  f.render(w, 1111);
+  assert.equal(w.ballState.fx.get(id).kind, "out");
+  f.state.cast = [person("a")];
+  f.render(w, 1112);
+  assert.equal(w.ballState.fx.get(id).at, 1111);
 });
 
 test("same-column partners visibly stagger toward one another; expiring the newer edge restores normal placement", () => {

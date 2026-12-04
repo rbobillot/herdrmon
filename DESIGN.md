@@ -16,7 +16,7 @@ level each.** No Herdr concept gets two meanings, so new features always know wh
 | plain shell | townsperson, dressed for what runs in it | hiker = build, scientist = tests, artist = editor, fisherman = logs, sailor = docker/ssh, nurse = any `doctor`; flies in/out via Gen 3 Fly, faces Brendan/May when visited, and shows head-level job bubbles (`...` working, green `✓` success, `!` failure, none when idle) |
 | explicit terminal activity / scene label | route or building scene | `terminals()[].labels` (`herdrmon.activity` / `herdrmon.scene`) selects one of the baked Route 117, Gym, Center, Rest House, Lab, Mart, Arena, or Sootopolis maps without changing the space→town assignment |
 | Files / Changes utility | BAG / POKéNAV | one hidden side panel remembered per space; both are Herdr's keep-alive mods, with default-off top-bar shortcuts that can be enabled independently |
-| settled tab (`tab.settle`) | Pokémon in Bill's PC box (future) | put away, still alive |
+| settled tab (`tab.settle`) | partner recalled into its Poké Ball | explicitly put away, still alive; merely looking at a different tab leaves its Pokémon out |
 | all agents together | the region's weather | see legendaries |
 
 ## Agent status → what the game already has for it

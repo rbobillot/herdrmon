@@ -3,10 +3,12 @@
 # running Herdr window, using the layout's demo cast instead of your real spaces and agents.
 #
 #   tools/screenshots.sh            write preview.png, docs/panels.png, docs/overworld.png, docs/rayquaza.png,
-#                                   docs/rayquaza.gif, docs/demo.gif, docs/scenes.gif,
+#                                   docs/rayquaza.gif, docs/demo.gif, docs/field-presence.gif, docs/scenes.gif,
 #                                   docs/sprites.png, docs/fly.png, docs/sanctuary.png,
 #                                   docs/emulator.png
 #   tools/screenshots.sh <dir>      write them into <dir> instead (to compare before replacing)
+#   node tools/field-demo.mjs [dir] refresh just the field chapter and full GIF offline,
+#                                   using the published walkthrough and local baked Emerald art
 #
 # What it does, and puts back afterwards:
 #   1. writes temporary Herdrmon-Demo layouts into the Herdr home: herdrmon with `demo: true` on
@@ -26,8 +28,9 @@
 #   5. closes that space, deletes the demo layouts, and restores your layout and space.
 #
 # Run the layout once first (tools/install.sh). Notes:
-#   - Don't try a second window with HERDR_APP_HOME for this: spaces live in the shared herdr-core,
-#     so it shows (and would close) your real spaces.
+#   - HERDR_APP_HOME alone doesn't isolate herdr-core spaces. For isolated GUI captures, launch
+#     the app and these commands with the same separate HC_SESSION and no inherited HC sockets.
+#     The offline field-demo command above doesn't require a running app at all.
 #   - Frame numbers and scripted weather are fixture-only props/state, not shared preferences.
 set -eu
 
@@ -301,7 +304,8 @@ if command -v magick >/dev/null 2>&1; then
     -delay 45 "$DEMO_DIR/08b-sootopolis-duel-a.png" "$DEMO_DIR/08b-sootopolis-duel-b.png" "$DEMO_DIR/08b-sootopolis-ray-a.png" "$DEMO_DIR/08b-sootopolis-ray-b.png" \
     -delay 140 "$DEMO_DIR/09-scene-gym.png" "$DEMO_DIR/09-scene-center.png" "$DEMO_DIR/09-scene-house.png" "$DEMO_DIR/09-scene-arena.png" "$DEMO_DIR/09-scene-legends.png" \
     -delay 18 "$FRAMES_DIR/f-02.png" "$FRAMES_DIR/f-04.png" "$FRAMES_DIR/f-06.png" "$FRAMES_DIR/f-08.png" "$FRAMES_DIR/f-10.png" "$FRAMES_DIR/f-12.png" "$FRAMES_DIR/f-14.png" "$FRAMES_DIR/f-16.png" \
-    -filter Point -resize 1280x720 -layers OptimizeFrame -layers OptimizeTransparency "$DEMO_GIF"
+    -filter Point -resize 1280x720 -layers OptimizeFrame -layers OptimizeTransparency "$DEMO_DIR/walkthrough.gif"
+  node "$REPO/tools/field-demo.mjs" "$(dirname "$DEMO_GIF")" "$DEMO_DIR/walkthrough.gif"
 else
   echo "warning: ImageMagick not found; PNGs were captured but GIFs were not regenerated" >&2
   herdr-app do herdrmon.capture_rayquaza:0.45 >/dev/null

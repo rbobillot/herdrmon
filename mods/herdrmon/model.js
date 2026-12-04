@@ -142,8 +142,6 @@ export function towns(X, list = spaces(), gitByWhere = null, paneList = null) {
 
 const _demoCastCache = {};
 const _demoSpacesCache = {};
-const _lastAgents = new Map();
-const _crashedFallback = new Map();
 const interruptedEvolutions = new Map();
 
 function stoppedPartner(partner, entry, level) {
@@ -176,6 +174,19 @@ export function cast(X, { space = null, demo = false, demoScene = null, spaceLis
   blockedSeen.sync(allAgents);
   for (const p of ps) paneById[p.pane] = p;
   for (const t of ts) termByAddr[t.address] = t;
+  // agents() requires a status report. A newly opened agent can already be
+  // the foreground program before its first turn. Don't infer this from an
+  // old launch argv or a terminal title after control returns to a shell.
+  const agentAddrs = new Set(allAgents.map((a) => a.address));
+  const starting = [];
+  for (const p of ps) {
+    if (!p.terminal || agentAddrs.has(p.terminal)) continue;
+    const t = termByAddr[p.terminal];
+    if (!t || t.state === "finished" || t.labels?.["revive.agent"] || !p.program || p.program.shell) continue;
+    if (!p.program.agent && !(t.foreground?.argv?.length && Object.hasOwn(X.partners, p.program.key))) continue;
+    agentAddrs.add(p.terminal);
+    starting.push({ ...p, address: p.terminal, space: tabSpace[p.tab]?.id, pane_name: p.name, status: "idle" });
+  }
   const rollState = rolls ?? readRolls(shared(ROLLS_KEY));
   now ??= Date.now();
   const live = !checking(), animated = live && animPref();
@@ -187,15 +198,9 @@ export function cast(X, { space = null, demo = false, demoScene = null, spaceLis
       if (now < evolutionExpiry(entry)) interruptedEvolutions.set(evolutionToken(entry), evolutionExpiry(entry));
     }
   }
-  for (const a of allAgents) {
-    _crashedFallback.delete(a.address);
-    _lastAgents.set(a.address, { status: a.status, program: a.program, app: a.app, at: now });
-  }
-  for (const addr of _lastAgents.keys()) if (!termByAddr[addr]) _lastAgents.delete(addr);
-  for (const addr of _crashedFallback.keys()) if (!termByAddr[addr]) _crashedFallback.delete(addr);
   const people = [];
 
-  for (const a of allAgents) {
+  for (const a of [...allAgents, ...starting]) {
     if (space && a.space !== space) continue;
     const level = lv[a.address] ?? START_LEVEL;
     const partner = displayPartner(partnerOf(X, a.program, a.app, level, ov), animated ? evolving[a.address] : null, stones[a.address], level, now);
@@ -204,6 +209,7 @@ export function cast(X, { space = null, demo = false, demoScene = null, spaceLis
     const rollKey = agentRollKey(a.address), spaceKey = spaceKeyOf(spaceById.get(a.space));
     people.push({
       kind: "agent", address: a.address, pane: a.pane, space: a.space, tab: a.tab,
+      tabSettled: tabs[a.tab]?.settled === true, exited: terminal?.state === "finished",
       rollKey, spaceKey, ball: ballOf(rollState, rollKey),
       tabNamed: Boolean(tabs[a.tab]?.named), tabName: label(tabs[a.tab], a.pane_name, a.title, pane?.cwd),
       paneName: a.pane_name ?? pane?.name ?? null, title: a.title || pane?.title || "", cwd: pane?.cwd ?? null,
@@ -222,40 +228,30 @@ export function cast(X, { space = null, demo = false, demoScene = null, spaceLis
       ballFor: (rollKey) => ballOf(rollState, rollKey),
       sceneLabels,
       paneByTerminal,
+      tabs,
     });
   }
   for (const p of ps) {
-    if (!p.terminal || p.status) continue; // agents are above; mod panes have no one
+    if (!p.terminal || p.status || agentAddrs.has(p.terminal)) continue;
     const s = tabSpace[p.tab];
     if (space && s?.id !== space) continue;
     const busy = p.program && !p.program.shell;
     const term = termByAddr[p.terminal];
     const shellBin = term?.agent || (Array.isArray(term?.argv) && term.argv[0] ? String(term.argv[0]).split("/").pop() : null) || null;
     const reviveAgent = !p.program?.agent ? (term?.labels?.["revive.agent"] || null) : null;
-    let fallback = !reviveAgent && !p.program?.agent ? (_crashedFallback.get(p.terminal) ?? null) : null;
-    if (!reviveAgent && !fallback && !busy) {
-      const prev = _lastAgents.get(p.terminal);
-      if (prev) {
-        _lastAgents.delete(p.terminal);
-        if (prev.status === "working" || prev.status === "blocked") {
-          fallback = { ...prev, crashedAt: now };
-          _crashedFallback.set(p.terminal, fallback);
-        }
-      }
-    }
+    // Exiting or suspending an agent can both return to a live shell. Only a
+    // core revive marker identifies a fainted partner rather than a recall.
     const koLevel = lv[p.terminal] ?? START_LEVEL;
     const koPartner = reviveAgent
       ? partnerOf(X, { key: reviveAgent }, reviveAgent, koLevel, ov)
-      : fallback
-        ? partnerOf(X, fallback.program, fallback.app, koLevel, ov)
-        : null;
+      : null;
     const rollKey = koPartner ? agentRollKey(p.terminal) : null;
     const ko = koPartner ? {
       ...stoppedPartner(koPartner, stones[p.terminal], koLevel),
       level: koLevel,
       rollKey, ball: ballOf(rollState, rollKey),
       shiny: !koPartner.customFile && shinyOf(rollState, rollKey, odds),
-      crashedAt: Number(term?.labels?.["revive.at"]) || fallback?.crashedAt || null,
+      crashedAt: Number(term?.labels?.["revive.at"]) || null,
     } : null;
     people.push({
       kind: "shell", address: p.terminal, pane: p.pane, space: s?.id, tab: p.tab,
