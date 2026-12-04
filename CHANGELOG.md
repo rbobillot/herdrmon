@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/rbobillot/herdrmon/compare/v0.20.0...v0.21.0) (2026-12-04)
+
+
+### Features
+
+* **emerald:** add RNG encounters, dialogue and overworld evolution ([#102](https://github.com/rbobillot/herdrmon/issues/102)) ([6bbb01d](https://github.com/rbobillot/herdrmon/commit/6bbb01d78efc03498205d4a04a766fa4e06dd8ce))
+
 ## [0.20.0](https://github.com/rbobillot/herdrmon/compare/v0.19.1...v0.20.0) (2026-12-03)
 
 
