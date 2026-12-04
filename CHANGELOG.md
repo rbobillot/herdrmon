@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.1](https://github.com/rbobillot/herdrmon/compare/v0.21.0...v0.21.1) (2026-12-04)
+
+
+### Fixes
+
+* **emerald:** stage fleet conversations and recall finished partners ([#104](https://github.com/rbobillot/herdrmon/issues/104)) ([3568e51](https://github.com/rbobillot/herdrmon/commit/3568e51ef46cd273143f02d8587da89698317f6f))
+
 ## [0.21.0](https://github.com/rbobillot/herdrmon/compare/v0.20.0...v0.21.0) (2026-12-04)
 
 
