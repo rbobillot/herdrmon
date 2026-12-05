@@ -1,12 +1,13 @@
 # Herdrmon
 
-A Pokémon Emerald layout for Herdr. You are Brendan or May; each coding agent is a Pokémon
-in a Hoenn town drawn tile by tile from the game's map data. Its program determines its species,
-and finishing a turn earns it a level without taking it off the field. The left column is the game's POKéMON party screen, the
-terminal sits in the game's text window frame, the top bar is the town's map-name sign with a
-soundtrack player, and the legendaries are the weather of your whole herd.
+A Pokémon Emerald layout for Herdr. Each space is a Hoenn town and each coding agent a Pokémon in
+it: it battles while it works, shows a ! when it needs you, and levels up and evolves as it finishes
+turns. You play Brendan or May, your team fills the party screen, and the terminal sits in the
+game's text window.
 
 ![Herdrmon](preview.png)
+
+[Watch the demo (2:50)](https://www.youtube.com/watch?v=BS7oXMYhpXI)
 
 ## What you see
 
