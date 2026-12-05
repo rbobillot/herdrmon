@@ -17,7 +17,7 @@ export const KEY_GROUPS = [
     label: "NAVIGATION & FOCUS",
     entries: [
       command("Town map (Fly)", "fly"),
-      command("Pokémon Sanctuary (all agents)", "sanctuary"),
+      command("Sanctuary or PC Boxes (all agents)", "sanctuary"),
       command("Tabs list", "tabs"),
       command("Next waiting agent", "blocked"),
       command("Quick reply popup", "reply"),

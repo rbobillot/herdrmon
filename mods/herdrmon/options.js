@@ -10,6 +10,7 @@ import { EVO_DEMO_KEY } from "./evolution.js";
 import { SOOTOPOLIS_DEMO_KEY } from "./demo-scenes.js";
 import { netEnabled } from "./git.js";
 import { PANEL_SHORTCUTS_KEY, PANEL_STYLES, PANEL_STYLE_KEY, readPanelShortcuts, readPanelStyle, setPanelShortcut } from "./panels.js";
+import { GLOBAL_VIEWS, GLOBAL_VIEW_KEY, normalizeGlobalView } from "./pc-model.js";
 import { shinyOdds } from "./model.js";
 import { AFTER_WORK_KEY } from "./rayquaza.js";
 import { RNG_REPORT_KEY, formatRngPosition, formatTrainerId, spaceKeyOf } from "./rolls.js";
@@ -183,6 +184,7 @@ export default class Options {
     ];
     const curPaneMode = paneMode();
     const panelStyle = readPanelStyle(shared(PANEL_STYLE_KEY));
+    const globalView = normalizeGlobalView(shared(GLOBAL_VIEW_KEY));
     const stepPanelStyle = () => {
       const i = PANEL_STYLES.findIndex(({ key }) => key === panelStyle);
       this.setPreference(PANEL_STYLE_KEY, PANEL_STYLES[(i + 1) % PANEL_STYLES.length].key);
@@ -358,6 +360,15 @@ export default class Options {
               }, { active: panelStyle === style.key, tip: style.tip }))),
             stepPanelStyle).tooltip("How the Files and Changes panels look: Classic, a Bag list, or a whole Bag screen"),
         ] : []),
+        separator(),
+        row("hm-opt-global-view", "Global view",
+          div().flex().items_center().gap(3)
+            .children(GLOBAL_VIEWS.map((view) => pill(`hm-opt-global-view-${view.key}`, view.label, (_e, cx) => {
+              cx.stop_propagation();
+              this.setPreference(GLOBAL_VIEW_KEY, view.key);
+            }, { active: globalView === view.key, tip: view.tip }))),
+          () => this.setPreference(GLOBAL_VIEW_KEY, globalView === "pc" ? "sanctuary" : "pc"))
+          .tooltip("What N working (ctrl-shift-v) opens: the Route 117 Sanctuary or the PC Boxes"),
         separator(),
         row("hm-opt-anim", "Animations",
           pill("hm-opt-anim-pill", pref ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); this.setPreference("herdrmon.animations", !pref); }, { active: pref }),

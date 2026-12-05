@@ -30,6 +30,8 @@ import { ROLLS_KEY, encounterPoolAt, readRolls, wildEncounter } from "./rolls.js
 import { FLIGHT_MS, SKY_FLIGHT_KEY, flightShiny, flightToShow, rayquazaMessage } from "./rayquaza.js";
 import { EMU_KEY } from "./emu.js";
 import { subagentsStore } from "./subagents.js";
+import { GLOBAL_VIEW_KEY, normalizeGlobalView } from "./pc-model.js";
+import { pcKey, renderPC } from "./pc.js";
 
 const T = 16 * D;
 const HEADER = 42;
@@ -38,6 +40,9 @@ const BACK_KEY = "herdrmon.sanctuaryBack";
 const FILTER_KEY = "herdrmon.sanctuaryFilter";
 const GROUP_KEY = "herdrmon.sanctuaryGroup";
 const stop = (_event, cx) => cx.stop_propagation();
+const headerButton = (id, label, onClick, tip) => div().id(id).px(7).py(2).bg(P.seaLo).border(1).border_color(P.line).rounded(3)
+  .cursor_pointer().hover((state) => state.bg(P.seaHi).border_color(P.gold)).on_mouse_down("left", stop).on_click(onClick)
+  .tooltip(tip).child(div().font_family(uiFont()).text_size(uiSz(11)).text_color(P.paper).child(label));
 const faceAt = (spot, toward) => faceToward(spot.x, spot.y, toward.x, toward.y);
 
 export function toggleSanctuarySpace(X, cx) {
@@ -87,6 +92,7 @@ export default class Sanctuary {
   init(pr, X, cx) {
     this.X = X;
     this.demo = !!pr.demo;
+    this.demoView = pr.demoView ?? null;
     this.overlay = pr.overlay ?? null;
     this.focus = cx.focus_handle();
     this.size = { width: 900, height: 580 };
@@ -204,6 +210,10 @@ export default class Sanctuary {
   }
 
   handleKey(event, cx, filter, grouping) {
+    if (this.view === "pc") {
+      pcKey(this, event, cx, { filter, grouping, filterKey: FILTER_KEY, groupKey: GROUP_KEY, overlay: this.overlay ?? props()?.overlay });
+      return;
+    }
     const key = String(event.key ?? "").toLowerCase();
     const currentPage = this.lastPages[this.page];
     const pagePeople = this.lastVisible.filter((person) => currentPage?.out[person.address]);
@@ -532,6 +542,38 @@ export default class Sanctuary {
       .child(box).child(menu);
   }
 
+  // The PC Boxes view (Options → Work → Global view): same herd, filters and actions, no meadow.
+  renderPCView({ groups, grouping, filter, filtered, fullHerd, allSpaces }) {
+    const X = this.X;
+    this.ballState = createBallState();
+    const zoom = Number(settings()?.zoom) || 1;
+    const vw = Math.max(240, this.size.width / zoom), vh = Math.max(160, (this.size.height - HEADER) / zoom);
+    const { info, body } = renderPC(this, { groups, grouping, filtered, fullHerd, vw, vh });
+    const own = this.demo ? null : sanctuarySpace(allSpaces);
+    const overlay = this.overlay ?? props()?.overlay;
+    return div().id("hm-sanctuary").size_full().relative().flex().flex_col().bg(P.night).border(2).border_color(P.line)
+      .track_focus(this.focus)
+      .on_key_down((event, c) => this.handleKey(event, c, filter, grouping))
+      .on_mouse_down("left", () => this.focus.focus())
+      .on_size_change((size, c) => {
+        if (Math.abs(size.width - this.size.width) > 1 || Math.abs(size.height - this.size.height) > 1) {
+          this.size = size;
+          c.notify();
+        }
+      })
+      .child(div().flex_none().h(HEADER).px(10).flex().items_center().justify_between().gap(8).bg(P.versionLo).border_b(2).border_color(P.line)
+        .child(div().flex().items_center().gap(8).min_w(0)
+          .child(txt("LANETTE'S PC", { size: 15, color: P.paper, shadow: P.line }))
+          .child(div().font_family(uiFont()).text_size(uiSz(10.5)).text_color(P.gold).truncate().child(info)))
+        .child(div().flex().items_center().gap(5).flex_none()
+          .child(headerButton("hm-sanc-filter", `Filter: ${filter}`, (_event, c) => this.cycleState(FILTER_KEY, SANCTUARY_FILTERS, filter, c), "F · All / Blocked / Working"))
+          .child(headerButton("hm-sanc-group", `Group: ${grouping}`, (_event, c) => this.cycleState(GROUP_KEY, SANCTUARY_GROUPS, grouping, c), "G · Boxes: none / per space / per town"))
+          .child(headerButton("hm-pc-jump", "Jump", (_event, c) => { this.pcMenu = { kind: "jump", index: this.pcBox ?? 0 }; c.notify(); }, "J · Jump to another Box"))
+          .when(!this.demo, (element) => element.child(headerButton("hm-sanc-space", own?.active ? "↩ Back" : "⧉ Space", (_event, c) => toggleSanctuarySpace(X, c), "Toggle dedicated Pokemons space")))
+          .when(!!overlay, (element) => element.child(headerButton("hm-sanc-close", "✕", () => closeOverlay(overlay), "Close")))))
+      .child(body);
+  }
+
   render(cx) {
     const X = this.X;
     if (checking()) {
@@ -554,8 +596,8 @@ export default class Sanctuary {
       .map((person) => {
         const space = allSpaces.find((item) => item.id === person.space);
         const rawTown = this.demo ? null : (shared("herdrmon.towns") ?? {})[person.space];
-        const town = typeof rawTown === "number" ? X.towns[rawTown]?.name : X.towns.find((item) => item.key === rawTown)?.name;
-        return { ...person, spaceName: space?.name ?? "SPACE", town: town ?? "HOENN" };
+        const townEntry = typeof rawTown === "number" ? X.towns[rawTown] : X.towns.find((item) => item.key === rawTown);
+        return { ...person, spaceName: space?.name ?? "SPACE", town: townEntry?.name ?? "HOENN", townKey: townEntry?.key ?? null };
       });
     this.updateFlights(termList, fullHerd);
     const filter = normalizeSanctuaryFilter(this.demo ? "all" : shared(FILTER_KEY));
@@ -563,6 +605,8 @@ export default class Sanctuary {
     const filtered = filterSanctuary(fullHerd, filter);
     const grouped = groupSanctuary(filtered, grouping);
     const groups = grouped.length ? grouped : [{ key: "all", label: "Pasture", people: [] }];
+    this.view = normalizeGlobalView(this.demo ? this.demoView : shared(GLOBAL_VIEW_KEY));
+    if (this.view === "pc") return this.renderPCView({ groups, grouping, filter, filtered, fullHerd, allSpaces });
     const map = X.art.locations?.[X.sanctuaryLocation] ?? X.art.towns[X.towns[0].key];
     const encounters = { rolls, odds: this.demo ? 0 : shinyOdds(), map };
     const visible = this.demo || this.surfaceVisible();
@@ -641,9 +685,7 @@ export default class Sanctuary {
     const talk = this.ray ? null : this.renderTalk(drawnRoots, vw);
     const regionalWeather = this.ray ? "clear" : weather(fullHerd).kind;
     const ui = uiFont();
-    const button = (id, label, onClick, tip) => div().id(id).px(7).py(2).bg(P.seaLo).border(1).border_color(P.line).rounded(3)
-      .cursor_pointer().hover((state) => state.bg(P.seaHi).border_color(P.gold)).on_mouse_down("left", stop).on_click(onClick)
-      .tooltip(tip).child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child(label));
+    const button = headerButton;
     const own = this.demo ? null : sanctuarySpace(allSpaces);
     const overlay = this.overlay ?? props()?.overlay;
 

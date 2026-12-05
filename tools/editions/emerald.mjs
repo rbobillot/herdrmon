@@ -128,6 +128,8 @@ export default {
       "!/graphics/pokemon/unown/[b-z]/**", "!/graphics/pokemon/unown/*_mark/**",
       "/graphics/text_window/", "/graphics/field_effects/pics/", "/graphics/balls/",
       "/graphics/bag/bag_male.png", "/graphics/bag/bag.pal", "/graphics/items/icons/", "/graphics/items/icon_palettes/",
+      "/graphics/pokemon_storage/wallpapers/", "!/graphics/pokemon_storage/wallpapers/icons/",
+      "/graphics/pokemon_storage/hand_cursor.png",
     ],
   },
   surfVariants: {
@@ -143,6 +145,18 @@ export default {
   // Bag screen (Files / Changes "Bag" styles): the Bag sprite sheet and item icons recoloured with
   // their own palettes. [icon, palette] per baked key.
   bag: { sheet: "graphics/bag/bag_male.png", pal: "graphics/bag/bag.pal", frame: 64 },
+  // PC Boxes: Emerald's sixteen standard wallpapers (in the game's default box order) and the hand.
+  // [frame, bg] tile counts are graphics_file_rules.mk's -num_tiles (null keeps the whole sheet).
+  pc: {
+    dir: "graphics/pokemon_storage/wallpapers",
+    wallpapers: {
+      forest: [55, null], city: [52, null], desert: [null, null], savanna: [45, 23],
+      crag: [49, null], volcano: [56, null], snow: [57, null], cave: [55, null],
+      beach: [46, 23], seafloor: [54, null], river: [51, 11], sky: [45, null],
+      polkadot: [54, null], pokecenter: [35, null], machine: [33, null], plain: [18, null],
+    },
+    hand: { sheet: "graphics/pokemon_storage/hand_cursor.png", frame: 32 },
+  },
   items: Object.fromEntries([
     ["potion"], ["poke_ball"], ["escape_rope"], ["full_heal"], ["tm_case"],
     ...["normal", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "steel", "rock", "ground", "poison", "fighting", "flying", "ghost"]

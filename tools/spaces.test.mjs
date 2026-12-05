@@ -13,6 +13,7 @@ import * as Balls from "../mods/herdrmon/balls.js";
 import * as Sky from "../mods/herdrmon/rayquaza.js";
 import * as Ix from "../mods/herdrmon/interactions.js";
 import * as Field from "../mods/herdrmon/field.js";
+import * as PcModel from "../mods/herdrmon/pc-model.js";
 import * as WalkerFrames from "../mods/herdrmon/walker-frames.js";
 import * as Choreography from "../mods/herdrmon/scene-choreography.js";
 import { SOOTOPOLIS_DEMO_KEY, sootopolisDemoPlaying } from "../mods/herdrmon/demo-scenes.js";
@@ -285,7 +286,8 @@ function roleWithStubs(name, globals) {
   const code = runtimeSource(`${name}.js`).replace(/^import [\s\S]*?;\n/gm, "").replace(/^export (?:default )?/gm, "");
   const className = name === "subagents" ? "SubagentsStore" : `${name[0].toUpperCase()}${name.slice(1)}`;
   return runInNewContext(`${code}\n${className}`, {
-    ...Sky, ...Field, evolutionIsStationary: Evo.evolutionIsStationary, encounterPoolAt, wildEncounter,
+    ...Sky, ...Field, ...PcModel, renderPC: () => ({ info: "", body: null }), pcKey: () => {},
+    evolutionIsStationary: Evo.evolutionIsStationary, encounterPoolAt, wildEncounter,
     SOOTOPOLIS_DEMO_KEY, sootopolisDemoPlaying, EMU_KEY: "herdrmon.emu", ...globals,
   });
 }
@@ -4778,4 +4780,106 @@ test("Issue #87: Sootopolis settings demo runs deterministically, respects reduc
   assert.match(worldSource, /sootopolisDemoGen/);
   assert.match(worldSource, /hm-sootopolis-demo-replay[\s\S]*hm-sootopolis-demo-exit/);
   assert.doesNotMatch(worldSource, /hc\(\["label"/);
+});
+
+test("PC Boxes fill 6 × 5 Boxes per group with Emerald's wallpapers, markings and edge-scrolling", () => {
+  const M = PcModel;
+  assert.equal(M.normalizeGlobalView("pc"), "pc");
+  assert.equal(M.normalizeGlobalView("boxes"), "sanctuary");
+  assert.deepEqual(M.GLOBAL_VIEWS.map(({ key }) => key), ["sanctuary", "pc"]);
+  const agent = (i, extra = {}) => ({ address: `a${i}`, status: "working", townKey: "lavaridge", ...extra });
+  const many = Array.from({ length: 31 }, (_, i) => agent(i, i === 3 ? { status: "blocked" } : {}));
+  const ungrouped = M.pcBoxes([{ key: "all", label: "ALL POKéMON", people: many }], "none");
+  assert.deepEqual(ungrouped.map(({ name, wallpaper, count, needs }) => [name, wallpaper, count, needs]),
+    [["BOX 1", "forest", 30, 1], ["BOX 2", "city", 1, 0]]);
+  assert.equal(ungrouped[0].slots.length, M.BOX_SLOTS);
+  assert.equal(ungrouped[1].slots[1], null);
+  const byTown = M.pcBoxes([{ key: "LAVARIDGE TOWN", label: "LAVARIDGE TOWN", people: many.slice(0, 2) },
+    { key: "HOENN", label: "Hoenn", people: [agent(9, { townKey: null })] }], "town");
+  assert.deepEqual(byTown.map(({ name, wallpaper }) => [name, wallpaper]), [["LAVARIDGE TOWN", "volcano"], ["HOENN", "city"]]);
+  assert.equal(M.pcBoxes([], "none")[0].name, "BOX 1", "an empty PC still shows Box 1");
+  assert.equal(M.DEFAULT_WALLPAPERS.length, 16);
+  assert.deepEqual(M.pcMarks({ status: "blocked", shiny: true }).map(({ on }) => on), [false, true, false, true]);
+  assert.deepEqual(M.pcMarks({ status: "error" }).map(({ on }) => on), [false, true, false, false]);
+  assert.deepEqual(M.pcMove(0, "left", 3), { slot: 5, box: -1 });
+  assert.deepEqual(M.pcMove(5, "right", 3), { slot: 0, box: 1 });
+  assert.deepEqual(M.pcMove(11, "right", 1), { slot: 11, box: 0 }, "one Box: the hand stops at the edge");
+  assert.deepEqual(M.pcMove(2, "up"), { slot: 2, box: 0 });
+  assert.deepEqual(M.pcMove(26, "down"), { slot: 26, box: 0 });
+  assert.deepEqual(M.pcMove(8, "down"), { slot: 14, box: 0 });
+  assert.deepEqual(M.pcFind(ungrouped, "a30"), { box: 1, slot: 0 });
+  assert.equal(M.pcFind(ungrouped, "nobody"), null);
+});
+
+test("PC renders the hand on the selected agent, and its menu replies to or opens that agent", () => {
+  const nodes = new Map();
+  const div = () => {
+    const el = new Proxy({}, { get: (target, method) => {
+      if (method in target) return target[method];
+      if (method === "id") return (id) => { nodes.set(id, target); return el; };
+      if (method === "when") return (ok, fn) => ok ? fn(el) : el;
+      if (method === "child" || method === "children") return (...args) => { (target.kids ??= []).push(...args.flat()); return el; };
+      return (...args) => { (target.styles ??= {})[method] = args; return el; };
+    } });
+    return el;
+  };
+  const code = runtimeSource("pc.js").replace(/^import [\s\S]*?;\n/gm, "").replace(/^export (?:default )?/gm, "");
+  const closed = [];
+  const { renderPC, pcKey } = runInNewContext(`${code}\n({ renderPC, pcKey })`, {
+    ...PcModel, ...SanctuaryModel, div, image: div, P: {}, animOn: () => false, uiFont: () => "", uiSz: (n) => n,
+    txt: (value) => div().child(value), front: () => div(), icon: (_x, species) => div().child(species),
+    closeOverlay: (id) => closed.push(id),
+  });
+  const people = Array.from({ length: 8 }, (_, i) => ({ address: `t${i}`, kind: "agent", status: i === 7 ? "blocked" : "working",
+    species: "treecko", tabName: `job ${i}`, townKey: "rustboro" }));
+  const acted = [];
+  const view = { X: { dir: "", art: { pc: { wallpapers: { forest: { file: "pc/forest.png" } }, hand: { file: "pc/hand.png", frames: 4 } } } },
+    demo: true, selected: "t7", speech: { t7: { text: "Which migration?" } }, surfaceVisible: () => true,
+    select(address) { this.selected = address; }, cycleState() {},
+    openReply: (person) => acted.push(["reply", person.address]),
+    focusPerson: (person, opts) => acted.push(["open", person.address, opts.reopen]) };
+  const cx = { notify() {}, stop_propagation() {} };
+  const render = () => { nodes.clear(); return renderPC(view, { groups: [{ key: "all", label: "ALL", people }], grouping: "none",
+    filtered: people, fullHerd: people, vw: 960, vh: 640 }); };
+  const first = render();
+  assert.equal(first.info, "BOX 1/1 · 8/8");
+  assert.equal(view.pcSlot, 7, "the hand starts on the selected agent");
+  assert.equal(JSON.stringify(view.speechTargets), JSON.stringify([{ address: "t7", status: "blocked" }]), "only the agent under the hand is read");
+  assert.ok(nodes.has("hm-pc-hand") && nodes.has("hm-pc-slot-29") && nodes.has("hm-pc-preview"));
+  assert.ok(!nodes.has("hm-pc-prev"), "no Box arrows with a single Box");
+  pcKey(view, { key: "left" }, cx, {});
+  assert.equal(view.selected, "t6");
+  render();
+  assert.equal(view.pcSlot, 6, "a moved hand stays put on the next render");
+  pcKey(view, { key: "enter" }, cx, {});
+  render();
+  assert.ok(nodes.has("hm-pc-menu-reply") && nodes.has("hm-pc-menu-open-panes") && nodes.has("hm-pc-menu-cancel"));
+  pcKey(view, { key: "down" }, cx, {});
+  pcKey(view, { key: "enter" }, cx, {});
+  assert.deepEqual(acted, [["open", "t6", true]]);
+  assert.equal(view.pcMenu, null);
+  pcKey(view, { key: "r" }, cx, {});
+  assert.deepEqual(acted.at(-1), ["reply", "t6"]);
+  pcKey(view, { key: "j" }, cx, {});
+  render();
+  assert.ok(nodes.has("hm-pc-menu-box-0"));
+  pcKey(view, { key: "escape" }, cx, { overlay: "dialog" });
+  assert.equal(view.pcMenu, null, "Esc closes the menu before the dialog");
+  assert.deepEqual(closed, []);
+  pcKey(view, { key: "escape" }, cx, { overlay: "dialog" });
+  assert.deepEqual(closed, ["dialog"]);
+});
+
+test("the Global view setting switches the Sanctuary role to the PC and back", () => {
+  const f = sanctuarySkyFixture();
+  f.state.people = [{ address: "a", kind: "agent", status: "working", species: "treecko", space: "s" }];
+  f.render();
+  assert.ok(!f.nodes.has("hm-pc-jump"));
+  f.sharedState.set(PcModel.GLOBAL_VIEW_KEY, "pc");
+  f.render();
+  assert.equal(f.view.view, "pc");
+  assert.ok(f.nodes.has("hm-pc-jump") && f.nodes.has("hm-sanc-filter"));
+  const options = runtimeSource("options.js");
+  assert.match(options, /row\("hm-opt-global-view", "Global view"/);
+  assert.match(runtimeSource("bar.js"), /Open the PC Boxes/);
 });

@@ -63,6 +63,10 @@ export function artManifestCurrent(source, edition, { requireRevision = true, ha
     const files = ["bag/bag.png", ...Object.keys(edition.items).map((key) => `items/${key}.png`)];
     if (!text.includes('"itemVer":1') || files.some((file) => !text.includes(`"${file}"`) || !hasAsset(file))) return false;
   }
+  if (edition.pc) {
+    const files = ["pc/hand.png", ...Object.keys(edition.pc.wallpapers).map((name) => `pc/${name}.png`)];
+    if (!text.includes('"pcVer":1') || files.some((file) => !text.includes(`"${file}"`) || !hasAsset(file))) return false;
+  }
   if (edition.surfVariants) {
     let art;
     try { art = JSON.parse(text.trim().replace(/^export default\s+/, "").replace(/;$/, "")); } catch { return false; }

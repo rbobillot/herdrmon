@@ -107,7 +107,8 @@ test("Emerald art is stale without the ball schema, flash, or any of the eleven 
     file: `walkers/${key}.png`, frames: 4, cols: 6, faces: { down: [0, 1], up: [0, 1], left: [2, 3], right: [4, 5] },
   }]));
   const items = Object.fromEntries(Object.keys(emerald.items).map((key) => [key, `items/${key}.png`]));
-  const version = JSON.stringify({ walkVer: 3, walkers, ballVer: 1, ballFrame: emerald.ballFrame, balls,
+  const wallpapers = Object.fromEntries(Object.keys(emerald.pc.wallpapers).map((key) => [key, { file: `pc/${key}.png` }]));
+  const version = JSON.stringify({ pcVer: 1, pc: { wallpapers, hand: { file: "pc/hand.png" } }, walkVer: 3, walkers, ballVer: 1, ballFrame: emerald.ballFrame, balls,
     effects: { ball_open: { file: "effects/ball_open.png" } }, iconWhite: "mons/treecko-icon-white.png",
     itemVer: 1, items, bag: { file: "bag/bag.png", fw: 64, fh: 64, frames: 6 } });
   const schema = `${version} iconShiny iconCols walkVer brendan_red "sceneVer":5 "locations": "terrainAnchors": "entrance": "ground": "water": "scene":{"kind":"gym" fly_bird ${emerald.decomp.revision}`;
@@ -120,6 +121,12 @@ test("Emerald art is stale without the ball schema, flash, or any of the eleven 
     assert.equal(artManifestCurrent(schema, edition, { hasAsset: (name) => name !== file }), false, file);
   }
   assert.equal(artManifestCurrent(schema.replace('"itemVer":1', '"itemVer":0'), edition), false, "Bag art predates itemVer 1");
+  assert.equal(Object.keys(emerald.pc.wallpapers).length, 16, "Emerald's sixteen standard wallpapers");
+  assert.equal(artManifestCurrent(schema.replace('"pcVer":1', ""), edition), false, "PC art predates pcVer 1");
+  for (const file of ["pc/hand.png", "pc/forest.png", "pc/plain.png"]) {
+    assert.equal(artManifestCurrent(schema, edition, { hasAsset: (name) => name !== file }), false, file);
+  }
+  assert.ok(emerald.decomp.paths.includes("/graphics/pokemon_storage/wallpapers/"));
   assert.ok(emerald.decomp.paths.includes("/graphics/items/icons/") && emerald.decomp.paths.includes("/graphics/bag/bag_male.png"));
   for (const token of ['"walkVer":3', '"cols":6', '"faces":', '"walkers/groudon.png"', '"walkers/kyogre.png"']) {
     for (const replace of ["replace", "replaceAll"]) {
@@ -175,7 +182,7 @@ test("Surf art requires the shore graph, ordered encounter tables, swimmers, bot
   const riders = faceMap({ down: 0, up: 2, left: 4, right: 6, mount_down: 1, mount_up: 3, mount_left: 5, mount_right: 7 });
   const blob = faceMap({ down: 0, up: 1, left: 2, right: 3 });
   const artDir = path.resolve(import.meta.dirname, "../mods/herdrmon/art/emerald");
-  const spec = { ...emerald, balls: null, items: null, bigWalkers: {}, towns: [{ key: "petalburg" }], locations: [],
+  const spec = { ...emerald, balls: null, items: null, pc: null, bigWalkers: {}, towns: [{ key: "petalburg" }], locations: [],
     surfVariants: { ...emerald.surfVariants, pools: { towns: ["petalburg"] } } };
   const sprite = (file, fw, fh, frames, cols, faces) => ({ file: `${file}.png`, fw, fh, frames, cols, faces });
   const walker = (key, ...args) => sprite(`walkers/${key}`, ...args);

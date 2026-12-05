@@ -73,9 +73,10 @@ Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the
 - **Fly between spaces.** Each space is a Hoenn town; linked Git worktrees share it. The Town Map
   (`ctrl-shift-f`) folds spaces under their town: click a town or a space to fly there, and a
   space without a pane opens a terminal for you.
-- **See everyone in the Sanctuary.** **N working** (`ctrl-shift-v`) gathers every agent on
-  Route 117. Click one to read its last message and reply. Working agents bring Groudon's
-  drought, blocked ones Kyogre's rain, and Rayquaza flies over on `ctrl-shift-r`.
+- **See everyone in the Sanctuary or the PC.** **N working** (`ctrl-shift-v`) gathers every
+  agent on Route 117, or in Lanette's PC Boxes (**WORK → Global view**). Click one to read its
+  last message and reply. Working agents bring Groudon's drought, blocked ones Kyogre's rain,
+  and Rayquaza flies over on `ctrl-shift-r`.
 - **Scenes.** Terminal labels move a Pokémon to the Gym, Pokémon Center, Rest House, Battle
   Arena or Sootopolis; see [scenes and labels](docs/wiki/overworld-and-weather.md).
   **TOOLS → Play Sootopolis demo** previews agents challenging each other.

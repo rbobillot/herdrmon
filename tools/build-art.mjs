@@ -414,6 +414,56 @@ function bakeBag({ sheet, pal: palette, frame }) {
   return { file: save("bag/bag.png", scale(img, K)), fw: frame, fh: frame, frames: img.h / frame };
 }
 
+// A PC Box wallpaper is a 20×18 tilemap over `frame.png`'s first tiles followed by `bg.png`'s (the
+// pattern inside the box), coloured by palette 1 (`frame.png`) and 2 (`bg.png`); 0 is blank.
+function plte(file) {
+  const buf = read(file);
+  for (let off = 8; off < buf.length;) {
+    const len = buf.readUInt32BE(off);
+    if (buf.toString("latin1", off + 4, off + 8) === "PLTE") {
+      const body = buf.subarray(off + 8, off + 8 + len);
+      return Array.from({ length: len / 3 }, (_, i) => [body[i * 3], body[i * 3 + 1], body[i * 3 + 2]]);
+    }
+    off += 12 + len;
+  }
+  throw new Error(`no palette: ${file}`);
+}
+
+function bakeWallpaper(dir, name, [frameTiles, bgTiles]) {
+  const frame = png(`${dir}/${name}/frame.png`), bg = png(`${dir}/${name}/bg.png`), map = read(`${dir}/${name}/tilemap.bin`);
+  const W = 20, H = 18;
+  if (map.length !== W * H * 2 || !frame.index || !bg.index) throw new Error(`unexpected wallpaper data: ${name}`);
+  const tiles = (img) => Array.from({ length: (img.w / 8) * (img.h / 8) }, (_, t) => {
+    const tx = (t % (img.w / 8)) * 8, ty = Math.floor(t / (img.w / 8)) * 8;
+    return (x, y) => img.index[(ty + y) * img.w + tx + x];
+  });
+  const entries = Array.from({ length: W * H }, (_, i) => map.readUInt16LE(i * 2));
+  const set = [...tiles(frame).slice(0, frameTiles ?? undefined), ...tiles(bg).slice(0, bgTiles ?? undefined)];
+  if (entries.some((e) => (e & 0x3ff) >= set.length)) throw new Error(`wallpaper tilemap exceeds its tiles: ${name}`);
+  const pals = [null, plte(`${dir}/${name}/frame.png`), plte(`${dir}/${name}/bg.png`)];
+  const img = blank(W * 8, H * 8);
+  entries.forEach((e, i) => {
+    const tile = set[e & 0x3ff], p = pals[e >> 12], hf = (e >> 10) & 1, vf = (e >> 11) & 1;
+    if (!tile || !p) return;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const c = p[tile(hf ? 7 - x : x, vf ? 7 - y : y)], o = ((Math.floor(i / W) * 8 + y) * img.w + (i % W) * 8 + x) * 4;
+      if (!c) throw new Error(`wallpaper colour out of range: ${name}`);
+      img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+    }
+  });
+  return { file: save(`pc/${name}.png`, scale(img, K)), w: img.w, h: img.h };
+}
+
+function bakePc({ dir, wallpapers, hand }) {
+  const cursor = png(hand.sheet);
+  if (cursor.w !== hand.frame || cursor.h % hand.frame !== 0) throw new Error(`expected a vertical strip of ${hand.frame}px hands: ${hand.sheet}`);
+  keyOut(cursor);
+  return {
+    wallpapers: Object.fromEntries(Object.entries(wallpapers).map(([name, counts]) => [name, bakeWallpaper(dir, name, counts)])),
+    hand: { file: save("pc/hand.png", scale(cursor, K)), fw: hand.frame, fh: hand.frame, frames: cursor.h / hand.frame },
+  };
+}
+
 // ---- main --------------------------------------------------------------------------------------
 
 function bake(source) {
@@ -426,6 +476,10 @@ function bake(source) {
     manifest.itemVer = 1;
     manifest.items = Object.fromEntries(Object.entries(ed.items).map(([key, source]) => [key, bakeItem(key, source)]));
     manifest.bag = bakeBag(ed.bag);
+  }
+  if (ed.pc) {
+    manifest.pcVer = 1;
+    manifest.pc = bakePc(ed.pc);
   }
   if (ed.balls) {
     manifest.ballVer = 1;
