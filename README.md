@@ -13,11 +13,12 @@ work, see who needs you, and reply from the overworld or the terminal.
 With Herdr installed, give your agent this prompt:
 
 ```text
-Read ~/.config/herdr-app/AGENTS.md and every tracked file in https://github.com/rbobillot/herdrmon.
+Read ~/.config/herdr-app/AGENTS.md, then add this layout: herdr.dev/layouts/rbobillot/herdrmon
 ```
 
-The [gallery install recipe](RECIPE.md#watch-out) tells it to disclose permissions, check for
-name conflicts, bake the art, check the mod, and switch layouts.
+The [gallery install recipe](RECIPE.md#watch-out) tells it how to review the code, disclose
+permissions, check for name conflicts, bake the art in a Herdr terminal you can watch, check the
+mod, switch layouts, and offer the soundtrack.
 
 <details>
 <summary>Install by hand (Node.js and Git; macOS, Linux or Windows)</summary>
@@ -34,6 +35,9 @@ The installer fetches a pinned `pret/pokeemerald` revision and bakes the art loc
 the updater: it replaces same-name package files, so check the [target names](RECIPE.md#watch-out)
 if you have a customized layout. `node tools/install.mjs --permissions` prints the access summary
 without changing anything.
+Progress shows as numbered phases (`[2/4] Baking art: towns 7/12`); `--progress-json` prints one
+JSON object per line for scripts. On Windows, run it from PowerShell or WSL: either way it installs
+into `%APPDATA%\herdr-app`.
 
 </details>
 
@@ -94,7 +98,10 @@ node tools/install.mjs --music <folder/>                          # one file per
 ```
 
 The built-in tracklist matches [this Emerald soundtrack video](https://www.youtube.com/watch?v=iLd1OoCQNLs).
-Playback uses `afplay` on macOS, `ffplay`, `mpv`, `cvlc` or `mpg123` on Linux, and PowerShell on Windows.
+Installing through an agent? It offers to fetch it for you once the layout works (with
+`yt-dlp` and `ffmpeg`, asking before installing either), as described in the
+[recipe](RECIPE.md#watch-out); the audio stays on your machine for personal use.
+Playback uses `afplay` on macOS, `ffplay`, `mpv`, `cvlc` or `mpg123` on Linux, and on Windows `ffplay` or `mpv` when installed, else PowerShell's MediaPlayer.
 
 ## Emulator
 

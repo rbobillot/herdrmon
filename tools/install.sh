@@ -9,6 +9,7 @@
 #   tools/install.sh --edition <key>        edition key for --music (default: emerald)
 #   tools/install.sh --emulator             build and install the optional GB/GBC/GBA emulator
 #   tools/install.sh --permissions          print access and subprocess disclosures only
+#   tools/install.sh --progress-json        report progress as one JSON object per line (for agents)
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 command -v node >/dev/null || { echo "node is needed to install Herdrmon (https://nodejs.org)" >&2; exit 1; }

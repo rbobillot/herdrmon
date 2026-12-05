@@ -252,14 +252,84 @@ Top to bottom:
 ## Watch out
 
 - **The README's one-line agent prompt delegates the full installation contract here.** The
-  installing agent must inspect every tracked text file and binary path/metadata/hash, show the
-  permissions above, and refuse a first install if `mods/herdrmon`, `layouts/herdrmon.json`,
+  installing agent reviews what gets installed or run, in two parts that fit one session (about
+  130 KB to read, plus the call sites):
+  1. **Read in full** the files that run with the person's rights or define what is installed:
+     `tools/install.sh`, `tools/install.mjs`, `tools/lib/*.mjs`, `tools/build-art.mjs`,
+     `tools/music-index.mjs`, `tools/editions/*.mjs`, `mods/herdrmon/play.sh`, `play.ps1`,
+     `hook-files.cjs`, `mod.json`, `main.js`, `layouts/*.json`, `themes/*.json` and `KEYS.json`
+     (plus `tools/emulator/` only when building with `--emulator`).
+  2. **Audit the rest of `mods/herdrmon/`** (about 850 KB of UI code) by its capabilities, not
+     line by line. A mod can only reach outside Herdr through `herdr` functions, so list every call
+     with `grep -nE "\b(exec|hc|fetch|openUrl|writeTextFile|readTextFile|watchFolder|pickFiles)\(" mods/herdrmon/*.js mods/herdrmon/editions/*.js`
+     and read each match in its function (where its arguments come from), and confirm that
+     `grep -nE "child_process|require\(|\beval\(|new Function|import\(" mods/herdrmon/*.js`
+     finds nothing. Say that this is how the large files were reviewed.
+
+  Binary files (fonts, icons) are checked by path, size and hash. Docs, the wiki, tests,
+  `production/` and `.github/` are never installed or run: listing them is enough. Then go
+  straight on to install: don't stop to ask how to review. The agent then shows the
+  permissions above. It must refuse a first install if `mods/herdrmon`, `layouts/herdrmon.json`,
   `layouts/herdrmon.svg`, compatibility `layouts/Herdrmon-Emerald.json` /
   `layouts/Herdrmon-Emerald.svg`, or `themes/Herdrmon-Emerald.json` already exists. Copying alone
   is insufficient because `kit.js`
   imports generated `art/emerald/manifest.js`: run `tools/install.sh`, check every installed mod
   (`herdr-app check mods/herdrmon` for this package), then switch with
   `herdr-app do layout.switch '{"name":"herdrmon"}'`. Herdr requires real files, not links.
+- **Long steps run in a Herdr terminal, so progress is visible with any agent.** Start the
+  installer, and later the soundtrack download, as a named herdr-core terminal; the person can watch
+  it live in Herdr, and the agent follows it with blocking `hc wait` calls (no polling, no
+  agent-specific tool). Use `node tools/install.mjs` on every platform (`tools/install.sh` needs a
+  POSIX shell):
+
+  ```sh
+  hc run --bg --name herdrmon-install --cwd <checkout> -- node tools/install.mjs
+  hc wait herdrmon-install --timeout 15 --json   # blocks up to 15 s, then returns its reason:
+  #   "timeout": still running. hc read herdrmon-install | tail -n 1, post that line, wait again.
+  #   "exit":    finished. exit_code 0 is success; otherwise show the person hc read's last lines.
+  hc rm herdrmon-install                         # after the exit (don't use run --rm: it drops the exit code)
+  ```
+
+  In PowerShell, use `| Select-Object -Last 1` for `| tail -n 1` and put the command on one line.
+  `hc` talks to herdr-core over a socket under `/run/user/$UID/herdr-core/` (Linux); an agent whose
+  shell is sandboxed needs that path allowed, or runs its `hc` commands outside the sandbox.
+  Post a one-line update after each wait ("[2/4] Baking art: Pokémon 150/386"). The installer
+  prints `[i/n] Phase: step` lines; `--progress-json` (one JSON object per line) is for scripts,
+  not for this. The art bake takes about 30 s.
+- **Offer the soundtrack once, after the layout works.** No audio is shipped and the installer never
+  downloads any. Tell the person the player is empty, that the built-in tracklist matches the chapters
+  of the Emerald soundtrack video in `mods/herdrmon/editions/emerald.js` (`soundtrack.source`), and that
+  the audio is copyrighted, for personal use only. Only if they accept:
+  1. Check for `yt-dlp`, `ffmpeg` and a player, and name what was found (`command -v`; `where.exe`
+     on Windows). Players: macOS has `afplay` built in; Linux uses `ffplay` (in most ffmpeg
+     packages), `mpv` or `cvlc` (`mpg123` only plays whole files, not single tracks); Windows uses
+     `ffplay` or `mpv` from PATH, else Windows' own MediaPlayer. If anything is missing, show the
+     command for their system and run it only after they agree: macOS `brew install yt-dlp ffmpeg`;
+     Arch `sudo pacman -S yt-dlp ffmpeg`; Debian/Ubuntu `sudo apt install ffmpeg` plus
+     `pipx install yt-dlp` (apt's yt-dlp is often too old for YouTube); Fedora
+     `sudo dnf install yt-dlp ffmpeg` (ffmpeg from RPM Fusion); Windows
+     `winget install yt-dlp.yt-dlp Gyan.FFmpeg` (includes `ffplay`). If ffmpeg comes without
+     `ffplay`, install `mpv` the same way.
+  2. Download into Herdr's music folder in a Herdr terminal (about 160 MB):
+
+     ```sh
+     hc run --bg --name herdrmon-soundtrack -- yt-dlp --newline --no-playlist -x --audio-format mp3 \
+       --audio-quality 5 -o "<herdr-home>/herdrmon/music/emerald-soundtrack.%(ext)s" <soundtrack.source>
+     ```
+
+     Then the same loop as the installer: `hc wait herdrmon-soundtrack --timeout 15 --json`, post
+     the last `[download] NN.N%` line on each `timeout`, and at `exit` check `exit_code` and
+     `hc rm` it. `[ExtractAudio]` runs after the download reaches 100%.
+
+     `<herdr-home>` is `~/.config/herdr-app` (macOS, Linux) or `%APPDATA%\herdr-app` (Windows).
+  3. Index it the same way: `hc run --bg --name herdrmon-install --cwd <checkout> -- node
+     tools/install.mjs --music <herdr-home>/herdrmon/music/emerald-soundtrack.mp3` (no `--tracks`
+     needed), with the same wait loop; then switch to another layout and back so the player loads it.
+- **Windows and WSL.** Herdr for Windows keeps its home in `%APPDATA%\herdr-app` even when its
+  terminals run in a WSL distro. Run from WSL, the installer finds that folder through interop (or
+  takes `HERDR_APP_HOME=/mnt/c/Users/<you>/AppData/Roaming/herdr-app`) and writes the soundtrack
+  index with Windows paths; the mod then starts `play.ps1` as `powershell.exe`. CI runs the full
+  install, indexing and playback (MediaPlayer and `ffplay`) on Windows.
 - **The bundled tool is intentionally also an updater.** Existing Herdrmon users rerun
   `tools/install.sh`; it replaces only those canonical same-name package targets, deletes stale
   mod package files, updates the compatibility alias only when already installed, preserves

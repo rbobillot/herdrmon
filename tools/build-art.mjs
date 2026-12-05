@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { decode, encode, blank, crop, scale, flipX, keyOut, whiten, blit, readPal, recolor, walkerSheet } from "./lib/png.mjs";
 import { compileSceneGeometry } from "../mods/herdrmon/scene-choreography.js";
+import { createProgress, shouldReport } from "./lib/progress.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2), opt = (name) => { const i = argv.indexOf(`--${name}`); return i < 0 ? undefined : argv[i + 1]; };
@@ -23,6 +24,7 @@ const DECOMP = opt("decomp");
 const SRC = DECOMP ?? join(REPO, ".cache", ed.decomp.name);
 const MANAGED = !DECOMP;
 const OUT = join(REPO, "mods", "herdrmon", "art", EDITION);
+const progress = createProgress();
 const K = 4; // bake scale: one art pixel = 4 image pixels = 2 logical px on screen
 
 // ---- the decompilation ------------------------------------------------------------------------
@@ -33,7 +35,7 @@ function fetchDecomp() {
     if (!MANAGED) throw new Error(`--decomp is not a git checkout: ${SRC}`);
     rmSync(SRC, { recursive: true, force: true });
     mkdirSync(SRC, { recursive: true });
-    console.log(`fetching ${ed.decomp.url} (sparse, art and map data only)…`);
+    progress.step(`fetching ${ed.decomp.url} (sparse, art and map data only)`);
     git("init", "--quiet");
     git("remote", "add", "origin", ed.decomp.url);
   }
@@ -72,7 +74,7 @@ function fetchDecomp() {
   const remote = (() => {
     try { return git("remote", "get-url", "origin"); } catch { return null; }
   })();
-  console.log(`art source: ${remote ?? SRC} @ ${revision}${MANAGED ? " (pinned)" : " (trusted --decomp override)"}`);
+  progress.info(`art source: ${remote ?? SRC} @ ${revision}${MANAGED ? " (pinned)" : " (trusted --decomp override)"}`);
   return { url: remote ?? SRC, revision, managed: MANAGED };
 }
 
@@ -496,7 +498,7 @@ function bake(source) {
   }
 
   for (const [bucket, entries] of [["towns", ed.towns], ["locations", ed.locations ?? []]]) {
-    for (const entry of entries) {
+    for (const [i, entry] of entries.entries()) {
       const pool = waterWild?.get(editionModule.encounterMapOf(entry));
       if (!pool && ed.surfVariants?.pools?.[bucket]?.includes(entry.key)) {
         throw new Error(`missing water encounters for ${bucket}.${entry.key}`);
@@ -504,9 +506,8 @@ function bake(source) {
       const map = { name: entry.name, ...bakeMap(entry, layouts, bucket) };
       if (pool) map.waterWild = pool;
       manifest[bucket][entry.key] = map;
-      process.stdout.write(".");
+      progress.step(bucket, i + 1, entries.length);
     }
-    console.log(` ${entries.length} ${bucket}`);
   }
   editionModule.assertRequiredMapWalks?.(manifest, ed);
 
@@ -535,21 +536,24 @@ function bake(source) {
       manifest.walkers[`${who}_run_shoes_${type}`] = bakeShoeOverlay(`${who}_run_shoes_${type}`, cfg.run, pair);
     }
   }
-  console.log(`${Object.keys(manifest.walkers).length} overworld sprites`);
+  progress.step("overworld sprites", Object.keys(manifest.walkers).length);
 
   const iconPal = iconPalettes();
-  for (const name of ed.species()) manifest.mons[name] = bakeMon(name, iconPal);
+  const species = ed.species();
+  for (const [i, name] of species.entries()) {
+    manifest.mons[name] = bakeMon(name, iconPal);
+    if (shouldReport(i + 1, species.length, 50)) progress.step("Pokémon", i + 1, species.length);
+  }
   for (const [map, pool] of waterWild ?? []) {
     for (const { species } of pool.slots) {
       if (!Object.hasOwn(manifest.mons, species)) throw new Error(`missing water encounter sprite for ${map}: ${species}`);
     }
   }
-  console.log(`${Object.keys(manifest.mons).length} Pokémon`);
 
   for (let n = 1; n <= 20; n++) manifest.frames[n] = bakeFrame(n);
   for (const [key, [file, fw]] of Object.entries(ed.effects)) manifest.effects[key] = bakeEffect(key, file, fw);
   if (ed.surfVariants) manifest.effects.surf_blob = bakeSurfBlob(ed.surfVariants.blob);
-  console.log(`20 window frames, ${Object.keys(manifest.effects).length} effects`);
+  progress.step(`20 window frames, ${Object.keys(manifest.effects).length} effects`);
 
   writeFileSync(join(bakeDir, "manifest.json"), JSON.stringify(manifest));
   // The mod imports the manifest as a module (mods can't import JSON).
@@ -578,4 +582,4 @@ try {
 } finally {
   if (!keepPrevious) rmSync(stage, { recursive: true, force: true });
 }
-console.log(`→ ${OUT}`);
+progress.info(`→ ${OUT}`);

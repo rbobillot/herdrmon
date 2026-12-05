@@ -1,4 +1,4 @@
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, extname, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
 import { AUDIO_EXTS } from "./music.mjs";
@@ -12,6 +12,7 @@ export function parseInstallArgs(argv) {
     edition: "emerald",
     emulator: false,
     permissions: false,
+    progressJson: false,
   };
   const value = (name, index) => {
     const next = argv[index + 1];
@@ -27,6 +28,7 @@ export function parseInstallArgs(argv) {
     else if (arg === "--edition") options.edition = value(arg, i++);
     else if (arg === "--emulator") options.emulator = true;
     else if (arg === "--permissions") options.permissions = true;
+    else if (arg === "--progress-json") options.progressJson = true;
     else throw new Error(`unknown option: ${arg}`);
   }
   return options;
@@ -107,14 +109,29 @@ export function artManifestCurrent(source, edition, { requireRevision = true, ha
   return !requireRevision || text.includes(edition.decomp.revision);
 }
 
+/** Whether this Linux is WSL, where the Herdr app (and its home) run on the Windows side. */
+export function isWsl({ platform = process.platform, env = process.env, procVersion = () => readFileSync("/proc/version", "utf8") } = {}) {
+  if (platform !== "linux") return false;
+  if (env.WSL_DISTRO_NAME || env.WSL_INTEROP) return true;
+  try { return /microsoft/i.test(procVersion()); } catch { return false; }
+}
+
 export function resolveInstallDest({
   env = process.env,
   platform = process.platform,
   home = homedir(),
   exists = existsSync,
+  wsl = false,
+  windowsAppData = () => null,
 } = {}) {
   const paths = platform === "win32" ? win32 : posix;
   if (env.HERDR_APP_HOME) return paths.resolve(env.HERDR_APP_HOME);
+  if (wsl) {
+    // Herdr on Windows keeps its home in %APPDATA%\herdr-app even when its terminals run in WSL.
+    const appData = windowsAppData();
+    const winHome = appData ? posix.join(appData, "herdr-app") : null;
+    if (winHome && exists(winHome)) return winHome;
+  }
   const dotConfig = paths.join(home, ".config", "herdr-app");
   if (platform === "win32") {
     const appData = env.APPDATA ? paths.join(env.APPDATA, "herdr-app") : null;
@@ -359,4 +376,14 @@ export function permissionsReport(dest) {
     "- Soundtrack discovery is limited to an explicit --music path or Herdrmon's own music data directory; home Music/Downloads are not scanned.",
     "- Runtime network remains off unless the user explicitly sets herdrmon.net=true.",
   ].join("\n");
+}
+
+/** A music index written from WSL for Herdr on Windows: its audio paths become Windows paths
+ *  (`convert` is `wslpath -w`), since play.ps1 reads them on the Windows side. */
+export function windowsMusicIndex(index, convert) {
+  const out = { ...index };
+  if (out.file) out.file = convert(out.file);
+  if (out.dir) out.dir = convert(out.dir);
+  if (Array.isArray(out.tracks)) out.tracks = out.tracks.map((t) => (t.file ? { ...t, file: convert(t.file) } : t));
+  return out;
 }

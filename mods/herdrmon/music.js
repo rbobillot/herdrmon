@@ -3,7 +3,8 @@
 // afplay / AVAudioPlayer in a hidden herdr-core terminal named "herdrmon-music". Any copy of the
 // mod drives it through shared("herdrmon.music") and computes position from the clock.
 
-import { appHome, hc, readTextFile, shared, setShared, window } from "herdr";
+import { appHome, hc, readTextFile, settings, shared, setShared, window } from "herdr";
+import { playerRunner } from "./player-runner.js";
 
 const NAME = "herdrmon-music";
 const KEY = "herdrmon.music";
@@ -53,10 +54,7 @@ async function stopPlayer() {
 }
 
 function playArgs(index, n, at, g) {
-  const isWin = window()?.platform === "windows";
-  const runner = isWin
-    ? ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", `${appHome()}/mods/herdrmon/play.ps1`]
-    : ["sh", `${appHome()}/mods/herdrmon/play.sh`];
+  const runner = playerRunner(window()?.platform, !!settings()?.wsl, appHome());
   const t = index.tracks[n];
   const mode = index.mode ?? (t?.file ? "files" : t?.from != null ? "ranges" : "segments");
   if (mode === "files") {
