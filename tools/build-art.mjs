@@ -149,7 +149,9 @@ function bakeMap(entry, layouts, bucket) {
   if (!l) throw new Error(`layout metadata not found: ${entry.layout}`);
   const ts = { primary: tileset(l.primary_tileset), secondary: tileset(l.secondary_tileset) };
   const pals = Array.from({ length: 16 }, (_, i) => (i < NUM_PRIMARY_PALS ? ts.primary.pals[i] : ts.secondary.pals[i]));
-  const blocks = read(l.blockdata_filepath), border = read(l.border_filepath), W = l.width, H = l.height;
+  // `crop` keeps one room of a layout built from several (Petalburg Gym stacks seven).
+  const [cx, cy, cw, ch] = entry.crop ?? [0, 0, l.width, l.height];
+  const blocks = read(l.blockdata_filepath), border = read(l.border_filepath), W = cw, H = ch;
   // Towns sit in a field of border blocks so they fill a wide window. Small activity interiors
   // stay compact: large transparent padding can make their useful pixels disappear in GPUI.
   const padX = entry.padX ?? 12, padY = entry.padY ?? 6, compact = entry.compact === true;
@@ -159,7 +161,7 @@ function bakeMap(entry, layouts, bucket) {
   const img = blank(TW * 16, TH * 16), rawWalk = new Map(), rawSurf = new Map(), ground = [], water = [];
   for (let ty = 0; ty < TH; ty++) for (let tx = 0; tx < TW; tx++) {
     const mx = tx - ox, my = ty - oy, inside = mx >= 0 && my >= 0 && mx < W && my < H;
-    const v = inside ? blocks.readUInt16LE((my * W + mx) * 2) : border.readUInt16LE((((my & 1) * 2) + (mx & 1)) * 2);
+    const v = inside ? blocks.readUInt16LE(((my + cy) * l.width + mx + cx) * 2) : border.readUInt16LE((((my & 1) * 2) + (mx & 1)) * 2);
     const id = v & 0x3ff, collision = inside ? (v >> 10) & 3 : 1;
     const set = id < NUM_PRIMARY_METATILES ? ts.primary : ts.secondary, mid = id < NUM_PRIMARY_METATILES ? id : id - NUM_PRIMARY_METATILES;
     const m = set.metatiles[mid];
@@ -177,8 +179,13 @@ function bakeMap(entry, layouts, bucket) {
     }
   }
   // Keep only the largest 4-connected walkable component so isolated water/cliff pockets are unreachable.
+  // Interiors split by warps (a Gym's rooms) keep the component holding `walkFrom` instead.
+  const from = entry.walkFrom && `${ox + entry.walkFrom[0]},${oy + entry.walkFrom[1]}`;
   let best = [];
-  for (const comp of components(rawWalk)) if (comp.length > best.length) best = comp;
+  for (const comp of components(rawWalk)) {
+    if (from ? comp.includes(from) : comp.length > best.length) best = comp;
+  }
+  if (from && !best.length) throw new Error(`${entry.layout} walkFrom is not walkable: ${entry.walkFrom}`);
   const walk = best.map((k) => rawWalk.get(k));
   if (!walk.length) throw new Error(`${entry.layout} produced an empty walk component`);
   const map = { file: save(`${bucket}/${entry.key}.png`, scale(img, K)), w: TW, h: TH, town: [ox, oy, W, H], walk };

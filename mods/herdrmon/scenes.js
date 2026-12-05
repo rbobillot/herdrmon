@@ -120,6 +120,20 @@ export function resolveScene(regionCast, { focusedAddress = null, talk = [], now
   return solo;
 }
 
+// Which map stages a Gym or Arena scene, among the edition's locations of that kind present in the
+// baked art (`available`; an older bake has only Rustboro Gym and the Battle Arena). A Gym prefers
+// the town's own; otherwise the seed (terminal or conversation group) picks one, so different
+// agents visit different maps and each keeps the same one.
+export function sceneLocationFor(locations, kind, { town = null, seed = "", available = () => true } = {}) {
+  const options = (locations ?? []).filter((location) => location.scene?.kind === kind && available(location.key));
+  if (!options.length) return null;
+  const own = town && options.find((location) => location.town === town);
+  if (own) return own;
+  let h = 2166136261;
+  for (const c of String(seed ?? "")) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return options[(h >>> 0) % options.length];
+}
+
 export function resolveWorldView({ regionCast = [], focusedAddress = null, spaceId = null, flyDestination = null, talk = [], now, index } = {}) {
   const resolved = resolveScene(regionCast, { focusedAddress, talk, now, index });
   const visitingSootopolis = flyDestination?.kind === "sootopolis"
