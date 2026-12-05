@@ -18,7 +18,7 @@
 // <herdr-home>/herdrmon/music/, and emulator binary/saves live in <herdr-home>/herdrmon/bin|saves/,
 // so updating Herdrmon preserves all of them.
 import { execFileSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -26,6 +26,7 @@ import {
   artManifestCurrent,
   copyMerge,
   copySelectedFiles,
+  isWsl,
   layoutFilesForInstall,
   parseInstallArgs,
   permissionsReport,
@@ -33,6 +34,7 @@ import {
   resolveInstallDest,
   soundtrackInDataDir,
   syncDir,
+  windowsMusicIndex,
 } from "./lib/install.mjs";
 import { createProgress } from "./lib/progress.mjs";
 
@@ -58,7 +60,19 @@ let {
 const progress = createProgress({ json: PROGRESS_JSON });
 process.on("exit", (code) => { if (code !== 0) progress.done(false, `Install failed (exit ${code}).`); });
 
-const DEST = resolveInstallDest();
+// In WSL, Herdr for Windows keeps its home on the Windows side: find it through interop.
+const WSL = isWsl();
+const wslpath = (flag, path) => execFileSync("wslpath", [flag, path], { encoding: "utf8" }).trim();
+const windowsAppData = () => {
+  try {
+    const raw = execFileSync("cmd.exe", ["/c", "echo %APPDATA%"], {
+      encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], cwd: existsSync("/mnt/c") ? "/mnt/c" : undefined,
+    }).trim();
+    return raw && !raw.includes("%") ? wslpath("-u", raw) : null;
+  } catch { return null; }
+};
+const DEST = resolveInstallDest({ wsl: WSL, windowsAppData });
+const DEST_ON_WINDOWS = WSL && /^\/mnt\/[a-z]\//i.test(DEST);
 if (PERMISSIONS) {
   console.log(permissionsReport(DEST));
   process.exit(0);
@@ -114,6 +128,11 @@ if (MUSIC) {
   const args = [join(REPO, "tools", "music-index.mjs"), MUSIC, "--edition", EDITION, "--out", destMusicIndex];
   if (TRACKS) args.push("--tracks", TRACKS);
   execFileSync(process.execPath, args, { stdio: "inherit", env: progress.childEnv() });
+  if (DEST_ON_WINDOWS) {
+    const index = JSON.parse(readFileSync(destMusicIndex, "utf8"));
+    writeFileSync(destMusicIndex, JSON.stringify(windowsMusicIndex(index, (path) => wslpath("-w", path))));
+    progress.info("WSL: wrote the soundtrack index with Windows paths for Herdr's player.");
+  }
 } else if (!existsSync(destMusicIndex)) {
   progress.phase("music", 3, TOTAL, "No soundtrack found");
   const runCmd = process.platform === "win32" ? "node tools\\install.mjs" : "tools/install.sh";

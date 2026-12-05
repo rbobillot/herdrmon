@@ -35,7 +35,8 @@ the updater: it replaces same-name package files, so check the [target names](RE
 if you have a customized layout. `node tools/install.mjs --permissions` prints the access summary
 without changing anything.
 Progress shows as numbered phases (`[2/4] Baking art: towns 7/12`); `--progress-json` prints one
-JSON object per line for agents and scripts.
+JSON object per line for scripts. On Windows, run it from PowerShell or WSL: either way it installs
+into `%APPDATA%\herdr-app`.
 
 </details>
 
@@ -99,7 +100,7 @@ The built-in tracklist matches [this Emerald soundtrack video](https://www.youtu
 Installing through an agent? It offers to fetch it for you once the layout works (with
 `yt-dlp` and `ffmpeg`, asking before installing either), as described in the
 [recipe](RECIPE.md#watch-out); the audio stays on your machine for personal use.
-Playback uses `afplay` on macOS, `ffplay`, `mpv`, `cvlc` or `mpg123` on Linux, and PowerShell on Windows.
+Playback uses `afplay` on macOS, `ffplay`, `mpv`, `cvlc` or `mpg123` on Linux, and on Windows `ffplay` or `mpv` when installed, else PowerShell's MediaPlayer.
 
 ## Emulator
 

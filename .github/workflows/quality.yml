@@ -72,6 +72,68 @@ jobs:
             exit 1
           }
 
+  windows-install:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Full install into a temporary Herdr home
+        shell: pwsh
+        run: |
+          $env:HERDR_APP_HOME = Join-Path $env:RUNNER_TEMP "herdr-app"
+          New-Item -ItemType Directory -Force $env:HERDR_APP_HOME | Out-Null
+          node tools/install.mjs --progress-json | Tee-Object -FilePath install.jsonl
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $last = Get-Content install.jsonl | Select-Object -Last 1 | ConvertFrom-Json
+          if ($last.event -ne "done" -or -not $last.ok) { throw "install did not report done/ok" }
+          foreach ($p in "mods/herdrmon/main.js", "mods/herdrmon/play.ps1", "mods/herdrmon/art/emerald/manifest.js", "layouts/herdrmon.json", "layouts/herdrmon.svg", "themes/Herdrmon-Emerald.json") {
+            if (-not (Test-Path (Join-Path $env:HERDR_APP_HOME $p))) { throw "missing $p" }
+          }
+          "HERDR_APP_HOME=$env:HERDR_APP_HOME" >> $env:GITHUB_ENV
+      - name: Index a soundtrack (silent fixture)
+        shell: pwsh
+        run: |
+          $mp3 = Join-Path $env:RUNNER_TEMP "emerald-soundtrack.mp3"
+          $tracks = Join-Path $env:RUNNER_TEMP "tracks.txt"
+          node tools/silent-mp3.mjs $mp3 6
+          Set-Content -Path $tracks -Value "0:00 One", "0:02 Two", "0:04 Three"
+          node tools/install.mjs --music $mp3 --tracks $tracks
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $idx = Get-Content (Join-Path $env:HERDR_APP_HOME "herdrmon/music/emerald.json") -Raw | ConvertFrom-Json
+          if ($idx.mode -ne "ranges" -or $idx.tracks.Count -ne 3) { throw "unexpected index: $($idx | ConvertTo-Json -Depth 3)" }
+      - name: Play every track (MediaPlayer, then ffplay)
+        shell: pwsh
+        run: |
+          $idx = Get-Content (Join-Path $env:HERDR_APP_HOME "herdrmon/music/emerald.json") -Raw | ConvertFrom-Json
+          $ps1 = Join-Path $env:HERDR_APP_HOME "mods/herdrmon/play.ps1"
+          $playArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $ps1, "ranges", $idx.file, "0.5") + ($idx.tracks | ForEach-Object { "$($_.from)"; "$($_.to)" })
+          function Invoke-Player([string]$label) {
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            # Windows PowerShell 5.1, like the mod's `powershell` runner.
+            $p = Start-Process powershell -ArgumentList $playArgs -NoNewWindow -PassThru
+            $null = $p.Handle
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "$label playback did not finish within 60 s" }
+            $secs = [Math]::Round($sw.Elapsed.TotalSeconds, 1)
+            Write-Host "$label`: exit $($p.ExitCode) after $secs s"
+            if ($p.ExitCode -ne 0) { throw "$label exited with $($p.ExitCode)" }
+            return $secs
+          }
+          $saved = $env:PATH
+          $env:PATH = ($env:PATH -split ";" | Where-Object { $_ -and -not (Test-Path (Join-Path $_ "ffplay.exe")) -and -not (Test-Path (Join-Path $_ "mpv.exe")) }) -join ";"
+          $null = Invoke-Player "MediaPlayer"
+          $env:PATH = $saved
+          choco install ffmpeg -y --no-progress | Out-Null
+          $env:PATH = [Environment]::GetEnvironmentVariable("PATH", "Machine") + ";" + $env:PATH
+          if (-not (Get-Command ffplay -ErrorAction SilentlyContinue)) { throw "ffplay not found after installing ffmpeg" }
+          $env:SDL_AUDIODRIVER = "dummy"
+          $secs = Invoke-Player "ffplay"
+          if ($secs -lt 5) { throw "ffplay finished in $secs s: expected the full 6 s soundtrack" }
+
   rust:
     runs-on: ubuntu-latest
     timeout-minutes: 20

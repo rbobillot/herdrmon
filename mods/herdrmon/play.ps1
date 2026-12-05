@@ -1,4 +1,4 @@
-# Herdrmon's music player (Windows).
+# Herdrmon's music player (Windows: ffplay / mpv when on PATH, else MediaPlayer).
 #   play.ps1 ranges   <file.mp3> <vol> <from> <to> [<from> <to> ...]
 #   play.ps1 segments <file>     <vol> <start> <dur> [<start> <dur> ...]
 #   play.ps1 files    <vol>      <at> <file> [<at> <file> ...]
@@ -6,28 +6,55 @@ param([Parameter(ValueFromRemainingArguments = $true)][string[]]$ArgsList)
 
 if (-not $ArgsList -or $ArgsList.Count -lt 3) { exit 0 }
 
-Add-Type -AssemblyName PresentationCore -ErrorAction Stop
+# Players, in order: ffplay, mpv, then Windows' own MediaPlayer (PresentationCore).
 
-function Play-AudioSegment([string]$File, [double]$Vol, [double]$StartSec, [double]$DurSec) {
+function Find-Player {
+  foreach ($name in @("ffplay", "mpv")) {
+    $cmd = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) { return @{ Name = $name; Path = $cmd.Source } }
+  }
+  return $null
+}
+$script:player = Find-Player
+
+# ffplay / mpv: the same players as play.sh on Linux (winget's ffmpeg ships ffplay).
+function Play-WithProgram([string]$File, [double]$Vol, [double]$StartSec, [double]$DurSec) {
+  $pct = [int][Math]::Round([Math]::Max(0.0, [Math]::Min(1.0, $Vol)) * 100)
+  $inv = [Globalization.CultureInfo]::InvariantCulture
+  if ($script:player.Name -eq "ffplay") {
+    $argv = @("-nodisp", "-autoexit", "-loglevel", "quiet", "-volume", "$pct")
+    if ($StartSec -gt 0) { $argv += @("-ss", $StartSec.ToString($inv)) }
+    if ($DurSec -gt 0) { $argv += @("-t", $DurSec.ToString($inv)) }
+  } else {
+    $argv = @("--no-video", "--really-quiet", "--volume=$pct")
+    if ($StartSec -gt 0) { $argv += "--start=$($StartSec.ToString($inv))" }
+    if ($DurSec -gt 0) { $argv += "--length=$($DurSec.ToString($inv))" }
+  }
+  & $script:player.Path @argv $File
+}
+
+# Fallback: WPF MediaPlayer. Event -Action blocks run in their own scope, so they set flags in a
+# shared hashtable (-MessageData), and a time limit from the media's own duration ends the wait
+# even when no event arrives (no dispatcher is pumped in a console).
+function Play-WithMediaPlayer([string]$File, [double]$Vol, [double]$StartSec, [double]$DurSec) {
   $player = New-Object System.Windows.Media.MediaPlayer
-  $script:ended = $false
-  $script:failed = $false
-  $endSub = Register-ObjectEvent -InputObject $player -EventName MediaEnded -Action { $script:ended = $true }
-  $errSub = Register-ObjectEvent -InputObject $player -EventName MediaFailed -Action { $script:failed = $true }
+  $flags = [hashtable]::Synchronized(@{ ended = $false; failed = $false })
+  $endSub = Register-ObjectEvent -InputObject $player -EventName MediaEnded -MessageData $flags -Action { $Event.MessageData.ended = $true }
+  $errSub = Register-ObjectEvent -InputObject $player -EventName MediaFailed -MessageData $flags -Action { $Event.MessageData.failed = $true }
   try {
     $player.Open([Uri]::new((Resolve-Path -LiteralPath $File).Path))
     $player.Volume = [Math]::Max(0.0, [Math]::Min(1.0, $Vol))
     $waitOpen = [DateTime]::UtcNow.AddSeconds(5)
-    while (-not $player.NaturalDuration.HasTimeSpan -and -not $script:failed -and [DateTime]::UtcNow -lt $waitOpen) {
+    while (-not $player.NaturalDuration.HasTimeSpan -and -not $flags.failed -and [DateTime]::UtcNow -lt $waitOpen) {
       Start-Sleep -Milliseconds 30
     }
-    if ($script:failed) { return }
-    if ($StartSec -gt 0) {
-      $player.Position = [TimeSpan]::FromSeconds($StartSec)
-    }
+    if ($flags.failed -or -not $player.NaturalDuration.HasTimeSpan) { return }
+    if ($StartSec -gt 0) { $player.Position = [TimeSpan]::FromSeconds($StartSec) }
+    $remaining = [Math]::Max(0.2, $player.NaturalDuration.TimeSpan.TotalSeconds - $StartSec)
+    if ($DurSec -gt 0) { $remaining = [Math]::Min($remaining, $DurSec) }
     $player.Play()
-    $limit = if ($DurSec -gt 0) { [DateTime]::UtcNow.AddSeconds($DurSec) } else { [DateTime]::MaxValue }
-    while (-not $script:ended -and -not $script:failed -and [DateTime]::UtcNow -lt $limit) {
+    $limit = [DateTime]::UtcNow.AddSeconds($remaining + 0.3)
+    while (-not $flags.ended -and -not $flags.failed -and [DateTime]::UtcNow -lt $limit) {
       Start-Sleep -Milliseconds 100
     }
   } finally {
@@ -36,6 +63,15 @@ function Play-AudioSegment([string]$File, [double]$Vol, [double]$StartSec, [doub
     $player.Stop()
     $player.Close()
   }
+}
+
+function Play-AudioSegment([string]$File, [double]$Vol, [double]$StartSec, [double]$DurSec) {
+  if (-not $script:player -and -not $script:mediaLoaded) {
+    Add-Type -AssemblyName PresentationCore -ErrorAction Stop
+    $script:mediaLoaded = $true
+  }
+  if ($script:player) { Play-WithProgram $File $Vol $StartSec $DurSec }
+  else { Play-WithMediaPlayer $File $Vol $StartSec $DurSec }
 }
 
 $mode = $ArgsList[0]
@@ -58,11 +94,13 @@ try {
           if ($n -le 0) { break }
           $read += $n
         }
-        [System.IO.File]::WriteAllBytes($tmp, $buf[0..($read - 1)])
+        # Resize, not $buf[0..n]: slicing boxes every byte (seconds per track) and 0..-1 is two items.
+        if ($read -lt $len) { [Array]::Resize([ref]$buf, $read) }
+        [System.IO.File]::WriteAllBytes($tmp, $buf)
       } finally {
         $inStream.Dispose()
       }
-      Play-AudioSegment $tmp $vol 0 0
+      if ($read -gt 0) { Play-AudioSegment $tmp $vol 0 0 }
     }
   } elseif ($mode -eq "segments") {
     $file = $ArgsList[1]

@@ -12,6 +12,7 @@ import {
   artManifestCurrent,
   copyMerge,
   copySelectedFiles,
+  isWsl,
   layoutFilesForInstall,
   parseInstallArgs,
   permissionsReport,
@@ -19,7 +20,10 @@ import {
   resolveInstallDest,
   soundtrackInDataDir,
   syncDir,
+  windowsMusicIndex,
 } from "./lib/install.mjs";
+import { playerRunner } from "../mods/herdrmon/player-runner.js";
+import { silentMp3 } from "./silent-mp3.mjs";
 import { PHASE_ENV, PROGRESS_ENV, createProgress, parsePhaseEnv, shouldReport } from "./lib/progress.mjs";
 
 function symlinkDirOrSkip(t, target, link) {
@@ -560,4 +564,46 @@ test("installer progress prints numbered phases, or JSON lines that child tools 
   assert.deepEqual(createProgress({ env: {} }).childEnv({ KEEP: "1" }), { KEEP: "1" });
   assert.equal(parsePhaseEnv("garbage"), null);
   assert.deepEqual([1, 2, 50, 51, 100, 386].map((n) => shouldReport(n, 386, 50)), [true, false, true, false, true, true]);
+});
+
+test("WSL installs target Herdr's Windows home and write Windows paths into the music index", () => {
+  assert.equal(isWsl({ platform: "linux", env: { WSL_DISTRO_NAME: "Ubuntu" } }), true);
+  assert.equal(isWsl({ platform: "linux", env: {}, procVersion: () => "Linux version 6.6.87.2-microsoft-standard-WSL2" }), true);
+  assert.equal(isWsl({ platform: "linux", env: {}, procVersion: () => "Linux version 7.3.6-arch" }), false);
+  assert.equal(isWsl({ platform: "win32", env: { WSL_DISTRO_NAME: "x" } }), false);
+
+  const winHome = "/mnt/c/Users/ash/AppData/Roaming/herdr-app";
+  const dest = (exists, extra = {}) => resolveInstallDest({
+    env: {}, platform: "linux", home: "/home/ash", exists, wsl: true,
+    windowsAppData: () => "/mnt/c/Users/ash/AppData/Roaming", ...extra,
+  });
+  assert.equal(dest((p) => p === winHome), winHome);
+  assert.equal(dest(() => false), "/home/ash/.config/herdr-app");
+  assert.equal(dest((p) => p === winHome, { env: { HERDR_APP_HOME: "/x/home" } }), "/x/home");
+  assert.equal(dest(() => true, { windowsAppData: () => null }), "/home/ash/.config/herdr-app");
+
+  const toWin = (p) => p.replace(/^\/mnt\/c\//, "C:\\").replaceAll("/", "\\");
+  assert.deepEqual(
+    windowsMusicIndex({ mode: "ranges", file: "/mnt/c/m/ost.mp3", tracks: [{ n: 1, from: 0, to: 9 }] }, toWin),
+    { mode: "ranges", file: "C:\\m\\ost.mp3", tracks: [{ n: 1, from: 0, to: 9 }] },
+  );
+  assert.deepEqual(
+    windowsMusicIndex({ mode: "files", dir: "/mnt/c/m", tracks: [{ n: 1, file: "/mnt/c/m/001.mp3" }] }, toWin).tracks[0].file,
+    "C:\\m\\001.mp3",
+  );
+});
+
+test("the soundtrack player starts through PowerShell on Windows (powershell.exe under WSL) and sh elsewhere", () => {
+  assert.deepEqual(playerRunner("linux", false, "/h"), ["sh", "/h/mods/herdrmon/play.sh"]);
+  assert.deepEqual(playerRunner("macos", false, "/h"), ["sh", "/h/mods/herdrmon/play.sh"]);
+  assert.equal(playerRunner("windows", false, "C:/h")[0], "powershell");
+  assert.equal(playerRunner("windows", true, "C:/h")[0], "powershell.exe");
+  assert.equal(playerRunner("windows", true, "C:/h").at(-1), "C:/h/mods/herdrmon/play.ps1");
+});
+
+test("the silent MP3 fixture is a run of valid 128 kbps MPEG-1 Layer III frames", () => {
+  const mp3 = silentMp3(2);
+  assert.equal(mp3.length % 417, 0);
+  assert.equal(mp3.length / 417, Math.ceil((2 * 44100) / 1152));
+  assert.deepEqual([...mp3.subarray(417, 421)], [0xff, 0xfb, 0x90, 0xc0]);
 });
