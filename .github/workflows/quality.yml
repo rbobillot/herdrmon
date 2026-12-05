@@ -115,11 +115,14 @@ jobs:
           function Invoke-Player([string]$label) {
             $sw = [Diagnostics.Stopwatch]::StartNew()
             # Windows PowerShell 5.1, like the mod's `powershell` runner.
-            $p = Start-Process powershell -ArgumentList $playArgs -NoNewWindow -PassThru
+            $errFile = Join-Path $env:RUNNER_TEMP "$label.stderr.txt"
+            $p = Start-Process powershell -ArgumentList $playArgs -NoNewWindow -PassThru -RedirectStandardError $errFile
             $null = $p.Handle
             if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "$label playback did not finish within 60 s" }
             $secs = [Math]::Round($sw.Elapsed.TotalSeconds, 1)
             Write-Host "$label`: exit $($p.ExitCode) after $secs s"
+            $stderr = Get-Content $errFile -Raw -ErrorAction SilentlyContinue
+            if ($stderr) { Write-Host "$label stderr: $stderr" }
             if ($p.ExitCode -ne 0) { throw "$label exited with $($p.ExitCode)" }
             return $secs
           }

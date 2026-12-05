@@ -33,6 +33,20 @@ function Play-WithProgram([string]$File, [double]$Vol, [double]$StartSec, [doubl
   & $script:player.Path @argv $File
 }
 
+# A console has no WPF message loop, so MediaPlayer's open/ended work only happens when we pump
+# its dispatcher ourselves (DoEvents) while waiting.
+function Invoke-DoEvents {
+  $frame = New-Object System.Windows.Threading.DispatcherFrame
+  $done = [System.Windows.Threading.DispatcherOperationCallback]{ param($f) $f.Continue = $false; $null }
+  [void][System.Windows.Threading.Dispatcher]::CurrentDispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, $done, $frame)
+  [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+}
+
+function Wait-Pumped([int]$Milliseconds) {
+  Invoke-DoEvents
+  Start-Sleep -Milliseconds $Milliseconds
+}
+
 # Fallback: WPF MediaPlayer. Event -Action blocks run in their own scope, so they set flags in a
 # shared hashtable (-MessageData), and a time limit from the media's own duration ends the wait
 # even when no event arrives (no dispatcher is pumped in a console).
@@ -46,16 +60,19 @@ function Play-WithMediaPlayer([string]$File, [double]$Vol, [double]$StartSec, [d
     $player.Volume = [Math]::Max(0.0, [Math]::Min(1.0, $Vol))
     $waitOpen = [DateTime]::UtcNow.AddSeconds(5)
     while (-not $player.NaturalDuration.HasTimeSpan -and -not $flags.failed -and [DateTime]::UtcNow -lt $waitOpen) {
-      Start-Sleep -Milliseconds 30
+      Wait-Pumped 30
     }
-    if ($flags.failed -or -not $player.NaturalDuration.HasTimeSpan) { return }
+    if ($flags.failed -or -not $player.NaturalDuration.HasTimeSpan) {
+      [Console]::Error.WriteLine("play.ps1: MediaPlayer could not open $File (failed=$($flags.failed))")
+      return
+    }
     if ($StartSec -gt 0) { $player.Position = [TimeSpan]::FromSeconds($StartSec) }
     $remaining = [Math]::Max(0.2, $player.NaturalDuration.TimeSpan.TotalSeconds - $StartSec)
     if ($DurSec -gt 0) { $remaining = [Math]::Min($remaining, $DurSec) }
     $player.Play()
     $limit = [DateTime]::UtcNow.AddSeconds($remaining + 0.3)
     while (-not $flags.ended -and -not $flags.failed -and [DateTime]::UtcNow -lt $limit) {
-      Start-Sleep -Milliseconds 100
+      Wait-Pumped 100
     }
   } finally {
     Unregister-Event -SubscriptionId $endSub.Id -ErrorAction SilentlyContinue
@@ -67,7 +84,7 @@ function Play-WithMediaPlayer([string]$File, [double]$Vol, [double]$StartSec, [d
 
 function Play-AudioSegment([string]$File, [double]$Vol, [double]$StartSec, [double]$DurSec) {
   if (-not $script:player -and -not $script:mediaLoaded) {
-    Add-Type -AssemblyName PresentationCore -ErrorAction Stop
+    Add-Type -AssemblyName PresentationCore, WindowsBase -ErrorAction Stop
     $script:mediaLoaded = $true
   }
   if ($script:player) { Play-WithProgram $File $Vol $StartSec $DurSec }
