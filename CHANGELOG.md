@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/rbobillot/herdrmon/compare/v1.2.0...v1.2.1) (2026-12-05)
+
+
+### Documentation
+
+* **recipe:** shorter gallery intro and a link to the demo video ([#118](https://github.com/rbobillot/herdrmon/issues/118)) ([c783b55](https://github.com/rbobillot/herdrmon/commit/c783b55e45dba015985ec149be499e9e0e9de34f))
+
 ## [1.2.0](https://github.com/rbobillot/herdrmon/compare/v1.1.0...v1.2.0) (2026-12-05)
 
 
