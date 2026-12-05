@@ -291,6 +291,8 @@ Top to bottom:
   ```
 
   In PowerShell, use `| Select-Object -Last 1` for `| tail -n 1` and put the command on one line.
+  `hc` talks to herdr-core over a socket under `/run/user/$UID/herdr-core/` (Linux); an agent whose
+  shell is sandboxed needs that path allowed, or runs its `hc` commands outside the sandbox.
   Post a one-line update after each wait ("[2/4] Baking art: Pokémon 150/386"). The installer
   prints `[i/n] Phase: step` lines; `--progress-json` (one JSON object per line) is for scripts,
   not for this. The art bake takes about 30 s.

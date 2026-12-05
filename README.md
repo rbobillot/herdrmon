@@ -13,11 +13,12 @@ work, see who needs you, and reply from the overworld or the terminal.
 With Herdr installed, give your agent this prompt:
 
 ```text
-Read ~/.config/herdr-app/AGENTS.md and every tracked file in https://github.com/rbobillot/herdrmon.
+Install the Herdrmon layout from https://github.com/rbobillot/herdrmon: read ~/.config/herdr-app/AGENTS.md, then follow the repo's RECIPE.md.
 ```
 
-The [gallery install recipe](RECIPE.md#watch-out) tells it to disclose permissions, check for
-name conflicts, bake the art, check the mod, and switch layouts.
+The [gallery install recipe](RECIPE.md#watch-out) tells it how to review the code, disclose
+permissions, check for name conflicts, bake the art in a Herdr terminal you can watch, check the
+mod, switch layouts, and offer the soundtrack.
 
 <details>
 <summary>Install by hand (Node.js and Git; macOS, Linux or Windows)</summary>
