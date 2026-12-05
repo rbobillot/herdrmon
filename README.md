@@ -13,7 +13,7 @@ work, see who needs you, and reply from the overworld or the terminal.
 With Herdr installed, give your agent this prompt:
 
 ```text
-Install the Herdrmon layout from https://github.com/rbobillot/herdrmon: read ~/.config/herdr-app/AGENTS.md, then follow the repo's RECIPE.md.
+Read ~/.config/herdr-app/AGENTS.md, then add this layout: herdr.dev/layouts/rbobillot/herdrmon
 ```
 
 The [gallery install recipe](RECIPE.md#watch-out) tells it how to review the code, disclose
