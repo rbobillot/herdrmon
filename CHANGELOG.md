@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0](https://github.com/rbobillot/herdrmon/compare/v0.21.2...v1.0.0) (2026-12-05)
+
+
+### Features
+
+* **emerald:** Gen 3 Bag, folding Town Map and video README for v1.0.0 ([#109](https://github.com/rbobillot/herdrmon/issues/109)) ([887b3f1](https://github.com/rbobillot/herdrmon/commit/887b3f117a974d2134e6b78fad37863b862c8db7))
+
 ## [0.21.2](https://github.com/rbobillot/herdrmon/compare/v0.21.1...v0.21.2) (2026-12-04)
 
 
