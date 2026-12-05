@@ -252,8 +252,14 @@ Top to bottom:
 ## Watch out
 
 - **The README's one-line agent prompt delegates the full installation contract here.** The
-  installing agent must inspect every tracked text file and binary path/metadata/hash, show the
-  permissions above, and refuse a first install if `mods/herdrmon`, `layouts/herdrmon.json`,
+  installing agent must read in full every file that is installed or run: every text file under
+  `mods/herdrmon/` (including `play.sh` / `play.ps1` and `hook-files.cjs`), `layouts/`, `themes/`,
+  `KEYS.json`, and the install tools (`tools/install.sh`, `tools/install.mjs`, `tools/lib/*.mjs`,
+  `tools/build-art.mjs`, `tools/music-index.mjs`, `tools/editions/*.mjs`), plus `tools/emulator/`
+  only when building with `--emulator`. Binary files (fonts, icons) are checked by path, size and
+  hash. Docs, the wiki, tests, `production/` and `.github/` are never installed or run: listing them
+  is enough. The agent then shows the
+  permissions above and refuses a first install if `mods/herdrmon`, `layouts/herdrmon.json`,
   `layouts/herdrmon.svg`, compatibility `layouts/Herdrmon-Emerald.json` /
   `layouts/Herdrmon-Emerald.svg`, or `themes/Herdrmon-Emerald.json` already exists. Copying alone
   is insufficient because `kit.js`
@@ -262,19 +268,25 @@ Top to bottom:
   `herdr-app do layout.switch '{"name":"herdrmon"}'`. Herdr requires real files, not links.
 - **Progress.** The installer prints numbered phases, one line per update
   (`[2/4] Baking art: towns 7/12`, `[3/4] Indexing soundtrack`, `[4/4] Copying mod, layouts and theme`).
-  An agent should run it with `--progress-json`, ideally in the background, and relay the
-  JSON lines (`{"event":"phase"|"step"|"info"|"done", …}`; `done.ok` is the result) instead of waiting
-  silently; the art bake takes about 30 s and git's fetch progress stays on stderr.
+  An agent runs it with `--progress-json` **in the background** (never in the foreground, where the
+  output only arrives at the end), reads the output as it grows, and posts a one-line update to the
+  person at each `phase` event, and at least every 15 s during long steps (`Baking art: Pokémon
+  150/386`). It's finished at the `done` event: `ok: false`, or a non-zero exit, means it failed and
+  the agent shows stderr. The art bake takes about 30 s; git's fetch progress stays on stderr.
 - **Offer the soundtrack once, after the layout works.** No audio is shipped and the installer never
   downloads any. Tell the person the player is empty, that the built-in tracklist matches the chapters
   of the Emerald soundtrack video in `mods/herdrmon/editions/emerald.js` (`soundtrack.source`), and that
   the audio is copyrighted, for personal use only. Only if they accept:
-  1. Check `yt-dlp` and `ffmpeg` (`command -v`, `where` on Windows). If either is missing, show the
+  1. Check `yt-dlp` and `ffmpeg` (`command -v`, `where` on Windows), and on Linux an audio player
+     for `play.sh`: `ffplay` (part of most ffmpeg packages), `mpv` or `cvlc` (`mpg123` only plays
+     whole files, not single tracks). macOS uses the built-in `afplay`, Windows PowerShell. Name
+     what was found. If any is missing, show the
      command for their system and run it only after they agree: macOS `brew install yt-dlp ffmpeg`;
      Arch `sudo pacman -S yt-dlp ffmpeg`; Debian/Ubuntu `sudo apt install ffmpeg` plus
      `pipx install yt-dlp` (apt's yt-dlp is often too old for YouTube); Fedora
-     `sudo dnf install yt-dlp ffmpeg`; Windows `winget install yt-dlp.yt-dlp Gyan.FFmpeg`.
-  2. Download in the background with line-based progress, so both of you can follow it (about
+     `sudo dnf install yt-dlp ffmpeg` (ffmpeg from RPM Fusion); Windows `winget install yt-dlp.yt-dlp
+     Gyan.FFmpeg`. If ffmpeg comes without `ffplay`, install `mpv` the same way.
+  2. Download in the background with line-based progress, posting an update every ~10% (about
      160 MB, several minutes): `yt-dlp --newline --no-playlist -x --audio-format mp3
      --audio-quality 5 -o "<herdr-home>/herdrmon/music/emerald-soundtrack.%(ext)s" <soundtrack.source>`.
      Report the `[download] NN.N%` lines; the `ExtractAudio` step follows the download.
