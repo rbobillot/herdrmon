@@ -1,8 +1,9 @@
 #!/bin/sh
+# shellcheck disable=SC1010 # "do" is a literal herdr-app subcommand.
 # Retake the README screenshots, activity-scene demo, Rayquaza GIF, and complete demo GIF in the
 # running Herdr window, using the layout's demo cast instead of your real spaces and agents.
 #
-#   tools/screenshots.sh            write preview.png, docs/panels.png, docs/overworld.png, docs/rayquaza.png,
+#   tools/screenshots.sh            write preview.png, docs/panels.png, docs/overworld.png, docs/dialogue.png, docs/rayquaza.png,
 #                                   docs/rayquaza.gif, docs/demo.gif, docs/field-presence.gif, docs/scenes.gif,
 #                                   docs/sprites.png, docs/fly.png, docs/sanctuary.png,
 #                                   docs/emulator.png
@@ -18,7 +19,7 @@
 #      tab "fix login" (the demo's focused agent),
 #      whose shell shows a simulated Claude Code session;
 #   3. shoots preview.png (frame 1), docs/panels.png (fixture Changes panel),
-#      docs/overworld.png (Hidden panes / overworld emotes),
+#      docs/overworld.png (Hidden panes / overworld emotes), docs/dialogue.png (bottom greeting),
 #      docs/sprites.png (Agent Sprites picker), docs/fly.png (Hoenn Town Map with Sootopolis),
 #      docs/sanctuary.png (Pokémon Sanctuary meadow), docs/emulator.png (GB/GBC/GBA emulator
 #      launcher), docs/sootopolis.png (Playable Sootopolis demo), docs/rayquaza.png (frame 5 with
@@ -37,28 +38,49 @@ set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 HOME_DIR=${HERDR_APP_HOME:-"$HOME/.config/herdr-app"}
 OUT=${1:-}
-HERO=${OUT:+$OUT/preview.png}; HERO=${HERO:-$REPO/preview.png}
-OVERWORLD=${OUT:+$OUT/overworld.png}; OVERWORLD=${OVERWORLD:-$REPO/docs/overworld.png}
-PANELS=${OUT:+$OUT/panels.png}; PANELS=${PANELS:-$REPO/docs/panels.png}
-RAY=${OUT:+$OUT/rayquaza.png}; RAY=${RAY:-$REPO/docs/rayquaza.png}
-RAY_GIF=${OUT:+$OUT/rayquaza.gif}; RAY_GIF=${RAY_GIF:-$REPO/docs/rayquaza.gif}
-DEMO_GIF=${OUT:+$OUT/demo.gif}; DEMO_GIF=${DEMO_GIF:-$REPO/docs/demo.gif}
-SCENES_GIF=${OUT:+$OUT/scenes.gif}; SCENES_GIF=${SCENES_GIF:-$REPO/docs/scenes.gif}
-SPRITES=${OUT:+$OUT/sprites.png}; SPRITES=${SPRITES:-$REPO/docs/sprites.png}
-FLY=${OUT:+$OUT/fly.png}; FLY=${FLY:-$REPO/docs/fly.png}
-SANCTUARY=${OUT:+$OUT/sanctuary.png}; SANCTUARY=${SANCTUARY:-$REPO/docs/sanctuary.png}
-EMULATOR=${OUT:+$OUT/emulator.png}; EMULATOR=${EMULATOR:-$REPO/docs/emulator.png}
-SOOTOPOLIS=${OUT:+$OUT/sootopolis.png}; SOOTOPOLIS=${SOOTOPOLIS:-$REPO/docs/sootopolis.png}
+DOCS=${OUT:-"$REPO/docs"}
+mkdir -p "$DOCS"
+DOCS=$(cd "$DOCS" && pwd)
+# Stage on the destination filesystem. A missing meadow or greeting cannot
+# replace the last usable stills, or put a bad frame into the published GIF.
+STAGE=$(mktemp -d "$DOCS/.herdrmon-shots.XXXXXX")
+HERO="$STAGE/preview.png"
+OVERWORLD="$STAGE/overworld.png"
+DIALOGUE="$STAGE/dialogue.png"
+PANELS="$STAGE/panels.png"
+RAY="$STAGE/rayquaza.png"
+RAY_GIF="$STAGE/rayquaza.gif"
+SCENES_GIF="$STAGE/scenes.gif"
+SPRITES="$STAGE/sprites.png"
+FLY="$STAGE/fly.png"
+SANCTUARY="$STAGE/sanctuary.png"
+EMULATOR="$STAGE/emulator.png"
+SOOTOPOLIS="$STAGE/sootopolis.png"
 DEMO="$HOME_DIR/layouts/Herdrmon-Demo.json"
 SCENE_LAYOUT_PREFIX="$HOME_DIR/layouts/Herdrmon-Demo-Scene"
 FRAMES_DIR=$(mktemp -d /tmp/herdrmon-frames.XXXXXX)
 DEMO_DIR=$(mktemp -d /tmp/herdrmon-demo.XXXXXX)
 FIXTURE_DIR=$(mktemp -d /tmp/herdrmon-fixture.XXXXXX)
 LAYOUT_BACKUP_DIR=$(mktemp -d /tmp/herdrmon-layouts.XXXXXX)
-[ -n "$OUT" ] && mkdir -p "$OUT"
 
 nap() { perl -e "select(undef,undef,undef,$1)"; }
 field() { herdr-app status | sed -n "s/.*\"$1\": \"\\([^\"]*\\)\".*/\\1/p"; }
+checked_shot() (
+  kind=$1; dest=$2
+  # Rendering a shot itself can start image loading. Never publish this first frame.
+  herdr-app shot "$FRAMES_DIR/warm-$kind.png" >/dev/null
+  for attempt in 1 2 3 4 5 6 7 8; do
+    nap 0.4
+    shot="$FRAMES_DIR/$kind-$attempt.png"
+    if herdr-app shot "$shot" >/dev/null &&
+       herdr-app status | node "$REPO/tools/capture-ready.mjs" "$kind" "$shot" --status; then
+      mv "$shot" "$dest"
+      exit 0
+    fi
+  done
+  echo "No usable $kind frame after 8 attempts. Check the installed mod and baked art. No captures published." >&2
+  exit 1
+)
 shrink_png() {
   if command -v magick >/dev/null 2>&1; then
     magick "$1" -strip -colors 256 PNG8:"$1.tmp" && mv "$1.tmp" "$1"
@@ -69,7 +91,7 @@ demo_space=""
 restore() {
   status=$?
   trap - EXIT
-  rm -rf "$FRAMES_DIR" "$DEMO_DIR" "$FIXTURE_DIR"
+  rm -rf "$FRAMES_DIR" "$DEMO_DIR" "$FIXTURE_DIR" "$STAGE"
   herdr-app do overlay.close >/dev/null 2>&1 || true
   herdr-app do layout.switch "{\"name\":\"$was_layout\"}" >/dev/null 2>&1 || true
   [ -n "$demo_space" ] && herdr-app do space.close "{\"id\":\"$demo_space\",\"confirmed\":true}" >/dev/null 2>&1 || true
@@ -102,11 +124,17 @@ const walk = (n, frame) => {
 };
 walk(l, 1);
 fs.writeFileSync(dst, JSON.stringify(l, null, 2));
-for (const scene of ["gym", "center", "house", "arena", "legends"]) {
+for (const scene of ["dialogue", "gym", "center", "house", "arena", "legends"]) {
   const sceneLayout = JSON.parse(JSON.stringify(l));
   (function setScene(n) {
+    if (scene === "dialogue") {
+      if (n.id === "middle") n.hidden = true;
+      if (n.id === "world") n.size = { weight: 1 };
+    }
     for (const p of [n.content?.props, n.content?.pane?.header?.content?.props]) {
-      if (p?.role === "world") p.demoScene = scene;
+      if (p?.role !== "world") continue;
+      if (scene === "dialogue") p.demoGreet = true;
+      else p.demoScene = scene;
     }
     (n.children || []).forEach(setScene);
   })(sceneLayout);
@@ -148,7 +176,11 @@ sleep 120
 DEMO_SESSION
 hc send "$term" "sh '$DEMO_DIR/session.sh'" >/dev/null
 # Wait until the simulated Claude Code session is drawn.
-i=0; while ! hc read "$term" 2>/dev/null | grep -q "Testing session refresh" && [ $i -lt 30 ]; do nap 0.3; i=$((i + 1)); done
+i=0
+until hc read "$term" 2>/dev/null | grep -q "Testing session refresh"; do
+  if [ "$i" -ge 30 ]; then echo "Fixture terminal was not drawn. No captures published." >&2; exit 1; fi
+  nap 0.3; i=$((i + 1))
+done
 
 # 1. Split mode hero (Frame 1)
 nap 3.5
@@ -175,8 +207,7 @@ nap 0.3
 # 3. Overworld-only mode (Hidden panes + small actor emotes)
 herdr-app do layout.hide '{"id":"middle"}' >/dev/null
 herdr-app do layout.resize '{"id":"world","weight":1}' >/dev/null
-nap 0.9
-herdr-app shot "$OVERWORLD" >/dev/null
+checked_shot overworld "$OVERWORLD"
 cp "$OVERWORLD" "$DEMO_DIR/02-overworld-a.png"
 nap 0.25; herdr-app shot "$DEMO_DIR/02-overworld-b.png" >/dev/null
 nap 0.25; herdr-app shot "$DEMO_DIR/02-overworld-c.png" >/dev/null
@@ -188,7 +219,14 @@ herdr-app do herdrmon.reply >/dev/null
 nap 0.6
 herdr-app shot "$DEMO_DIR/03-reply.png" >/dev/null
 herdr-app do overlay.close >/dev/null
-nap 0.25
+
+# The separate layout opts into the static shell greeting; the ordinary town
+# above should have only small emotes. Neither needs a click or live shell input.
+herdr-app do layout.switch '{"name":"Herdrmon-Demo-Scene-Dialogue"}' >/dev/null
+checked_shot dialogue "$DIALOGUE"
+cp "$DIALOGUE" "$DEMO_DIR/03-dialogue.png"
+shrink_png "$DIALOGUE"
+herdr-app do layout.switch '{"name":"Herdrmon-Demo"}' >/dev/null
 herdr-app do layout.resize '{"id":"world","px":340}' >/dev/null
 herdr-app do layout.show '{"id":"middle"}' >/dev/null
 nap 0.6
@@ -230,8 +268,7 @@ nap 0.3
 
 # 8. Pokémon Sanctuary meadow
 herdr-app do herdrmon.sanctuary >/dev/null
-nap 0.8
-herdr-app shot "$SANCTUARY" >/dev/null
+checked_shot sanctuary "$SANCTUARY"
 cp "$SANCTUARY" "$DEMO_DIR/07-sanctuary.png"
 shrink_png "$SANCTUARY"
 herdr-app do overlay.close >/dev/null
@@ -299,16 +336,22 @@ if command -v magick >/dev/null 2>&1; then
     -delay 28 "$DEMO_DIR"/01-hero-*.png \
     -delay 110 "$DEMO_DIR/02-files.png" "$DEMO_DIR/02-changes.png" \
     -delay 30 "$DEMO_DIR"/02-overworld-*.png \
-    -delay 110 "$DEMO_DIR/03-reply.png" "$DEMO_DIR/04-options-look.png" "$DEMO_DIR/04-options-work.png" "$DEMO_DIR/04-options-tools.png" \
+    -delay 110 "$DEMO_DIR/03-dialogue.png" "$DEMO_DIR/03-reply.png" "$DEMO_DIR/04-options-look.png" "$DEMO_DIR/04-options-work.png" "$DEMO_DIR/04-options-tools.png" \
     -delay 130 "$DEMO_DIR/05-sprites.png" "$DEMO_DIR/06-fly.png" "$DEMO_DIR/07-sanctuary.png" "$DEMO_DIR/08-emulator.png" \
     -delay 45 "$DEMO_DIR/08b-sootopolis-duel-a.png" "$DEMO_DIR/08b-sootopolis-duel-b.png" "$DEMO_DIR/08b-sootopolis-ray-a.png" "$DEMO_DIR/08b-sootopolis-ray-b.png" \
     -delay 140 "$DEMO_DIR/09-scene-gym.png" "$DEMO_DIR/09-scene-center.png" "$DEMO_DIR/09-scene-house.png" "$DEMO_DIR/09-scene-arena.png" "$DEMO_DIR/09-scene-legends.png" \
     -delay 18 "$FRAMES_DIR/f-02.png" "$FRAMES_DIR/f-04.png" "$FRAMES_DIR/f-06.png" "$FRAMES_DIR/f-08.png" "$FRAMES_DIR/f-10.png" "$FRAMES_DIR/f-12.png" "$FRAMES_DIR/f-14.png" "$FRAMES_DIR/f-16.png" \
     -filter Point -resize 1280x720 -layers OptimizeFrame -layers OptimizeTransparency "$DEMO_DIR/walkthrough.gif"
-  node "$REPO/tools/field-demo.mjs" "$(dirname "$DEMO_GIF")" "$DEMO_DIR/walkthrough.gif"
+  node "$REPO/tools/field-demo.mjs" "$STAGE" "$DEMO_DIR/walkthrough.gif"
 else
   echo "warning: ImageMagick not found; PNGs were captured but GIFs were not regenerated" >&2
   herdr-app do herdrmon.capture_rayquaza:0.45 >/dev/null
   nap 0.3
   herdr-app shot "$RAY" >/dev/null
 fi
+
+for asset in "$STAGE"/*; do
+  dest="$DOCS/${asset##*/}"
+  if [ "$asset" = "$HERO" ] && [ -z "$OUT" ]; then dest="$REPO/preview.png"; fi
+  mv "$asset" "$dest"
+done

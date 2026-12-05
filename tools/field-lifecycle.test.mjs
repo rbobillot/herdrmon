@@ -69,6 +69,7 @@ function fieldFixture({ demo = false, check = false } = {}) {
     koStars: () => [], shouldHop: () => false, shinySparkle: () => null, swimmerKey: () => null,
     shortSubId: (s) => s.address, isHookSubagent: (s) => s.kind === "hook", subagentSourceLabel: () => "Hook",
     upper: (v) => String(v ?? "").toUpperCase(), clip: (s) => s, uiFont: () => "", uiSz: (n) => n,
+    frameT: () => 16, textWindow: (_x, _n, content) => div().child(content),
     shared: (k) => sharedState.get(k), setShared: (k, v) => { assert.equal(demo || check, false); sharedState.set(k, v); },
     checking: () => check, animOn: () => state.anim, animPref: () => state.anim, blockShown: () => true,
     window: () => ({ visible: true }), focused: () => ({ space: "s", terminal: state.focus }), settings: () => ({}),

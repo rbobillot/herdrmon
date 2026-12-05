@@ -96,7 +96,32 @@ function saveWorldPx() {
   }
 }
 
+// Files / Changes fullscreen, like a magnifier: the overworld steps aside and the panel shares the
+// full height half and half with the terminal panes. The snapshot (whether the overworld was
+// shown, the panel's width) restores the previous layout exactly.
+export const PANEL_FULL_KEY = "herdrmon.panelFull";
+export const panelFull = () => !!shared(PANEL_FULL_KEY);
+
+export function setPanelFull(on) {
+  const saved = shared(PANEL_FULL_KEY);
+  if (on) {
+    if (saved || !blockShown("utility-panel")) return;
+    const px = Number(findLayoutNode(layout(), "utility-panel")?.size?.px);
+    setShared(PANEL_FULL_KEY, { world: blockShown("world"), px: Number.isFinite(px) && px >= 280 ? Math.round(px) : 368 });
+    if (blockShown("world")) run("layout.hide", { id: "world" });
+    if (!blockShown("arena")) run("layout.show", { id: "arena" });
+    run("layout.resize", { id: "utility-panel", weight: 1 });
+    run("layout.resize", { id: "arena", weight: 1 });
+    return;
+  }
+  if (!saved) return;
+  setShared(PANEL_FULL_KEY, null);
+  run("layout.resize", { id: "utility-panel", px: Number(saved.px) >= 280 ? saved.px : 368 });
+  if (saved.world && !blockShown("world")) run("layout.show", { id: "world" });
+}
+
 export function setPaneMode(mode) {
+  setPanelFull(false);
   if (mode === "hidden") {
     saveWorldPx();
     if (!blockShown("world")) run("layout.show", { id: "world" });

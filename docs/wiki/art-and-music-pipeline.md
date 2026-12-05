@@ -16,6 +16,7 @@ No reusable Pokémon runtime art pack or audio index is tracked (`mods/herdrmon/
     no extra bake is needed for renewed appearances. Draw selection and reduced-motion behavior
     are covered in [Poké Ball send-out & recall](overworld-and-weather.md#poké-ball-send-out--recall).
   - **Surf sprites:** `swimmer_m`/`swimmer_f` use their object-event palettes and the standard 9-to-12 frame walker layout. Brendan/May `*_surf_{red,green,blue}` use `playerPalette()` and eight baked columns (six originals and two right-facing mirrors for riding/mounting). `surf_blob` keeps its original navy palette and uses three original directions plus the right mirror; `ripple` and `water_surfacing` each have five 16×16 frames.
+  - **Bag & items:** `bakeBag()` recolours `graphics/bag/bag_male.png` (six 64×64 frames: closed, Items, Key Items, Poké Balls, TMs & HMs, Berries) with `bag.pal`; `bakeItem()` recolours each 24×24 `graphics/items/icons/*.png` with its `icon_palettes/*.pal` (Potion, Poké Ball, Escape Rope, Full Heal, TM Case, and a TM per type). The manifest gains `itemVer: 1`, `items`, and `bag`.
   - **Frames & Effects:** 20 window frames (`tl/tr/bl/br` + 256:1 edge strips) and 11 effects. `bakeBallOpen()` verifies `graphics/balls/open.png` is a single 16×16 flash with transparent and painted pixels after keying out the backdrop.
 - `sparseMapPaths()` derives every required layout directory from upstream
   `data/layouts/layouts.json` `blockdata_filepath` / `border_filepath` metadata after the pinned
@@ -45,6 +46,7 @@ Supports three soundtrack formats:
 
 - `tools/install.mjs` (wrapped by `tools/install.sh`): cross-platform, re-runnable same-name installer/updater (`--rebuild`, `--decomp <path>`, `--music <file-or-dir>`, `--tracks <file>`, `--edition <key>`, `--emulator`, `--permissions`). Auto-bakes art if `manifest.js` is missing or lacks `sceneVer: 5`, any declared location (including House), compiled scene/terrain geometry, entrance anchors, or ground/water metadata, forwarding the selected edition to `build-art.mjs`; soundtrack discovery is limited to explicit `--music` or `<herdr-home>/herdrmon/music/` (never implicit `~/Music` / `~/Downloads`). Before any package mutation, it preflights all package targets and rejects destination symlinks (including roots and nested sync/merge targets). It synchronizes only `mods/herdrmon/`, canonical `layouts/herdrmon.json` / `.svg`, and `themes/Herdrmon-Emerald.json` into `$HERDR_APP_HOME`; compatibility `layouts/Herdrmon-Emerald.json` / `.svg` are copied only when already installed, preventing duplicate layouts on fresh installs. Unrelated targets and `<herdr-home>/herdrmon/{music,sprites,saves,bin}` are preserved. `--permissions` also discloses repository-local `.cache/`, generated art, optional `tools/emulator/target/`, user music-index, and installed-binary writes. The optional emulator uses `cargo build --locked --release`. The updater remains headless-compatible and prints the canonical `herdrmon` switch command plus an old-key-scope migration notice when applicable; the gallery installing agent separately performs first-install conflict refusal, mod check, key merge, and switch as documented in `RECIPE.md`.
 - `tools/gallery-audit.mjs` verifies required gallery paths (including the layout SVG), layout/theme JSON, preview metadata, exact `RECIPE.md` heading order and first-install conflict target list, all 19 canonical roles, CRLF-safe canonical MIT licensing, bundled font licenses, and the absence of tracked generated art/music/cache/emulator output. `tools/install.test.mjs` protects same-name update, neighboring-target preservation, destination symlink refusal/containment, destination resolution, argument policy, and private soundtrack discovery.
+- The installer rebakes Emerald art when the manifest lacks `itemVer: 1` or any `items/*.png` / `bag/bag.png`.
 - The installer also rebakes Emerald art when `artManifestCurrent()` cannot find `ballVer: 1`, `ballFrame`, `iconWhite`, `ball_open`, or any declared ball sheet, or if a ball sheet or flash PNG is missing on disk.
 - Emerald art must have `walkVer: 3` and six-column facing metadata and PNGs for **both** Groudon
   and Kyogre; older bakes are stale. Tests check the sheet and mirrored PNG crops.
@@ -53,22 +55,30 @@ Supports three soundtrack formats:
 - `tools/screenshots.sh`: Builds an isolated temporary two-commit Git fixture, opens the throwaway
   demo space there (never in the source or another real repository), and injects `demo: true` into
   `bar`, `party-head`, `party`, `pane`, and `world`. It creates five temporary world-layout
-  variants with a static `demoScene` prop and a frame-five Rayquaza variant. With `demoCapture`,
+  variants with a static `demoScene` prop, a Hidden-pane `demoGreet` layout, and a frame-five Rayquaza variant. With `demoCapture`,
   Bar opens fixture overlays and World stages fixed Sootopolis and Rayquaza keyframes on command,
   with no shared writes, RNG draws, or timers. Frame numbers are fixture props. It never writes
   labels to any terminal and
-  shoots `preview.png`, `docs/panels.png`, `docs/overworld.png`, `docs/sprites.png`,
+  shoots `preview.png`, `docs/panels.png`, `docs/overworld.png`, `docs/dialogue.png`, `docs/sprites.png`,
   `docs/fly.png`, `docs/sanctuary.png`, `docs/emulator.png`, `docs/sootopolis.png`,
   `docs/rayquaza.png`, `docs/rayquaza.gif`, `docs/scenes.gif`, and `docs/demo.gif` (GIF
   generation requires ImageMagick; `demo.gif` includes Look/Work/Tools Settings tabs and the
-  Sootopolis keyframes), then restores the user's layout, selected space, and any pre-existing
+  shell greeting, quick reply and Sootopolis keyframes), then restores the user's layout, selected space, and any pre-existing
   same-name demo layouts. The active frame preference is left unchanged.
+- For the emote-only town, bottom greeting and Sanctuary, the script discards a warm-up shot
+  and retries up to eight times. `tools/capture-ready.mjs` samples rendered pixels: a loaded town
+  must not be hidden behind old speaker cards or a welcome window, and only the greeting fixture
+  should have a broad bottom text box. The Sanctuary check samples the **middle of the modal**:
+  bright town art behind it, a floating card and a few sprites do not prove Route 117 was drawn.
+  The driver checks modal state too. A failed check exits before publishing staged PNGs or GIFs;
+  pass an output directory for visual review. See [Contributing](../../CONTRIBUTING.md#screenshots--demo-mode).
 - `node tools/field-demo.mjs [output-dir] [source-walkthrough.gif]` builds the
   [field-presence chapter](../../docs/field-presence.gif) offline with baked Emerald art and
   ImageMagick 7. A fixed sequence drives `trackBallActors()` and `ballFxFrame()` through spawn,
   focus, done/idle, park, return and exit. On reruns the tool replaces its marked opener in
   `docs/demo.gif` and keeps the remaining tour frames and timings. `tools/screenshots.sh` passes
   its freshly captured walkthrough into the same generator.
+- The [editable English film](../../production/demo/README.md) cuts live window and emulator recordings to locally measured narration. The script, source trims, captions, and music break can be revised independently of the gallery assets. `production/demo/walkthrough.py` can rebuild the README walkthrough from the same approved takes plus freshly captured activity scenes and Rayquaza. It checks the town, dialogue and meadow **after decoding the video**, then adds the field opener.
 
 ## Related Pages
 

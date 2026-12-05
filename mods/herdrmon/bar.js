@@ -4,11 +4,11 @@
 
 import { div, svg } from "gpui-kit";
 import { checking, focused, machines, nextCommand, notify, panes, run, setShared, shared, spaces, terminals, window } from "herdr";
-import { P, txt, uiFont, uiSz, upper, clip, frame, frameT, animPref, animOn, armOverlayToggle, blockShown, chevron, paneMode, setAnimPref, setPaneMode, cyclePaneMode, toggleOverlay } from "./kit.js";
+import { P, txt, uiFont, uiSz, upper, clip, frame, frameT, animPref, animOn, armOverlayToggle, blockShown, chevron, paneMode, panelFull, setAnimPref, setPaneMode, setPanelFull, cyclePaneMode, toggleOverlay } from "./kit.js";
 import { ackBlockedAgent, cast, demoSpaces, demoTown, effectiveSpaces, tabMeta, towns, weather } from "./model.js";
 import { COLORWAY_KEYS, colorway } from "./appearance.js";
 import { gitStore, netEnabled } from "./git.js";
-import { PANEL_IDS, PANEL_SHORTCUTS_KEY, panelChoice, panelShortcutPresentation, planBarTabs, readPanelState, resolveTabDrop, resolveTabSlotDrop, togglePanelChoice } from "./panels.js";
+import { PANEL_SHORTCUTS_KEY, PANEL_STYLE_KEY, panelChildId, panelChoice, readPanelStyle, panelShortcutPresentation, planBarTabs, readPanelState, resolveTabDrop, resolveTabSlotDrop, togglePanelChoice } from "./panels.js";
 import { resolveWorldView, resolveWorldWeather } from "./scenes.js";
 import { HOENN_MAP, SPACE_SORTS } from "./spaces.js";
 import { toggleSanctuarySpace } from "./sanctuary.js";
@@ -189,11 +189,12 @@ export default class Bar {
 
   applyPanelChoice(choice) {
     if (!choice) {
+      setPanelFull(false);
       if (blockShown("utility-panel")) run("layout.hide", { id: "utility-panel" });
       return;
     }
     if (paneMode() === "hidden") setPaneMode("split");
-    run("layout.select", { stack: "utility-stack", child: PANEL_IDS[choice] });
+    run("layout.select", { stack: "utility-stack", child: panelChildId(choice, shared(PANEL_STYLE_KEY)) });
     if (!blockShown("utility-panel")) run("layout.show", { id: "utility-panel" });
   }
 
@@ -201,7 +202,10 @@ export default class Bar {
     if (this.demo || checking()) return;
     const all = spaces();
     const spaceId = this.activeSpaceId();
-    if (spaceId && spaceId !== this.panelSpace) {
+    // A new space, or a new Files / Changes style while a panel is open, re-selects the panel.
+    const style = readPanelStyle(shared(PANEL_STYLE_KEY)), restyled = this.panelStyle !== undefined && style !== this.panelStyle;
+    this.panelStyle = style;
+    if (spaceId && (spaceId !== this.panelSpace || restyled)) {
       this.panelSpace = spaceId;
       this.applyPanelChoice(panelChoice(readPanelState(shared(PANEL_STATE_KEY)), spaceId));
     }
@@ -249,6 +253,7 @@ export default class Bar {
     if (c === "overworld") return setPaneMode(paneMode() === "hidden" ? "split" : "hidden");
     if (c === "panes") return cyclePaneMode();
     if (c === "files" || c === "changes") return this.togglePanel(c);
+    if (c === "panel_full") return setPanelFull(!panelFull());
     if (c === "blocked") {
       const waiting = cast(X, { demo: this.demo }).filter((p) => p.kind === "agent" && p.status === "blocked");
       if (!waiting.length) return;

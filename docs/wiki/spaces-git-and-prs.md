@@ -5,8 +5,32 @@ Workspace discovery, git worktree grouping, GitHub PR badges, town assignment, p
 ## Utility Panels (`bar.js`, `panels.js`, layout)
 
 - `layouts/herdrmon.json` and the compatibility layout place an initially hidden `utility-panel`
-  beside `arena`. Its `utility-stack` contains Herdr's shipped `files` and `changes` mods and
-  no Herdrmon history role.
+  beside `arena`. Its `utility-stack` contains Herdr's shipped `files` and `changes` mods plus
+  two Herdrmon `bag` blocks (`utility-bag-files`, `utility-bag-changes`); no history role.
+- **Files & Changes style** (`herdrmon.panelStyle`, Options → Work, right below `Top-bar panels` and shown only once one of them is on): `Bag` is the default
+  (`DEFAULT_PANEL_STYLE`); `Classic` shows Herdr's own mods; `Bag list` and `Bag` show the `bag` role (`bag.js`). `panelChildId()`
+  (`panels.js`) maps a panel choice to the right stack child, and `Bar.syncPanels()` re-selects
+  the open panel when the style changes. `bag.js` is adapted from Herdr's Apache-2.0 `files` /
+  `changes` mods (notice in the file, `LICENSE-herdr-mods.txt`): it keeps their status scans
+  (sharing Herdr's `herdr.repoStatus.v2` cache), folder watching, bounded previews, diff model
+  and `git add -A` + `git commit` flow, and only changes what is drawn. `Bag list` turns the
+  list into a Bag pocket (item icons, `▶` cursor, quantities) and keeps Herdr's diff, preview
+  and commit look; `Bag` draws the whole panel as a Bag screen (Bag sprite on its Items or
+  TMs & HMs frame, `◀ CHANGES ▶` / `◀ FILES ▶` pocket plate that switches panels, the list, and
+  details in a filling text window). Items: Potion = modified, Poké Ball = added, Escape Rope =
+  deleted, Full Heal = conflict; TM Case = folder, TM tinted by file type = file. Each item
+  carries a mark on its bottom-right corner: the change's coloured `M`/`A`/`D`/`U`, or for files
+  the language / tool logo on its brand colour (`fileBadge()` in pure `file-icons.js`: whole
+  names like `package.json`, `Dockerfile`, `.gitignore`, `Cargo.toml` and tool configs first,
+  then the extension; dark or light glyph by luminance; Simple Icons v16.36.0, CC0, in
+  `icons/brands/`), else Lucide `file`/`folder`. `fileItem()` picks the TM's type tint. The
+  selection is Gen 3's red rounded rectangle. Names use
+  the UI font (the pixel font has capitals only). Demo/check runs use a fixed fixture and no Git.
+- **Fullscreen** (`herdrmon.panel_full`, `ctrl-shift-enter`, or the Bag headers' `⤢`/`⤡`), like a
+  magnifier: `setPanelFull()` (`kit.js`) snapshots `herdrmon.panelFull` (whether `world` was
+  shown, the panel's px width), hides `world`, keeps the terminal `arena`, and gives `arena` and
+  `utility-panel` `weight: 1` each so they share the full height half and half; toggling again
+  restores the overworld and the panel width. Closing the panel and every `setPaneMode()` restore it first.
 - The `herdrmon.files` / `.changes` commands (`ctrl-shift-1/2`) persist a versioned choice per
   space in `herdrmon.panels`. Matching top-bar controls are independently enabled through
   `herdrmon.panelShortcuts`; both default off and compact or hide as available width shrinks.

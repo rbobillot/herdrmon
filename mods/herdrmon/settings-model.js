@@ -31,6 +31,7 @@ export const KEY_GROUPS = [
       command("Cycle panes (Split / Hidden / Max)", "panes"),
       command("Files panel (BAG)", "files"),
       command("Changes panel (POKéNAV)", "changes"),
+      command("Files / Changes fullscreen", "panel_full"),
       toggle("Show / hide the overworld", "world"),
       toggle("Show / hide the left column", "party"),
       command("Cycle space sort", "sort"),

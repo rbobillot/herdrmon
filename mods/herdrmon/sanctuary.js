@@ -7,14 +7,14 @@ import {
   settings, shared, spaces, terminals, window,
 } from "herdr";
 import {
-  D, P, STATE, animOn, clearEvolutionWake, clip, effect, fieldPartner, front, icon, koStars, renderAttack,
+  D, P, STATE, animOn, clearEvolutionWake, clip, effect, fieldPartner, frameT, front, icon, koStars, renderAttack,
   rayquazaSprite, renderBallFx, sanctuaryTabShown, setPaneMode, shinySparkle, swimmerKey, syncEvolutionWake, textWindow,
   txt, uiFont, uiSz, upper, walker, walkerSize, waterRipple,
 } from "./kit.js";
 import { ballActorsOf, ballIsHidden, ballTickDelay, createBallState, FIELD_KEY, monBallId, subBallId, trackBallActors } from "./balls.js";
 import { evolutionIsStationary } from "./evolution.js";
 import { SOOTOPOLIS_DEMO_KEY, sootopolisDemoPlaying } from "./demo-scenes.js";
-import { readyMachinesOf } from "./dialogue.js";
+import { DEFAULT_CHOICES, LINES_PER_PAGE, dialogueCols, readyMachinesOf, wrapText } from "./dialogue.js";
 import { colorway } from "./appearance.js";
 import { pickAttack } from "./attacks.js";
 import { bfsPath, evolutionAnchor, faceToward, fieldPresentation, placePastures } from "./field.js";
@@ -83,12 +83,6 @@ export function toggleSanctuarySpace(X, cx) {
   cx.timer.after(100, (c) => settle(30, c));
 }
 
-function overlapArea(a, b) {
-  const x = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
-  const y = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-  return x * y;
-}
-
 export default class Sanctuary {
   init(pr, X, cx) {
     this.X = X;
@@ -144,7 +138,7 @@ export default class Sanctuary {
     this.speechPolling = true;
     try {
       let changed = false, index = 0;
-      await Promise.all(Array.from({ length: Math.min(4, targets.length) }, async () => {
+      const worker = async () => {
         while (index < targets.length) {
           const { address, status } = targets[index++];
           try {
@@ -156,7 +150,11 @@ export default class Sanctuary {
             this.speech[address] = { text, status, at: Date.now() };
           } catch { /* terminal may have closed */ }
         }
-      }));
+      };
+      // Plain loop, not Array.from(async): the latter crashed Herdr's QuickJS.
+      const workers = [];
+      for (let k = Math.min(4, targets.length); k > 0; k--) workers.push(worker());
+      await Promise.all(workers);
       if (changed && this.surfaceVisible()) cx.notify();
     } finally {
       this.speechPolling = false;
@@ -497,48 +495,41 @@ export default class Sanctuary {
     return elements;
   }
 
-  renderBubbles(people, spots, camX, camY, vw, vh) {
+  // The selected speaker (or the first with news) talks in the game's bottom
+  // text box, with the same REPLY / OPEN PANES window as the overworld.
+  // Clicking the box moves on to the next speaker.
+  renderTalk(people, vw) {
     const speakers = people.filter((person) => !this.dismissed.has(person.address)
       && ((person.status !== "idle" && this.speech[person.address]?.text) || person.address === this.selected));
-    const placed = [], bubbles = [], ui = uiFont();
-    for (const person of speakers) {
-      const spot = spots[person.address];
-      if (!spot) continue;
-      const text = this.speech[person.address]?.text || `${person.displaySpecies ?? person.species} is ${STATE[person.status]?.word?.toLowerCase() ?? "resting"}.`;
-      const width = Math.min(300, Math.max(220, Math.round(vw * 0.3))), height = 96;
-      const px = spot.x * T + T / 2, py = spot.y * T;
-      const clampX = (x) => Math.max(camX + 8, Math.min(camX + vw - width - 8, x));
-      const clampY = (y) => Math.max(camY + 8, Math.min(camY + vh - height - 8, y));
-      const candidates = [
-        { x: clampX(px - width / 2), y: clampY(py - height - 24) },
-        { x: clampX(px + 50), y: clampY(py - height / 2) },
-        { x: clampX(px - width - 50), y: clampY(py - height / 2) },
-        { x: clampX(px - width / 2), y: clampY(py + 70) },
-      ];
-      let best = candidates[0], score = Infinity;
-      for (const candidate of candidates) {
-        const box = { ...candidate, w: width, h: height };
-        const value = placed.reduce((total, previous) => total + overlapArea(box, previous), 0);
-        if (value < score) { best = candidate; score = value; }
-        if (value === 0) break;
-      }
-      placed.push({ ...best, w: width, h: height });
-      bubbles.push(div().id(`hm-sanc-bubble-${person.address}`).absolute().left(best.x).top(best.y).w(width).h(height)
-        .bg(P.paper).border(2).border_color(P.line).rounded(5).overflow_hidden()
-        .child(div().h(25).px(7).flex().items_center().justify_between().bg(P.cream).border_b(1).border_color(P.shade)
-          .child(txt(clip(upper(person.tabName || person.name), 20), { size: 11, color: P.ink, shadow: null }))
-          .child(div().px(4).cursor_pointer().font_family(ui).text_size(uiSz(11)).text_color(P.ink)
-            .on_click((_event, cx) => { cx.stop_propagation(); this.dismissed.add(person.address); cx.notify(); }).child("×")))
-        .child(div().h(43).px(8).py(4).font_family(ui).text_size(uiSz(11)).text_color(P.ink).whitespace_normal().child(clip(text, 150)))
-        .child(div().h(27).px(7).flex().items_center().justify_between().bg(P.cream).border_t(1).border_color(P.shade)
-          .child(div().px(6).py(2).bg(P.versionLo).border(1).border_color(P.line).rounded(3).cursor_pointer()
-            .on_mouse_down("left", stop).on_click(() => this.openReply(person))
-            .child(div().font_family(ui).text_size(uiSz(10.5)).text_color(P.paper).child("Reply…")))
-          .child(div().px(6).py(2).bg(P.seaLo).border(1).border_color(P.line).rounded(3).cursor_pointer()
-            .on_mouse_down("left", stop).on_click(() => this.focusPerson(person, { reopen: true }))
-            .child(div().font_family(ui).text_size(uiSz(10.5)).text_color(P.paper).child("Open panes ▸")))));
-    }
-    return bubbles;
+    const person = speakers.find((p) => p.address === this.selected) ?? speakers[0];
+    if (!person) return null;
+    const X = this.X, n = X.frameN(), size = 16;
+    const name = person.displaySpecies ?? person.species;
+    const said = this.speech[person.address]?.text || (person.status === "blocked" ? `${name} needs you!`
+      : `${name} is ${STATE[person.status]?.word?.toLowerCase() ?? "resting"}.`);
+    const menuW = 2 * (frameT() + 4) + 14 + size * (1 + 0.8 * Math.max(...DEFAULT_CHOICES.map((c) => c.label.length)));
+    const lines = wrapText(`${upper(person.tabName || person.name)}: ${said}`, dialogueCols(vw - menuW - 24, size * 0.72));
+    const shown = lines.slice(0, LINES_PER_PAGE);
+    if (lines.length > LINES_PER_PAGE) shown[LINES_PER_PAGE - 1] = clip(`${shown[LINES_PER_PAGE - 1]}…`, shown[LINES_PER_PAGE - 1].length);
+    const text = (value) => txt(value, { size, scale: false });
+    const act = { reply: () => this.openReply(person), "open-panes": () => this.focusPerson(person, { reopen: true }) };
+    const cursor = Math.min(this.talkCursor ?? 0, DEFAULT_CHOICES.length - 1);
+    const menu = textWindow(X, n, div().flex().flex_col().children(DEFAULT_CHOICES.map((choice, i) =>
+      div().id(`hm-sanc-choice-${choice.id}`).flex().items_center().gap(6).px(4).cursor_pointer()
+        .hover((style) => style.bg("#00000012"))
+        .on_hover((hovered, cx) => { if (hovered && this.talkCursor !== i) { this.talkCursor = i; cx.notify(); } })
+        .on_mouse_down("left", stop)
+        .on_click((_event, cx) => { cx.stop_propagation(); act[choice.id]?.(); })
+        .child(div().w(size).flex_none().child(text(cursor === i ? "▶" : "")))
+        .child(text(choice.label))))).id("hm-sanc-choices").flex_none();
+    const box = textWindow(X, n, div().min_w(0).min_h(Math.ceil(size * 1.4) * LINES_PER_PAGE)
+      .children(shown.map(text))
+      .when(speakers.length > 1, (element) => element.child(div().absolute().right(0).bottom(0).child(txt("▼", { size: 12 })))))
+      .id("hm-sanc-talk").flex_1().min_w(0).cursor_pointer()
+      .on_mouse_down("left", stop)
+      .on_click((_event, cx) => { cx.stop_propagation(); this.dismissed.add(person.address); cx.notify(); });
+    return div().id("hm-sanc-dialogue").absolute().left(8).right(8).bottom(8).flex().flex_row().items_end().gap(2)
+      .child(box).child(menu);
   }
 
   render(cx) {
@@ -646,8 +637,8 @@ export default class Sanctuary {
       .children(entities)
       .children(ballFx)
       .children(this.renderFlights(messageSpots, anim))
-      .when(!!trainerEl, (element) => element.child(trainerEl))
-      .children(this.renderBubbles(drawnRoots, page.out, camX, camY, vw, vh));
+      .when(!!trainerEl, (element) => element.child(trainerEl));
+    const talk = this.ray ? null : this.renderTalk(drawnRoots, vw);
     const regionalWeather = this.ray ? "clear" : weather(fullHerd).kind;
     const ui = uiFont();
     const button = (id, label, onClick, tip) => div().id(id).px(7).py(2).bg(P.seaLo).border(1).border_color(P.line).rounded(3)
@@ -691,6 +682,7 @@ export default class Sanctuary {
           .child(div().absolute().right(18).bottom(18).opacity(0.85).child(front(X, "kyogre", 92))))
         .when(!filtered.length, (element) => element.child(div().absolute().left(0).right(0).top(0).bottom(0).flex().items_center().justify_center()
           .child(txt("NO POKéMON MATCH THIS FILTER", { size: 15, color: P.paper, shadow: P.line }))))
+        .when(!!talk, (element) => element.child(talk))
         .when(!!this.ray, (element) => element.child(this.renderRayquaza(vw, vh, anim))
           .child(div().id("hm-sanc-ray-notice").absolute().left(8).right(8).bottom(8).child(textWindow(X, X.frameN(),
             txt(rayquazaMessage(this.ray.shiny, this.ray.weatherKind), { size: 16 }).whitespace_normal())))));

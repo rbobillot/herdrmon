@@ -69,7 +69,7 @@ Herdrmon shares one mod engine across editions:
 ## Screenshots & Demo Mode
 
 To refresh just the [field-presence chapter](docs/field-presence.gif) and the beginning of the
-[README walkthrough](docs/demo.gif), use a local Emerald art bake and ImageMagick 7:
+[full walkthrough](docs/demo.gif), use a local Emerald art bake and ImageMagick 7:
 
 ```sh
 node tools/field-demo.mjs
@@ -77,21 +77,37 @@ node tools/field-demo.mjs
 
 This offline fixture uses the same presence tracker and Poké Ball keyframes as the mod. It replaces
 the previous chapter, keeps the rest of the tour, and never opens Herdr or reads terminal content.
-Pass an output directory to preview both GIFs before updating the tracked copies.
+Pass an output directory to preview both GIFs before updating the tracked copies. This command
+does **not** retake UI frames: the earlier walkthrough still has the old floating speech cards
+and a dark Sanctuary meadow. Use the GUI capture below to replace those chapters.
 
-To refresh `preview.png`, `docs/panels.png`, `docs/scenes.gif`, and the other promotional PNG/GIF
-files safely in your running Herdr window:
+To retake the UI, install the current mod and baked art in the Herdr home used by the capture
+window. For an isolated run, launch that window and run the script with the same separate
+`HERDR_APP_HOME` and `HC_SESSION`, without inherited `HC_*` socket overrides. An app home alone
+does not isolate Core's terminals. Preview the results before replacing the published assets:
 
 ```sh
-sh tools/screenshots.sh
+sh tools/screenshots.sh /tmp/herdrmon-review
 ```
 
 The script generates temporary `Herdrmon-Demo*.json` layouts with `demo: true` across roles and
-static Gym/Center/House/Arena/Legends scene props, creates an isolated fixture Git repository,
-stages a simulated Claude Code session there, captures the PNGs, and builds/optimizes the GIFs
-when ImageMagick is installed. It restores your active layout, space, per-layout block visibility,
-window frame, and any pre-existing same-name demo layouts. It never writes scene labels to live or
-fixture terminals. Never point screenshot Files/Changes panels at a real project.
+static Gym/Center/House/Arena/Legends scene props, creates a fixture Git repository, and stages
+a simulated Claude Code session there. It restores the prior layout, space and any same-name
+demo layouts. Never point screenshot Files/Changes panels at a real project.
+
+Check these three stills side by side:
+- `overworld.png`: Hidden panes, small status emotes over the actors, no large speech cards.
+- `dialogue.png`: the same town with the `demoGreet` shell greeting at the bottom, including **REPLY** and **OPEN PANES**. It is not the quick-reply popup.
+- `sanctuary.png`: grass, paths or water must be visible **inside** the Route 117 overlay. A selected Pokémon speaks in the bottom dialogue box. Sprites on black terrain mean the map image has not loaded.
+
+The script discards a warm-up frame and checks up to eight fresh frames per view. Captures are
+staged until all three checks and the requested renders succeed; a timeout leaves existing
+files alone. Run without the output directory to publish. GIF generation requires ImageMagick 7;
+without it the script publishes PNGs only. To check a saved frame without connecting to Herdr:
+
+```sh
+node tools/capture-ready.mjs sanctuary /tmp/herdrmon-review/sanctuary.png
+```
 
 ## Never Commit
 

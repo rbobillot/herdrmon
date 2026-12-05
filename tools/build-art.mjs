@@ -396,6 +396,24 @@ function bakeBallOpen(file, { w, h }) {
   return { file: save("effects/ball_open.png", scale(img, K)), fw: w, fh: h, frames: 1 };
 }
 
+// Bag screen art: item icons are 24×24 4bpp sheets recoloured with their own palettes; the Bag
+// is a vertical strip of 64×64 frames (closed, then one per pocket).
+function bakeItem(key, [icon, palette]) {
+  const img = png(icon);
+  if (img.w !== 24 || img.h !== 24) throw new Error(`expected a 24×24 item icon: ${icon}`);
+  recolor(img, pal(palette));
+  keyOut(img);
+  return save(`items/${key}.png`, scale(img, K));
+}
+
+function bakeBag({ sheet, pal: palette, frame }) {
+  const img = png(sheet);
+  if (img.w !== frame || img.h % frame !== 0 || img.h / frame < 6) throw new Error(`expected a vertical strip of ${frame}px Bag frames: ${sheet}`);
+  recolor(img, pal(palette));
+  keyOut(img);
+  return { file: save("bag/bag.png", scale(img, K)), fw: frame, fh: frame, frames: img.h / frame };
+}
+
 // ---- main --------------------------------------------------------------------------------------
 
 function bake(source) {
@@ -404,6 +422,11 @@ function bake(source) {
     ? editionModule.readWaterWild(JSON.parse(text(ed.surfVariants.encounters))) : null;
   const manifest = { edition: EDITION, source, scale: K, walkVer: 3, sceneVer: 5, towns: {}, locations: {}, walkers: {}, mons: {}, frames: {}, effects: {} };
   if (ed.surfVariants) manifest.surfVer = 1;
+  if (ed.items) {
+    manifest.itemVer = 1;
+    manifest.items = Object.fromEntries(Object.entries(ed.items).map(([key, source]) => [key, bakeItem(key, source)]));
+    manifest.bag = bakeBag(ed.bag);
+  }
   if (ed.balls) {
     manifest.ballVer = 1;
     manifest.ballFrame = ed.ballFrame;

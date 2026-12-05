@@ -221,6 +221,30 @@
                       "content": {
                         "mod": "changes"
                       }
+                    },
+                    {
+                      "id": "utility-bag-files",
+                      "type": "block",
+                      "content": {
+                        "mod": "herdrmon",
+                        "props": {
+                          "role": "bag",
+                          "pocket": "files",
+                          "edition": "emerald"
+                        }
+                      }
+                    },
+                    {
+                      "id": "utility-bag-changes",
+                      "type": "block",
+                      "content": {
+                        "mod": "herdrmon",
+                        "props": {
+                          "role": "bag",
+                          "pocket": "changes",
+                          "edition": "emerald"
+                        }
+                      }
                     }
                   ]
                 }

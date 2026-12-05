@@ -1215,7 +1215,9 @@ function sanctuarySkyFixture() {
     after: (ms, fn) => after.push({ ms, fn }), every: (ms, fn) => every.push({ ms, fn }),
   } };
   const Sanctuary = roleWithStubs("sanctuary", {
-    ...Balls, ...SanctuaryModel, readyMachinesOf: Dialogue.readyMachinesOf, D: 2, P: {}, div, image: div,
+    ...Balls, ...SanctuaryModel, ...Dialogue, D: 2, P: {}, div, image: div,
+    STATE: { working: { word: "Working" } }, frameT: () => 4, upper: (value) => String(value).toUpperCase(),
+    clip: (value, n) => (value.length > n ? `${value.slice(0, n - 1)}…` : value),
     txt: (value) => div().child(value), checking: () => false, animOn: () => state.anim,
     syncEvolutionWake() {},
     settings: () => ({}), props: () => ({}), shared: (key) => sharedState.get(key), readRolls, ROLLS_KEY,
@@ -1237,13 +1239,33 @@ function sanctuarySkyFixture() {
     view.trainerPosition = () => null;
     view.trainerLook = () => ({});
     view.renderEntity = () => [];
-    view.renderBubbles = () => [];
+    view.renderTalk = () => null;
     return view;
   };
   const view = make();
   return { view, make, cx, nodes, after, every, state, sharedState,
     render: (now = state.now, target = view) => { state.now = now; nodes.clear(); target.render(cx); } };
 }
+
+test("Sanctuary speech is one bottom dialogue box with REPLY / OPEN PANES, one speaker at a time", () => {
+  const f = sanctuarySkyFixture(), view = f.make();
+  const talk = (people) => { f.nodes.clear(); return Object.getPrototypeOf(view).renderTalk.call(view, people, 800); };
+  const words = (node) => (node?.kids ?? []).flatMap((kid) => typeof kid === "string" ? [kid] : words(kid));
+  const people = [
+    { address: "a", kind: "agent", status: "working", tabName: "fix login", displaySpecies: "Charmeleon" },
+    { address: "b", kind: "agent", status: "blocked", tabName: "migrate db", displaySpecies: "Mudkip" },
+  ];
+  view.speech = { a: { text: "Running the tests." } };
+  view.selected = "b";
+  assert.ok(talk(people));
+  assert.deepEqual(words(f.nodes.get("hm-sanc-talk")).filter((w) => w !== "▼"), ["MIGRATE DB: Mudkip needs you!"]);
+  assert.ok(f.nodes.has("hm-sanc-choice-reply") && f.nodes.has("hm-sanc-choice-open-panes"));
+  f.nodes.get("hm-sanc-talk").styles.on_click[0]({}, { stop_propagation() {}, notify() {} });
+  talk(people);
+  assert.deepEqual(words(f.nodes.get("hm-sanc-talk")), ["FIX LOGIN: Running the tests."]);
+  view.dismissed.add("a");
+  assert.equal(talk(people), null);
+});
 
 test("Sanctuary overlay and tab consume the same flight without replay; reduced motion stays static", () => {
   const f = sanctuarySkyFixture(), { sharedState, state, view } = f;
@@ -3557,6 +3579,97 @@ test("Herdrmon has a canonical layout identity and preserves the Emerald compati
   assert.deepEqual(keyScopes["layout:herdrmon"], keyScopes["layout:Herdrmon-Emerald"]);
 });
 
+test("Bag file items: a TM tinted by type, and the language or tool logo on the corner", async () => {
+  const F = await import(pathToFileURL(path.join(import.meta.dirname, "..", "mods", "herdrmon", "file-icons.js")));
+  assert.equal(F.fileItem("src", true), "tm_case");
+  assert.equal(F.fileItem("session.ts", false), "tm_electric");
+  assert.equal(F.fileItem("NOTES", false), "tm_normal");
+  assert.deepEqual(F.fileBadge("src", true), { glyph: "folder" });
+  assert.deepEqual(F.fileBadge("LICENSE", false), { glyph: "file" });
+  assert.deepEqual(F.fileBadge("notes.weird", false), { glyph: "file" });
+  assert.deepEqual(F.fileBadge("session.ts", false), { brand: "typescript", hex: "#3178C6", ink: "#ffffff" });
+  assert.equal(F.fileBadge("README.md", false).brand, "markdown");
+  assert.equal(F.fileBadge("Button.JSX", false).brand, "react");
+  // Whole names and tool configs win over extensions.
+  assert.equal(F.fileBadge("package.json", false).brand, "npm");
+  assert.equal(F.fileBadge("Cargo.toml", false).brand, "rust");
+  assert.equal(F.fileBadge("Dockerfile", false).brand, "docker");
+  assert.equal(F.fileBadge(".gitignore", false).brand, "git");
+  assert.equal(F.fileBadge("vite.config.ts", false).brand, "vite");
+  assert.equal(F.fileBadge(".prettierrc.json", false).brand, "prettier");
+  // Readable glyphs: dark on light brands.
+  assert.equal(F.fileBadge("app.js", false).ink, "#202020");
+  assert.equal(F.fileBadge("main.c", false).ink, "#202020");
+  assert.equal(F.fileBadge("main.rs", false).ink, "#ffffff");
+  const brands = path.join(import.meta.dirname, "..", "mods", "herdrmon", "icons", "brands");
+  for (const slug of Object.keys(F.BRANDS)) assert.ok(fs.existsSync(path.join(brands, `${slug}.svg`)), `missing logo ${slug}`);
+  assert.match(fs.readFileSync(path.join(brands, "README.md"), "utf8"), /Simple Icons.*v16\.36\.0[\s\S]*CC0 1\.0/);
+});
+
+test("Files & Changes style picks Herdr's panels or the Bag blocks, and the Bag role is wired", async () => {
+  const P = await import(pathToFileURL(panelsModule));
+  assert.deepEqual(P.PANEL_STYLES.map(({ key }) => key), ["classic", "bag-list", "bag"]);
+  for (const raw of [undefined, null, "", "Bag", 3]) assert.equal(P.readPanelStyle(raw), "bag", "the Bag is the default");
+  assert.equal(P.panelChildId("files", "classic"), "utility-files");
+  assert.equal(P.panelChildId("changes", "classic"), "utility-changes");
+  assert.equal(P.panelChildId("changes", undefined), "utility-bag-changes");
+  assert.equal(P.panelChildId("files", "bag-list"), "utility-bag-files");
+  assert.equal(P.panelChildId("changes", "bag"), "utility-bag-changes");
+  assert.equal(P.panelChildId("nope", "bag"), null);
+  const src = (name) => fs.readFileSync(path.join(import.meta.dirname, "..", "mods", "herdrmon", name), "utf8");
+  assert.match(src("bar.js"), /child: panelChildId\(choice, shared\(PANEL_STYLE_KEY\)\)/);
+  assert.doesNotMatch(src("bar.js"), /PANEL_IDS\[choice\]/);
+  assert.match(src("options.js"), /hm-opt-panel-style-\$\{style\.key\}/);
+  const options = src("options.js");
+  assert.ok(options.indexOf('"hm-opt-panel-shortcuts"') < options.indexOf('"hm-opt-panel-style"'), "the style sits right below Top-bar panels");
+  assert.match(options, /\.\.\.\(panelShortcuts\.files \|\| panelShortcuts\.changes \? \[\s*separator\(\),\s*row\("hm-opt-panel-style"/,
+    "hidden until a top-bar panel is enabled");
+  assert.match(src("main.js"), /bag: Bag \}/);
+  const bag = src("bag.js");
+  assert.match(bag, /Apache\s*(?:\/\/\s*)?License 2\.0, see LICENSE-herdr-mods\.txt/, "derived from Herdr's files/changes mods: keep the notice");
+  assert.ok(fs.existsSync(path.join(import.meta.dirname, "..", "mods", "herdrmon", "LICENSE-herdr-mods.txt")));
+  assert.match(bag, /export const CHANGE_ITEMS = Object\.freeze\(\{ M: "potion", A: "poke_ball", D: "escape_rope", U: "full_heal" \}\)/);
+  assert.match(bag, /if \(checking\(\)\) return;/, "check runs build no inputs or timers");
+});
+
+test("Files / Changes fullscreen shares the height half and half with the terminals, then restores the layout", () => {
+  const kit = fs.readFileSync(path.join(import.meta.dirname, "..", "mods", "herdrmon", "kit.js"), "utf8");
+  const body = kit.match(/export function setPanelFull\(on\) \{[\s\S]*?\n\}\n/)[0].replace(/^export /, "");
+  const make = (shown, px = 512) => {
+    const store = new Map(), commands = [];
+    const env = {
+      PANEL_FULL_KEY: "herdrmon.panelFull", shared: (k) => store.get(k), setShared: (k, v) => store.set(k, v),
+      blockShown: (id) => shown[id] !== false, layout: () => ({}), findLayoutNode: () => ({ size: { px } }),
+      run: (name, args) => { commands.push([name, args]); if (name === "layout.hide") shown[args.id] = false; if (name === "layout.show") shown[args.id] = true; },
+    };
+    // Values made inside the VM have its own prototypes: compare them as plain JSON.
+    return { setPanelFull: runInNewContext(`${body}; setPanelFull`, env), store, shown,
+      get commands() { return JSON.parse(JSON.stringify(commands)); } };
+  };
+  const f = make({ arena: true, world: true, "utility-panel": true });
+  f.setPanelFull(true);
+  assert.deepEqual(JSON.parse(JSON.stringify(f.store.get("herdrmon.panelFull"))), { world: true, px: 512 });
+  assert.deepEqual(f.commands, [["layout.hide", { id: "world" }], ["layout.resize", { id: "utility-panel", weight: 1 }],
+    ["layout.resize", { id: "arena", weight: 1 }]]);
+  assert.equal(f.shown.arena, true, "the terminal panes stay beside the panel");
+  f.setPanelFull(true);
+  assert.equal(f.commands.length, 3, "already full: no second snapshot");
+  f.setPanelFull(false);
+  assert.equal(f.store.get("herdrmon.panelFull"), null);
+  assert.deepEqual(f.commands.slice(3), [["layout.resize", { id: "utility-panel", px: 512 }], ["layout.show", { id: "world" }]]);
+  const max = make({ arena: true, world: false, "utility-panel": true }, NaN);
+  max.setPanelFull(true);
+  max.setPanelFull(false);
+  assert.equal(max.shown.world, false, "a hidden overworld (Max panes) stays hidden");
+  assert.deepEqual(max.commands.at(-1), ["layout.resize", { id: "utility-panel", px: 368 }]);
+  const closed = make({ "utility-panel": false });
+  closed.setPanelFull(true);
+  assert.deepEqual(closed.commands, [], "nothing to enlarge without an open panel");
+  assert.match(kit, /export function setPaneMode\(mode\) \{\n  setPanelFull\(false\);/);
+  const keys = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "KEYS.json"), "utf8"));
+  assert.equal(keys["layout:herdrmon"]["ctrl-shift-enter"], "herdrmon.panel_full");
+});
+
 test("canonical and legacy layouts expose the hidden utility stack and matching panel keys", () => {
   const root = path.join(import.meta.dirname, "..");
   const canonical = JSON.parse(fs.readFileSync(path.join(root, "layouts", "herdrmon.json"), "utf8"));
@@ -3569,9 +3682,12 @@ test("canonical and legacy layouts expose the hidden utility stack and matching 
   assert.equal(panel.min, 280);
   assert.equal(panel.max, 900);
   const stack = node(canonical, "utility-stack");
-  assert.deepEqual(stack.children.map((child) => child.id), ["utility-files", "utility-changes"]);
+  assert.deepEqual(stack.children.map((child) => child.id), ["utility-files", "utility-changes", "utility-bag-files", "utility-bag-changes"]);
   assert.equal(node(canonical, "utility-files").content.mod, "files");
   assert.equal(node(canonical, "utility-changes").content.mod, "changes");
+  for (const pocket of ["files", "changes"]) {
+    assert.deepEqual(node(canonical, `utility-bag-${pocket}`).content, { mod: "herdrmon", props: { role: "bag", pocket, edition: "emerald" } });
+  }
   assert.deepEqual({ ...canonical, preview: undefined }, { ...legacy, preview: undefined });
 
   const keys = JSON.parse(fs.readFileSync(path.join(root, "KEYS.json"), "utf8"));
@@ -4484,6 +4600,33 @@ test("blocked-seen tracker clears blocked alerts on focus/refocus and updates sp
   tracker.sync([{ address: "t1", space: "s1", status: "working", focused: true, seq: 7, since: 3000 }]);
   tracker.sync([{ address: "t1", space: "s1", status: "blocked", focused: false, seq: 8, since: 4000 }]);
   assert.equal(tracker.effectiveAgentStatus({ address: "t1", space: "s1", status: "blocked", focused: false, seq: 8, since: 4000 }), "blocked");
+});
+
+test("Fly groups spaces under their town and a town click lands on an open space before a ghost", () => {
+  const row = (id, extra = {}) => ({ w: { id, name: id, tabs: [1] }, ...extra });
+  const petal = { key: "petalburg", name: "Petalburg City" }, rust = { key: "rustboro", name: "Rustboro City" };
+  const town = { main: petal, w1: petal, w2: petal, solo: rust, wa: rust };
+  const ghost = { ghost: true, first: "wa", w: { id: "ghost:repo", name: "repo", tabs: [] } };
+  const blocks = [[row("main"), row("w1", { tree: "├─" }), row("w2", { tree: "└─" })], [row("solo")],
+    [ghost, row("wa", { tree: "└─" })]];
+  const groups = S.flyTownGroups(blocks, (id) => town[id]);
+  assert.deepEqual(groups.map((g) => [g.town.key, g.rows.map((r) => r.w.id)]),
+    [["petalburg", ["main", "w1", "w2"]], ["rustboro", ["solo", "ghost:repo", "wa"]]]);
+  assert.equal(groups[0].target.w.id, "main", "the main checkout, not a worktree");
+  assert.equal(S.flyTownGroups(blocks, (id) => town[id], { activeId: "w2" })[0].target.w.id, "w2", "the shown space first");
+  assert.equal(S.townTarget([ghost, row("wa", { tree: "└─" })]).w.id, "wa", "an open worktree beats opening a ghost");
+  assert.equal(S.townTarget([ghost]).ghost, true, "nothing open: the ghost, which Fly opens with a terminal");
+  assert.equal(S.townTarget([]), null);
+});
+
+test("Fly map: town clicks fly, spaces fold out indented, and empty spaces get a terminal", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, "..", "mods", "herdrmon", "fly.js"), "utf8");
+  assert.match(source, /hm-fly-pin-\$\{t\.key\}[\s\S]*on_click\(\(\) => this\.flyTo\(group\.target\)\)/);
+  assert.match(source, /this\.open = new Set\(\)/);
+  assert.match(source, /hm-fly-row-\$\{w\.id\}`\)\.ml\(/);
+  assert.match(source, /run\("space\.new", \{ folder: r\.w\.folder/);
+  assert.match(source, /run\("tab\.new", \{ space: r\.w\.id, folder: r\.w\.folder, focus: true \}\)/);
+  assert.doesNotMatch(source, /townFilter/);
 });
 
 test("Issue #87: Sootopolis Fly destination preserves ambient clear state and live Legends cardinality", async () => {
