@@ -16,6 +16,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AUDIO_EXTS, matchTrackFiles, parseAfinfoDuration, parseTracksFile, probeHeaderDuration } from "./lib/music.mjs";
+import { createProgress } from "./lib/progress.mjs";
+
+const progress = createProgress();
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -138,14 +141,14 @@ if (st.isDirectory()) {
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify({ mode: "files", dir: resolve(target), duration, tracks }));
 
-  console.log(`${tracks.length}/${trackEntries.length} tracks matched from ${resolve(target)}, ${Math.round(duration / 60)} min → ${out}`);
+  progress.info(`${tracks.length}/${trackEntries.length} tracks matched from ${resolve(target)}, ${Math.round(duration / 60)} min → ${out}`);
   if (res.unmatchedFiles.length) {
-    console.log(`Unmatched files (${res.unmatchedFiles.length}): ${res.unmatchedFiles.join(", ")}`);
+    progress.info(`Unmatched files (${res.unmatchedFiles.length}): ${res.unmatchedFiles.join(", ")}`);
   }
   if (res.unmatchedTracks.length) {
     const preview = res.unmatchedTracks.slice(0, 15).map((t) => `${String(t.n).padStart(3, "0")} ${t.name}`).join(", ");
     const more = res.unmatchedTracks.length > 15 ? ` … (+${res.unmatchedTracks.length - 15} more)` : "";
-    console.log(`Missing tracks (${res.unmatchedTracks.length}): ${preview}${more}`);
+    progress.info(`Missing tracks (${res.unmatchedTracks.length}): ${preview}${more}`);
   }
   process.exit(0);
 }
@@ -166,6 +169,7 @@ if (!rawTracks?.length) {
 }
 
 if (ext === ".mp3") {
+  progress.step(`reading ${basename(target)} and matching ${rawTracks.length} tracks to its gaps`);
   const { data, frames, fps } = mp3Frames(target);
   if (frames.length < 100) { console.error("no MP3 frames found"); process.exit(1); }
   const frameAt = (sec) => Math.max(0, Math.min(frames.length - 1, Math.round(sec * fps)));
@@ -194,7 +198,7 @@ if (ext === ".mp3") {
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify({ mode: "ranges", file: resolve(target), duration: +(frames.length / fps).toFixed(2), tracks }));
   const moved = tracks.filter((t, i) => Math.abs(t.start - rawTracks[i][0]) > 0.5).length;
-  console.log(`${tracks.length} tracks (${moved} starts snapped to the audio's gaps), ${Math.round(frames.length / fps / 60)} min → ${out}`);
+  progress.info(`${tracks.length} tracks (${moved} starts snapped to the audio's gaps), ${Math.round(frames.length / fps / 60)} min → ${out}`);
 } else {
   const duration = +audioDuration(target).toFixed(2);
   const tracks = rawTracks.map(([sec, name], i) => {
@@ -204,5 +208,5 @@ if (ext === ".mp3") {
   });
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify({ mode: "segments", file: resolve(target), duration, tracks }));
-  console.log(`${tracks.length} tracks (exact timestamps, ${ext}), ${Math.round(duration / 60)} min → ${out}`);
+  progress.info(`${tracks.length} tracks (exact timestamps, ${ext}), ${Math.round(duration / 60)} min → ${out}`);
 }

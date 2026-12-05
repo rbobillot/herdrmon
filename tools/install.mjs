@@ -9,6 +9,9 @@
 //   node tools/install.mjs --edition <key>        edition key for --music (default: emerald)
 //   node tools/install.mjs --emulator             build and install the optional GB/GBC/GBA emulator (requires Rust)
 //   node tools/install.mjs --permissions          print access and subprocess disclosures without changing anything
+//   node tools/install.mjs --progress-json        report progress as one JSON object per line (for agents)
+//
+// Progress is printed as numbered phases, one line per update ("[2/4] Baking art: towns 7/12").
 //
 // Art isn't in this repo: tools/build-art.mjs bakes it locally from pret/pokeemerald.
 // User sprites live in <herdr-home>/herdrmon/sprites/, user music lives in
@@ -31,7 +34,9 @@ import {
   soundtrackInDataDir,
   syncDir,
 } from "./lib/install.mjs";
+import { createProgress } from "./lib/progress.mjs";
 
+const EMERALD_SOUNDTRACK = "https://www.youtube.com/watch?v=iLd1OoCQNLs";
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 let options;
 try {
@@ -48,7 +53,10 @@ let {
   edition: EDITION,
   emulator: EMULATOR,
   permissions: PERMISSIONS,
+  progressJson: PROGRESS_JSON,
 } = options;
+const progress = createProgress({ json: PROGRESS_JSON });
+process.on("exit", (code) => { if (code !== 0) progress.done(false, `Install failed (exit ${code}).`); });
 
 const DEST = resolveInstallDest();
 if (PERMISSIONS) {
@@ -60,6 +68,8 @@ if (!existsSync(DEST)) {
   process.exit(1);
 }
 
+const TOTAL = EMULATOR ? 5 : 4;
+progress.phase("check", 1, TOTAL, "Checking install targets");
 const DEST_LAYOUTS = join(DEST, "layouts");
 const LAYOUT_FILES = layoutFilesForInstall(DEST_LAYOUTS);
 const packageOperations = [
@@ -77,8 +87,11 @@ const needsBake = REBUILD || !artManifestCurrent(manifestTxt, artSpec, {
   hasAsset: (file) => statSync(join(dirname(manifestPath), file), { throwIfNoEntry: false })?.isFile(),
 });
 if (needsBake) {
+  progress.phase("art", 2, TOTAL, "Baking art");
   const args = artBuildArgs(join(REPO, "tools", "build-art.mjs"), EDITION, DECOMP);
-  execFileSync(process.execPath, args, { stdio: "inherit" });
+  execFileSync(process.execPath, args, { stdio: "inherit", env: progress.childEnv() });
+} else {
+  progress.phase("art", 2, TOTAL, "Art is up to date");
 }
 
 const userMusicDir = join(DEST, "herdrmon", "music");
@@ -96,18 +109,27 @@ if (!MUSIC && !existsSync(destMusicIndex)) {
 }
 
 if (MUSIC) {
+  progress.phase("music", 3, TOTAL, "Indexing soundtrack");
   mkdirSync(userMusicDir, { recursive: true });
   const args = [join(REPO, "tools", "music-index.mjs"), MUSIC, "--edition", EDITION, "--out", destMusicIndex];
   if (TRACKS) args.push("--tracks", TRACKS);
-  execFileSync(process.execPath, args, { stdio: "inherit" });
+  execFileSync(process.execPath, args, { stdio: "inherit", env: progress.childEnv() });
 } else if (!existsSync(destMusicIndex)) {
+  progress.phase("music", 3, TOTAL, "No soundtrack found");
   const runCmd = process.platform === "win32" ? "node tools\\install.mjs" : "tools/install.sh";
-  console.log(`No soundtrack found: the player stays empty.`);
-  console.log(`Drop your ${EDITION} audio into ${userMusicDir} (e.g. from https://www.youtube.com/watch?v=iLd1OoCQNLs) or run:`);
-  console.log(`  ${runCmd} --music <file.mp3>                          (single file, built-in tracklist)`);
-  console.log(`  ${runCmd} --music <audio> --tracks <timestamps.txt>   (any long audio + YouTube timestamps)`);
-  console.log(`  ${runCmd} --music <folder/>                           (folder of per-track files: mp3/m4a/wav/aiff/flac)`);
+  progress.info(`The player stays empty until you add your own ${EDITION} soundtrack (none is shipped).`);
+  if (EDITION === "emerald") {
+    progress.info(`Save one MP3 of ${EMERALD_SOUNDTRACK} in ${userMusicDir} and run this installer again:`);
+    progress.info("its chapters match the built-in tracklist, so no timestamps are needed. Or run:");
+  } else progress.info(`Drop your ${EDITION} audio into ${userMusicDir} and run this installer again, or run:`);
+  progress.info(`  ${runCmd} --music <file.mp3>                          (single file, built-in tracklist)`);
+  progress.info(`  ${runCmd} --music <audio> --tracks <timestamps.txt>   (any long audio + YouTube timestamps)`);
+  progress.info(`  ${runCmd} --music <folder/>                           (folder of per-track files: mp3/m4a/wav/aiff/flac)`);
+} else {
+  progress.phase("music", 3, TOTAL, "Soundtrack already indexed");
 }
+
+progress.phase("copy", 4, TOTAL, "Copying mod, layouts and theme");
 
 syncDir(join(REPO, "mods", "herdrmon"), join(DEST, "mods", "herdrmon"));
 copySelectedFiles(join(REPO, "layouts"), DEST_LAYOUTS, LAYOUT_FILES);
@@ -125,17 +147,18 @@ if (EMULATOR) {
     console.error("cargo (Rust toolchain) is required for --emulator: https://rustup.rs");
     process.exit(1);
   }
-  console.log("Building optional GB/GBC/GBA emulator (herdrmon-emu)...");
-  execFileSync("cargo", ["build", "--locked", "--release", "--manifest-path", emuManifest], { stdio: "inherit" });
+  progress.phase("emulator", 5, TOTAL, "Building optional GB/GBC/GBA emulator (herdrmon-emu)");
+  execFileSync("cargo", ["build", "--locked", "--release", "--manifest-path", emuManifest], { stdio: progress.json ? ["ignore", "ignore", "inherit"] : "inherit" });
   mkdirSync(destBinDir, { recursive: true });
   cpSync(builtBin, destBin, { force: true });
   if (process.platform !== "win32") chmodSync(destBin, 0o755);
-  console.log(`Emulator installed at ${destBin}`);
+  progress.info(`Emulator installed at ${destBin}`);
 }
 
-console.log(`Herdrmon installed in ${DEST}`);
-console.log(`Switch to it: herdr-app do layout.switch '{"name":"herdrmon"}'`);
+progress.info(`Herdrmon installed in ${DEST}`);
+progress.info(`Switch to it: herdr-app do layout.switch '{"name":"herdrmon"}'`);
 if (LAYOUT_FILES.length > 2) {
-  console.log("Existing Herdrmon-Emerald compatibility files were updated. If you merged an older KEYS.json, merge its new layout:herdrmon section before switching.");
+  progress.info("Existing Herdrmon-Emerald compatibility files were updated. If you merged an older KEYS.json, merge its new layout:herdrmon section before switching.");
 }
-console.log("Cycle layouts later with Herdr's configured shortcut (cmd-shift-l by default on macOS).");
+progress.info("Cycle layouts later with Herdr's configured shortcut (cmd-shift-l by default on macOS).");
+progress.done(true);

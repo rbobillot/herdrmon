@@ -20,6 +20,7 @@ import {
   soundtrackInDataDir,
   syncDir,
 } from "./lib/install.mjs";
+import { PHASE_ENV, PROGRESS_ENV, createProgress, parsePhaseEnv, shouldReport } from "./lib/progress.mjs";
 
 function symlinkDirOrSkip(t, target, link) {
   try {
@@ -56,8 +57,10 @@ test("installer arguments preserve updater defaults and validate valued flags", 
     edition: "emerald",
     emulator: false,
     permissions: false,
+    progressJson: false,
   });
   assert.equal(parseInstallArgs(["--rebuild", "--emulator", "--permissions"]).permissions, true);
+  assert.equal(parseInstallArgs(["--progress-json"]).progressJson, true);
   assert.equal(parseInstallArgs(["--decomp", "/tmp/poke emerald", "--edition", "emerald"]).decomp, "/tmp/poke emerald");
   assert.throws(() => parseInstallArgs(["--music"]), /requires a value/);
   assert.throws(() => parseInstallArgs(["--update"]), /unknown option/);
@@ -527,4 +530,34 @@ test("package preflight rejects every operation before an earlier target can be 
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("installer progress prints numbered phases, or JSON lines that child tools inherit", () => {
+  const text = [];
+  const plain = createProgress({ env: {}, write: (line) => text.push(line) });
+  plain.phase("art", 2, 4, "Baking art");
+  plain.step("towns", 7, 12);
+  plain.step("fetching source");
+  plain.step("overworld sprites", 119);
+  plain.info("art source: pinned");
+  assert.deepEqual(text, ["[2/4] Baking art", "[2/4] Baking art: towns 7/12", "[2/4] Baking art: fetching source", "[2/4] Baking art: overworld sprites 119", "art source: pinned"]);
+
+  const lines = [];
+  const json = createProgress({ json: true, env: {}, write: (line) => lines.push(JSON.parse(line)) });
+  json.phase("art", 2, 4, "Baking art");
+  const env = json.childEnv({});
+  assert.equal(env[PROGRESS_ENV], "json");
+  assert.deepEqual(parsePhaseEnv(env[PHASE_ENV]), { phase: "art", index: 2, total: 4, label: "Baking art" });
+
+  const child = [];
+  const tool = createProgress({ env, write: (line) => child.push(JSON.parse(line)) });
+  tool.step("Pokémon", 50, 386);
+  json.done(true);
+  assert.deepEqual(lines[0], { event: "phase", phase: "art", index: 2, total: 4, label: "Baking art" });
+  assert.deepEqual(child[0], { event: "step", phase: "art", label: "Pokémon", done: 50, of: 386 });
+  assert.deepEqual(lines.at(-1), { event: "done", phase: "install", ok: true });
+
+  assert.deepEqual(createProgress({ env: {} }).childEnv({ KEEP: "1" }), { KEEP: "1" });
+  assert.equal(parsePhaseEnv("garbage"), null);
+  assert.deepEqual([1, 2, 50, 51, 100, 386].map((n) => shouldReport(n, 386, 50)), [true, false, true, false, true, true]);
 });

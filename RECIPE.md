@@ -260,6 +260,27 @@ Top to bottom:
   imports generated `art/emerald/manifest.js`: run `tools/install.sh`, check every installed mod
   (`herdr-app check mods/herdrmon` for this package), then switch with
   `herdr-app do layout.switch '{"name":"herdrmon"}'`. Herdr requires real files, not links.
+- **Progress.** The installer prints numbered phases, one line per update
+  (`[2/4] Baking art: towns 7/12`, `[3/4] Indexing soundtrack`, `[4/4] Copying mod, layouts and theme`).
+  An agent should run it with `--progress-json`, ideally in the background, and relay the
+  JSON lines (`{"event":"phase"|"step"|"info"|"done", …}`; `done.ok` is the result) instead of waiting
+  silently; the art bake takes about 30 s and git's fetch progress stays on stderr.
+- **Offer the soundtrack once, after the layout works.** No audio is shipped and the installer never
+  downloads any. Tell the person the player is empty, that the built-in tracklist matches the chapters
+  of the Emerald soundtrack video in `mods/herdrmon/editions/emerald.js` (`soundtrack.source`), and that
+  the audio is copyrighted, for personal use only. Only if they accept:
+  1. Check `yt-dlp` and `ffmpeg` (`command -v`, `where` on Windows). If either is missing, show the
+     command for their system and run it only after they agree: macOS `brew install yt-dlp ffmpeg`;
+     Arch `sudo pacman -S yt-dlp ffmpeg`; Debian/Ubuntu `sudo apt install ffmpeg` plus
+     `pipx install yt-dlp` (apt's yt-dlp is often too old for YouTube); Fedora
+     `sudo dnf install yt-dlp ffmpeg`; Windows `winget install yt-dlp.yt-dlp Gyan.FFmpeg`.
+  2. Download in the background with line-based progress, so both of you can follow it (about
+     160 MB, several minutes): `yt-dlp --newline --no-playlist -x --audio-format mp3
+     --audio-quality 5 -o "<herdr-home>/herdrmon/music/emerald-soundtrack.%(ext)s" <soundtrack.source>`.
+     Report the `[download] NN.N%` lines; the `ExtractAudio` step follows the download.
+  3. Index it with `node tools/install.mjs --progress-json --music
+     <herdr-home>/herdrmon/music/emerald-soundtrack.mp3` (no `--tracks` needed), then switch to
+     another layout and back so the player loads it.
 - **The bundled tool is intentionally also an updater.** Existing Herdrmon users rerun
   `tools/install.sh`; it replaces only those canonical same-name package targets, deletes stale
   mod package files, updates the compatibility alias only when already installed, preserves

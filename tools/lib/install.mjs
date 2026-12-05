@@ -12,6 +12,7 @@ export function parseInstallArgs(argv) {
     edition: "emerald",
     emulator: false,
     permissions: false,
+    progressJson: false,
   };
   const value = (name, index) => {
     const next = argv[index + 1];
@@ -27,6 +28,7 @@ export function parseInstallArgs(argv) {
     else if (arg === "--edition") options.edition = value(arg, i++);
     else if (arg === "--emulator") options.emulator = true;
     else if (arg === "--permissions") options.permissions = true;
+    else if (arg === "--progress-json") options.progressJson = true;
     else throw new Error(`unknown option: ${arg}`);
   }
   return options;

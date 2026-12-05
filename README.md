@@ -34,6 +34,8 @@ The installer fetches a pinned `pret/pokeemerald` revision and bakes the art loc
 the updater: it replaces same-name package files, so check the [target names](RECIPE.md#watch-out)
 if you have a customized layout. `node tools/install.mjs --permissions` prints the access summary
 without changing anything.
+Progress shows as numbered phases (`[2/4] Baking art: towns 7/12`); `--progress-json` prints one
+JSON object per line for agents and scripts.
 
 </details>
 
@@ -94,6 +96,9 @@ node tools/install.mjs --music <folder/>                          # one file per
 ```
 
 The built-in tracklist matches [this Emerald soundtrack video](https://www.youtube.com/watch?v=iLd1OoCQNLs).
+Installing through an agent? It offers to fetch it for you once the layout works (with
+`yt-dlp` and `ffmpeg`, asking before installing either), as described in the
+[recipe](RECIPE.md#watch-out); the audio stays on your machine for personal use.
 Playback uses `afplay` on macOS, `ffplay`, `mpv`, `cvlc` or `mpg123` on Linux, and PowerShell on Windows.
 
 ## Emulator
