@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/rbobillot/herdrmon/compare/v1.1.0...v1.2.0) (2026-12-05)
+
+
+### Features
+
+* **install:** visible progress, opt-in soundtrack step, and Windows/WSL install + playback ([#116](https://github.com/rbobillot/herdrmon/issues/116)) ([81c9930](https://github.com/rbobillot/herdrmon/commit/81c99303ff07f0cb531ce5c5c14d658b46026b32))
+
 ## [1.1.0](https://github.com/rbobillot/herdrmon/compare/v1.0.0...v1.1.0) (2026-12-05)
 
 
