@@ -127,6 +127,7 @@ export default {
       "/graphics/pokemon/", "!/graphics/pokemon/**/footprint.png", "!/graphics/pokemon/**/back.png",
       "!/graphics/pokemon/unown/[b-z]/**", "!/graphics/pokemon/unown/*_mark/**",
       "/graphics/text_window/", "/graphics/field_effects/pics/", "/graphics/balls/",
+      "/graphics/bag/bag_male.png", "/graphics/bag/bag.pal", "/graphics/items/icons/", "/graphics/items/icon_palettes/",
     ],
   },
   surfVariants: {
@@ -139,6 +140,14 @@ export default {
   walkers,
   balls: Object.fromEntries(Object.keys(BALL_WEIGHTS).map((ball) => [ball, `graphics/balls/${ball}.png`])),
   ballFrame: { w: 16, h: 16, closed: 0, half: 1, open: 2 },
+  // Bag screen (Files / Changes "Bag" styles): the Bag sprite sheet and item icons recoloured with
+  // their own palettes. [icon, palette] per baked key.
+  bag: { sheet: "graphics/bag/bag_male.png", pal: "graphics/bag/bag.pal", frame: 64 },
+  items: Object.fromEntries([
+    ["potion"], ["poke_ball"], ["escape_rope"], ["full_heal"], ["tm_case"],
+    ...["normal", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "steel", "rock", "ground", "poison", "fighting", "flying", "ghost"]
+      .map((type) => [`tm_${type}`, "tm", `${type}_tm_hm`]),
+  ].map(([key, icon = key, palette = key]) => [key, [`graphics/items/icons/${icon}.png`, `graphics/items/icon_palettes/${palette}.pal`]])),
   ballOpen: "graphics/balls/open.png",
   // Bigger overworld sprites: [file, frame width, frame height, optional facing metadata].
   bigWalkers: {

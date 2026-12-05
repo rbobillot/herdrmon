@@ -19,13 +19,16 @@ export const netEnabled = () => networkEnabled(shared("herdrmon.net"));
 
 async function pool(items, limit, fn) {
   let i = 0;
-  const n = Math.min(limit, items.length);
-  await Promise.all(Array.from({ length: n }, async () => {
+  const worker = async () => {
     while (i < items.length) {
       const idx = i++;
       await fn(items[idx]);
     }
-  }));
+  };
+  // Start workers from plain JS: Array.from(async mapper) crashed Herdr's QuickJS (js_async_function_free).
+  const workers = [];
+  for (let k = Math.min(limit, items.length); k > 0; k--) workers.push(worker());
+  await Promise.all(workers);
 }
 
 class GitStore {

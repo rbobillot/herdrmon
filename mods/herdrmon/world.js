@@ -274,7 +274,7 @@ export default class World {
       let changed = false;
       const limit = Math.min(4, targets.length);
       let idx = 0;
-      await Promise.all(Array.from({ length: limit }, async () => {
+      const worker = async () => {
         while (idx < targets.length) {
           const { address, status } = targets[idx++];
           try {
@@ -288,7 +288,11 @@ export default class World {
             this.speech[address] = { text, status, at: Date.now() };
           } catch { /* terminal may have closed */ }
         }
-      }));
+      };
+      // Plain loop, not Array.from(async): the latter crashed Herdr's QuickJS.
+      const workers = [];
+      for (let k = limit; k > 0; k--) workers.push(worker());
+      await Promise.all(workers);
       if (changed && !blockShown("middle")) cx.notify();
     } finally {
       this.speechPolling = false;

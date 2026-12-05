@@ -59,6 +59,10 @@ export function artManifestCurrent(source, edition, { requireRevision = true, ha
     if (ballSchema.some((token) => !text.includes(token))
       || files.some((file) => !text.includes(`"${file}"`) || !hasAsset(file))) return false;
   }
+  if (edition.items) {
+    const files = ["bag/bag.png", ...Object.keys(edition.items).map((key) => `items/${key}.png`)];
+    if (!text.includes('"itemVer":1') || files.some((file) => !text.includes(`"${file}"`) || !hasAsset(file))) return false;
+  }
   if (edition.surfVariants) {
     let art;
     try { art = JSON.parse(text.trim().replace(/^export default\s+/, "").replace(/;$/, "")); } catch { return false; }

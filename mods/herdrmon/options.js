@@ -9,7 +9,7 @@ import { COLORWAYS, COLORWAY_KEYS, colorway, needsCompactColorPicker } from "./a
 import { EVO_DEMO_KEY } from "./evolution.js";
 import { SOOTOPOLIS_DEMO_KEY } from "./demo-scenes.js";
 import { netEnabled } from "./git.js";
-import { PANEL_SHORTCUTS_KEY, readPanelShortcuts, setPanelShortcut } from "./panels.js";
+import { PANEL_SHORTCUTS_KEY, PANEL_STYLES, PANEL_STYLE_KEY, readPanelShortcuts, readPanelStyle, setPanelShortcut } from "./panels.js";
 import { shinyOdds } from "./model.js";
 import { AFTER_WORK_KEY } from "./rayquaza.js";
 import { RNG_REPORT_KEY, formatRngPosition, formatTrainerId, spaceKeyOf } from "./rolls.js";
@@ -182,6 +182,11 @@ export default class Options {
       { key: "maximized", label: "Max", tip: "Maximize terminal panes (hide overworld)" },
     ];
     const curPaneMode = paneMode();
+    const panelStyle = readPanelStyle(shared(PANEL_STYLE_KEY));
+    const stepPanelStyle = () => {
+      const i = PANEL_STYLES.findIndex(({ key }) => key === panelStyle);
+      this.setPreference(PANEL_STYLE_KEY, PANEL_STYLES[(i + 1) % PANEL_STYLES.length].key);
+    };
     const stepPaneMode = () => {
       if (this.demo || checking()) return;
       const idx = PANE_MODES.findIndex((m) => m.key === curPaneMode);
@@ -342,6 +347,17 @@ export default class Options {
               this.setPreference(PANEL_SHORTCUTS_KEY, setPanelShortcut(panelShortcuts, "changes", !panelShortcuts.changes));
             }, { active: panelShortcuts.changes, tip: "Show Changes in the top bar" })),
           () => {}).tooltip("Optional shortcuts only; ctrl-shift-1/2 keep working when hidden"),
+        // Their look only matters once a top-bar panel is on, so it sits right below them.
+        ...(panelShortcuts.files || panelShortcuts.changes ? [
+          separator(),
+          row("hm-opt-panel-style", "Files & Changes",
+            div().flex().items_center().gap(3)
+              .children(PANEL_STYLES.map((style) => pill(`hm-opt-panel-style-${style.key}`, style.label, (_e, cx) => {
+                cx.stop_propagation();
+                this.setPreference(PANEL_STYLE_KEY, style.key);
+              }, { active: panelStyle === style.key, tip: style.tip }))),
+            stepPanelStyle).tooltip("How the Files and Changes panels look: Classic, a Bag list, or a whole Bag screen"),
+        ] : []),
         separator(),
         row("hm-opt-anim", "Animations",
           pill("hm-opt-anim-pill", pref ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); this.setPreference("herdrmon.animations", !pref); }, { active: pref }),

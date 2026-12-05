@@ -167,8 +167,13 @@ Computed by `weather(list)` across **all** agents in every space:
   Off-page newcomers are not queued for when their page is opened later.
 - Supports arrow/Home/End spatial selection, Enter focus, `R` Reply, `O` Open panes, persistent
   filter/group choices, trainer BFS and camera gliding, parent/sub-agent facing, wild battles and
-  attack effects, KO Pokémon, non-overlapping dismissible bubbles, Pokéball arrivals/departures,
+  attack effects, KO Pokémon, Pokéball arrivals/departures,
   label-driven Wingull mail, and Groudon/Kyogre/Rayquaza regional weather.
+- Sanctuary speech uses the same Emerald bottom dialogue as the town: `renderTalk()` shows the
+  selected speaker (else the first with news) as `TAB: message` in a `textWindow` box beside the
+  `REPLY` / `OPEN PANES` choice window. Clicking the box dismisses that speaker and shows the next;
+  a blocked agent without a read message says `<Species> needs you!`. Rayquaza's notice takes the
+  bottom instead while it flies.
 - Speech polling uses at most four concurrent `hc read --lines 160 --json` calls only while the
   Sanctuary overlay or active dedicated tab is visible. Demo/check paths use fixtures and never
   call live Herdr data or start timers.

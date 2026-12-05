@@ -7,6 +7,26 @@ export const PANEL_IDS = Object.freeze({
 
 export const PANEL_SHORTCUTS_KEY = "herdrmon.panelShortcuts";
 
+// How Files / Changes look: Herdr's own panels, a Gen 3 Bag list beside the usual details, or a
+// whole-panel Bag screen. The Bag styles live in Herdrmon's own blocks in the same stack.
+export const PANEL_STYLE_KEY = "herdrmon.panelStyle";
+export const PANEL_STYLES = Object.freeze([
+  Object.freeze({ key: "classic", label: "Classic", tip: "Herdr's own Files and Changes panels" }),
+  Object.freeze({ key: "bag-list", label: "Bag list", tip: "A Gen 3 Bag list; diffs, previews and commit keep their usual look" }),
+  Object.freeze({ key: "bag", label: "Bag", tip: "The whole panel as an Emerald Bag screen" }),
+]);
+export const BAG_PANEL_IDS = Object.freeze({
+  files: "utility-bag-files",
+  changes: "utility-bag-changes",
+});
+
+export const DEFAULT_PANEL_STYLE = "bag";
+export const readPanelStyle = (raw) => (PANEL_STYLES.some(({ key }) => key === raw) ? raw : DEFAULT_PANEL_STYLE);
+
+export function panelChildId(choice, style) {
+  return (readPanelStyle(style) === "classic" ? PANEL_IDS : BAG_PANEL_IDS)[choice] ?? null;
+}
+
 export function readPanelShortcuts(raw) {
   const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   return {

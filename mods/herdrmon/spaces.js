@@ -35,6 +35,28 @@ export const HOENN_MAP = Object.freeze({
   },
 });
 
+/**
+ * Fly map list: rows grouped under their town, in sorted-block order. A ghost row (a repo whose
+ * main checkout isn't open) belongs to the town of the worktree it stands in for.
+ */
+export function flyTownGroups(blocks, townOf, { activeId = null } = {}) {
+  const groups = new Map();
+  for (const r of blocks.flat()) {
+    const town = townOf(r.ghost ? r.first : r.w.id);
+    if (!town) continue;
+    if (!groups.has(town.key)) groups.set(town.key, { town, rows: [] });
+    groups.get(town.key).rows.push(r);
+  }
+  return [...groups.values()].map((g) => ({ ...g, target: townTarget(g.rows, activeId) }));
+}
+
+/** Where a click on a town lands: the shown space, else an open main checkout, else any open
+ * space, else the first row (a ghost, which Fly opens as a new space). */
+export function townTarget(rows, activeId = null) {
+  const open = rows.filter((r) => !r.ghost);
+  return open.find((r) => r.w.id === activeId) ?? open.find((r) => !r.tree) ?? open[0] ?? rows[0] ?? null;
+}
+
 export function flyDestinations({ query = "", townFilter = null, legendsActive = false, visitingSootopolis = false } = {}) {
   const dest = HOENN_MAP.destinations.sootopolis;
   if (townFilter && townFilter !== dest.key) return [];
