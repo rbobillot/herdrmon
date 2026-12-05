@@ -77,8 +77,8 @@ Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the
   agent on Route 117, or in Lanette's PC Boxes (`⇄ PC` in its header, or **WORK → Global view**). Click one to read its
   last message and reply. Working agents bring Groudon's drought, blocked ones Kyogre's rain,
   and Rayquaza flies over on `ctrl-shift-r`.
-- **Scenes.** Terminal labels move a Pokémon to the Gym, Pokémon Center, Rest House, Battle
-  Arena or Sootopolis; see [scenes and labels](docs/wiki/overworld-and-weather.md).
+- **Scenes.** Terminal labels move a Pokémon to its town's Gym, the Pokémon Center, Rest House, a Battle Frontier
+  room or Sootopolis; see [scenes and labels](docs/wiki/overworld-and-weather.md).
   **TOOLS → Play Sootopolis demo** previews agents challenging each other.
 
 ## Soundtrack

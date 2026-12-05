@@ -117,9 +117,19 @@ Computed by `weather(list)` across **all** agents in every space:
   participant binding, selects the corresponding baked `X.art.locations` map (`route` → `route117`),
   and gives travel logic a stable map key. `X.locations[].interior` marks Gym, Center, House, Lab,
   Mart, and Arena; `sceneTransitionMode()` returns `same`, `door`, or `fly`.
+- **Gym and Arena variants ([#101](https://github.com/rbobillot/herdrmon/issues/101)):** the edition
+  declares eight Gyms (Rustboro `gym`, Petalburg, Dewford, Mauville, Lavaridge, Fortree, Mossdeep,
+  Sootopolis; each with `town` and `leader`) and four Arena rooms (Battle Arena `arena`, Battle
+  Dome, Battle Factory, Battle Tower). `sceneLocationFor()` (`scenes.js`) picks among those present
+  in the bake: a Gym prefers the focused agent's town's own Gym, otherwise an FNV hash of the
+  terminal address chooses one, and an Arena hashes the conversation group, so different agents and
+  fleets visit different maps while each keeps the same one. `World` then casts that Gym's
+  `leader` (and Mossdeep's `coLeader`, Liza). An older bake that only has `gym` and `arena` still
+  works.
 - The pure `compileSceneGeometry()` / `planScene()` / `sceneFrame()` pipeline keeps geometry and cue
-  policy in edition data and the generated manifest. Gym uses Roxanne's pinned walk base plus
-  adjacent platform tiles; Center keeps Nurse/effect bases on the first verified counter-front
+  policy in edition data and the generated manifest. Each Gym uses its leader's pinned walk base
+  (from the map's object events) plus adjacent floor tiles; Tate and Liza's bases sit one tile below
+  their platform with a one-tile visual offset; Center keeps Nurse/effect bases on the first verified counter-front
   floor tile while applying visual offsets to the pinned post/machine; House reserves disjoint
   rest/roam paths; Arena stages the left/right sides on matching rows when available, with
   neutral arbiters/referee and a camera centered on the duel. Legends maps the two duelists and

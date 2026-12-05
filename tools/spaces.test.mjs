@@ -18,7 +18,7 @@ import * as WalkerFrames from "../mods/herdrmon/walker-frames.js";
 import * as Choreography from "../mods/herdrmon/scene-choreography.js";
 import { SOOTOPOLIS_DEMO_KEY, sootopolisDemoPlaying } from "../mods/herdrmon/demo-scenes.js";
 import { createOverlayTracker } from "../mods/herdrmon/overlay-toggle.js";
-import { resolveWorldView, resolveWorldWeather } from "../mods/herdrmon/scenes.js";
+import { sceneLocationFor, resolveWorldView, resolveWorldWeather } from "../mods/herdrmon/scenes.js";
 import {
   RNG_REPORT_KEY, ROLLS_CAP, ROLLS_KEY, agentRollKey, ballOf, collectRollCandidates, formatRngPosition, formatRngReport,
   encounterPoolAt, formatTrainerId, hookRollKey, legacyEntries, mergeRolls, pruneRolls, readRolls, reconcileWild, shinyOf, shinyOfPid,
@@ -840,7 +840,7 @@ function dialogueWorldFixture({ demo = false, demoGreet = false, check = false, 
       }),
     levels: () => sharedState.get("herdrmon.levels"), START_LEVEL: 5,
     RNG_REPORT_KEY, ROLLS_KEY, weather: () => ({ kind: "clear" }), resolveWorldWeather, colorway: () => ({ key: "green" }),
-    resolveWorldView: interactionsLive ? resolveWorldView : () => ({ id: scene }), resolveScene: () => ({}),
+    resolveWorldView: interactionsLive ? resolveWorldView : () => ({ id: scene }), resolveScene: () => ({}), sceneLocationFor,
     planScene: interactionsLive ? Choreography.planScene : ({ focusedPerson }) => ({ entityTiles: [], motionActive: false, focusedPerson }),
     sceneFrame: interactionsLive ? Choreography.sceneFrame : (plan, tick) => ({ actors: sceneActors?.(plan, tick) ?? [], effects: [] }),
     readRolls, shinyOdds: () => shinyOddsOf(sharedState.get("herdrmon.shinyOdds")),
@@ -3364,6 +3364,26 @@ test("scene choreography plans verified, unique actors and deterministic static 
   allBasesWalk(gym, gymMap);
   noFootprintOverlap(gym);
 
+  // Tate and Liza: both leaders face the player, drawn one tile up on their platform.
+  const pairMap = compile({
+    kind: "gym", allowEncounters: false,
+    anchors: { leader: [5, 2], coLeader: [6, 2], player: [5, 3], partner: [4, 3], entrance: [5, 12] },
+    unique: ["leader", "coLeader", "player", "partner", "entrance"],
+    visualOffsets: { leader: [0, -64], coLeader: [0, -64] },
+  });
+  const pair = C.planScene({ resolved: { id: "gym", cue: "verification" }, map: pairMap, focusedPerson: focused,
+    townInfo: { leader: "tate", coLeader: "liza" } });
+  const coLeader = pair.actors.find((actor) => actor.id === "gym-co-leader");
+  assert.equal(pair.actors.find((actor) => actor.id === "gym-leader").sprite, "tate");
+  assert.equal(coLeader.sprite, "liza");
+  assert.deepEqual(coLeader.visualOffset, [0, -64]);
+  assert.equal(pair.actors.some((actor) => actor.id.startsWith("sub-") && actor.anchor.x === 6 && actor.anchor.y === 2), false);
+  allBasesWalk(pair, pairMap);
+  noFootprintOverlap(pair);
+  // Without a co-leader name (any other Gym), the anchor stays empty.
+  assert.equal(C.planScene({ resolved: { id: "gym" }, map: pairMap, focusedPerson: focused, townInfo: { leader: "tate" } })
+    .actors.some((actor) => actor.id === "gym-co-leader"), false);
+
   const centerMap = compile({
     kind: "center", allowEncounters: false,
     anchors: { nurse: [7, 4], partner: [6, 5], player: [8, 5], machineBase: [7, 4], entrance: [7, 12] },
@@ -3699,14 +3719,32 @@ test("canonical and legacy layouts expose the hidden utility stack and matching 
   assert.deepEqual(keys["layout:herdrmon"], keys["layout:Herdrmon-Emerald"]);
 });
 
-test("Emerald declares eight scene maps and derives exact sparse paths from upstream metadata", async () => {
+test("Emerald declares its scene maps, one per Hoenn Gym, and derives exact sparse paths from upstream metadata", async () => {
   const root = path.join(import.meta.dirname, "..");
   const runtime = await import(pathToFileURL(path.join(root, "mods", "herdrmon", "editions", "emerald.js")));
   const tooling = await import(pathToFileURL(path.join(root, "tools", "editions", "emerald.mjs")));
   const locations = runtime.default.locations;
-  assert.deepEqual(locations.map((location) => location.key), ["route117", "gym", "center", "house", "lab", "mart", "arena", "legends"]);
-  assert.deepEqual(locations.filter((location) => location.interior).map((location) => location.key), ["gym", "center", "house", "lab", "mart", "arena"]);
-  assert.deepEqual(locations.filter((location) => location.compact).map((location) => location.key), ["gym", "center", "house", "lab", "mart", "arena", "legends"]);
+  const gyms = ["gym", "gym_petalburg", "gym_dewford", "gym_mauville", "gym_lavaridge", "gym_fortree", "gym_mossdeep", "gym_sootopolis"];
+  const arenas = ["arena", "arena_dome", "arena_factory", "arena_tower"];
+  for (const key of arenas) {
+    const zones = locations.find((location) => location.key === key).scene.zones;
+    assert.deepEqual(Object.keys(zones).sort(), ["focused", "neutral", "opposing", "player"], key);
+  }
+  assert.deepEqual(locations.map((location) => location.key), ["route117", ...gyms, "center", "house", "lab", "mart", ...arenas, "legends"]);
+  assert.deepEqual(locations.filter((location) => location.interior).map((location) => location.key), [...gyms, "center", "house", "lab", "mart", ...arenas]);
+  assert.deepEqual(locations.filter((location) => location.compact).map((location) => location.key), [...gyms, "center", "house", "lab", "mart", ...arenas, "legends"]);
+  // Every town with a leader owns its Gym, and that Gym's leader is the town's.
+  for (const town of runtime.default.towns.filter((t) => t.leader)) {
+    const gym = locations.find((location) => location.scene?.kind === "gym" && location.town === town.key);
+    assert.equal(gym?.leader, town.leader, town.key);
+  }
+  for (const key of gyms) {
+    const gym = locations.find((location) => location.key === key);
+    assert.ok(gym.leader && gym.scene.choreography, key);
+    assert.deepEqual(Object.keys(gym.scene.anchors).filter((name) => name !== "coLeader"), ["leader", "player", "partner", "entrance"], key);
+    assert.ok(tooling.default.walkers[gym.leader], `${key} leader walker`);
+  }
+  assert.ok(tooling.default.walkers.liza, "Mossdeep's co-leader walker");
   const legendsLocation = locations.find((location) => location.key === "legends");
   assert.deepEqual(legendsLocation.scene.terrainAnchors.groudon, { terrain: "ground", at: [28, 44] });
   assert.deepEqual(legendsLocation.scene.terrainAnchors.observer, { terrain: "water", at: [31, 40] });
@@ -4894,4 +4932,28 @@ test("the Global view setting switches the Sanctuary role to the PC and back", (
   const options = runtimeSource("options.js");
   assert.match(options, /row\("hm-opt-global-view", "Global view"/);
   assert.match(runtimeSource("bar.js"), /Open the PC Boxes/);
+});
+
+test("Gym and Arena scenes pick a baked map: the town's own Gym, else a stable one per terminal or group", () => {
+  const at = (kind) => (key, town) => ({ key, town, scene: { kind } });
+  const gym = at("gym"), arena = at("arena");
+  const locations = [gym("gym", "rustboro"), gym("gym_petalburg", "petalburg"), gym("gym_dewford", "dewford"),
+    arena("arena"), arena("arena_dome"), arena("arena_factory"), { key: "center", scene: { kind: "center" } }];
+  const pick = (kind, opts) => sceneLocationFor(locations, kind, opts)?.key ?? null;
+  assert.equal(pick("gym", { town: "rustboro", seed: "t1" }), "gym");
+  assert.equal(pick("gym", { town: "petalburg", seed: "t9" }), "gym_petalburg");
+  const seeds = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
+  const gyms = new Set(seeds.map((seed) => pick("gym", { town: "littleroot", seed })));
+  assert.ok(gyms.size > 1, "different terminals visit different Gyms");
+  for (const key of gyms) assert.match(key, /^gym/);
+  const arenas = new Set(seeds.map((seed) => pick("arena", { town: "rustboro", seed })));
+  assert.ok(arenas.size > 1, "different groups battle in different rooms");
+  for (const key of arenas) assert.match(key, /^arena/);
+  assert.equal(pick("gym", { town: "littleroot", seed: "same" }), pick("gym", { town: "littleroot", seed: "same" }));
+  // An older bake with only Rustboro Gym and the Battle Arena keeps working.
+  const old = (key) => key === "gym" || key === "arena";
+  assert.equal(pick("gym", { town: "petalburg", seed: "t1", available: old }), "gym");
+  assert.equal(pick("arena", { seed: "x", available: old }), "arena");
+  assert.equal(pick("gym", { available: () => false }), null);
+  assert.equal(sceneLocationFor([], "gym"), null);
 });
