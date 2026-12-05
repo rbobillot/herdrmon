@@ -252,13 +252,23 @@ Top to bottom:
 ## Watch out
 
 - **The README's one-line agent prompt delegates the full installation contract here.** The
-  installing agent must read in full every file that is installed or run: every text file under
-  `mods/herdrmon/` (including `play.sh` / `play.ps1` and `hook-files.cjs`), `layouts/`, `themes/`,
-  `KEYS.json`, and the install tools (`tools/install.sh`, `tools/install.mjs`, `tools/lib/*.mjs`,
-  `tools/build-art.mjs`, `tools/music-index.mjs`, `tools/editions/*.mjs`), plus `tools/emulator/`
-  only when building with `--emulator`. Binary files (fonts, icons) are checked by path, size and
-  hash. Docs, the wiki, tests, `production/` and `.github/` are never installed or run: listing them
-  is enough. The agent then shows the
+  installing agent reviews what gets installed or run, in two parts that fit one session (about
+  130 KB to read, plus the call sites):
+  1. **Read in full** the files that run with the person's rights or define what is installed:
+     `tools/install.sh`, `tools/install.mjs`, `tools/lib/*.mjs`, `tools/build-art.mjs`,
+     `tools/music-index.mjs`, `tools/editions/*.mjs`, `mods/herdrmon/play.sh`, `play.ps1`,
+     `hook-files.cjs`, `mod.json`, `main.js`, `layouts/*.json`, `themes/*.json` and `KEYS.json`
+     (plus `tools/emulator/` only when building with `--emulator`).
+  2. **Audit the rest of `mods/herdrmon/`** (about 850 KB of UI code) by its capabilities, not
+     line by line. A mod can only reach outside Herdr through `herdr` functions, so list every call
+     with `grep -nE "\b(exec|hc|fetch|openUrl|writeTextFile|readTextFile|watchFolder|pickFiles)\(" mods/herdrmon/*.js mods/herdrmon/editions/*.js`
+     and read each match in its function (where its arguments come from), and confirm that
+     `grep -nE "child_process|require\(|\beval\(|new Function|import\(" mods/herdrmon/*.js`
+     finds nothing. Say that this is how the large files were reviewed.
+
+  Binary files (fonts, icons) are checked by path, size and hash. Docs, the wiki, tests,
+  `production/` and `.github/` are never installed or run: listing them is enough. Then go
+  straight on to install: don't stop to ask how to review. The agent then shows the
   permissions above. It must refuse a first install if `mods/herdrmon`, `layouts/herdrmon.json`,
   `layouts/herdrmon.svg`, compatibility `layouts/Herdrmon-Emerald.json` /
   `layouts/Herdrmon-Emerald.svg`, or `themes/Herdrmon-Emerald.json` already exists. Copying alone
