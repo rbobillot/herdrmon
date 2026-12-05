@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/rbobillot/herdrmon/compare/v1.0.0...v1.1.0) (2026-12-05)
+
+
+### Features
+
+* **emerald:** PC Boxes as a second global view of every agent ([#113](https://github.com/rbobillot/herdrmon/issues/113)) ([b1a7121](https://github.com/rbobillot/herdrmon/commit/b1a71216bfbb2de4e172f41d0ffbb6ef139c5c49)), closes [#108](https://github.com/rbobillot/herdrmon/issues/108)
+* **emerald:** stage verification in each town's own Gym and fleets in Frontier rooms ([#112](https://github.com/rbobillot/herdrmon/issues/112)) ([d34f73d](https://github.com/rbobillot/herdrmon/commit/d34f73d6058be99d0e6018cf570504f79ddf62ad)), closes [#101](https://github.com/rbobillot/herdrmon/issues/101)
+
 ## [1.0.0](https://github.com/rbobillot/herdrmon/compare/v0.21.2...v1.0.0) (2026-12-05)
 
 
