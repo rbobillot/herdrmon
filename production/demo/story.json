@@ -1,0 +1,37 @@
+[
+  {
+    "shot": "arrival",
+    "en": {"title": "First encounter", "lines": ["I just started an agent. See that little Pokémon that popped up? That’s it."]},
+    "fr": {"title": "Première rencontre", "lines": ["Là, je viens de lancer un agent. Et le petit Pokémon qui vient d’apparaître ? C’est lui."]}
+  },
+  {
+    "shot": "party",
+    "en": {"title": "Meet the team", "lines": ["This is Herdrmon. My terminal is still right here. The difference is, now I can see who’s working.", "On the left, Claude is fixing the login. Mudkip, just below, is working on the database."]},
+    "fr": {"title": "L’équipe", "lines": ["Ça, c’est Herdrmon. Mon terminal est toujours là. Sauf que maintenant, je vois qui fait quoi.", "À gauche, Claude corrige la connexion. Juste en dessous, Gobou s’occupe de la base de données."]}
+  },
+  {
+    "shot": "child",
+    "en": {"title": "On the field", "lines": ["Watch what happens when a child session joins. A second Pokémon appears beside its parent.", "Switching focus doesn’t send it away. Put that session in the background, and back into its ball it goes."]},
+    "fr": {"title": "Sur le terrain", "lines": ["Regarde : une session enfant s’ouvre. Un deuxième Pokémon vient se placer à côté du premier.", "Changer de fenêtre ne le fait pas partir. Mais si je range sa session en arrière-plan, il rentre dans sa Poké Ball."]}
+  },
+  {
+    "shot": "reply",
+    "en": {"title": "Your move", "lines": ["Now Mudkip needs me. See the exclamation mark? It’s asking whether to apply a migration.", "I can answer right here in town, or open its terminal if I want the details."]},
+    "fr": {"title": "À toi de jouer", "lines": ["Là, Gobou m’attend. Tu vois le point d’exclamation ? Il me demande s’il peut appliquer une migration.", "Je peux lui répondre depuis la ville, ou ouvrir son terminal pour regarder de plus près."]}
+  },
+  {
+    "shot": "fly",
+    "en": {"title": "Another town", "lines": ["Each workspace is a town in Hoenn. When I want to switch projects, I pick a destination on the map."]},
+    "fr": {"title": "Changer de ville", "lines": ["Chaque espace de travail a sa ville à Hoenn. Pour changer de projet, je choisis ma destination sur la carte."]}
+  },
+  {
+    "shot": "sanctuary",
+    "en": {"title": "Route 117", "lines": ["And if I lose track of everyone? The Sanctuary brings Pokémon from different towns into one place.", "I can filter for the ones that need me, instead of checking terminals one by one."]},
+    "fr": {"title": "Route 117", "lines": ["Et si je ne sais plus qui fait quoi ? Au Sanctuaire, je retrouve les Pokémon de plusieurs villes au même endroit.", "Je peux afficher ceux qui m’attendent, sans passer tous mes terminaux en revue."]}
+  },
+  {
+    "shot": "outro",
+    "en": {"title": "Herdrmon", "lines": ["I wanted to bring my love of Pokémon into a tool I use every day. That’s why I made Herdrmon."]},
+    "fr": {"title": "Herdrmon", "lines": ["Et j’ai envie de transmettre la passion que j’ai pour Pokémon dans un outil que j’utilise tous les jours. En l’occurrence, Herdr."]}
+  }
+]
