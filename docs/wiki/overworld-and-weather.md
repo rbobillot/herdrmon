@@ -188,6 +188,30 @@ Computed by `weather(list)` across **all** agents in every space:
   Sanctuary overlay or active dedicated tab is visible. Demo/check paths use fixtures and never
   call live Herdr data or start timers.
 
+## PC Boxes (`pc.js`, `pc-model.js`)
+
+- Options → Work → **Global view** (`herdrmon.globalView`: `sanctuary` default, or `pc`) decides
+  what the same `sanctuary` role renders, so the `N working` pill, `herdrmon.sanctuary` and
+  `ctrl-shift-v` open the chosen view without a layout change ([#108](https://github.com/rbobillot/herdrmon/issues/108)).
+  The pill tooltip and the Keys dialog name both views. Each view's header also has a `⇄ PC` /
+  `⇄ Sanctuary` button (or `V`) that flips the same setting (`switchView()`; a demo flips only its
+  own `demoView`).
+- `renderPCView()` reuses the Sanctuary's herd, filters and grouping. `pcBoxes()` fills 6 × 5
+  Boxes per group (more past 30): ungrouped Boxes are `BOX 1`, `BOX 2`… on Emerald's default
+  wallpaper order; a space or town Box takes `TOWN_WALLPAPERS` for its first agent's town.
+- The screen copies Lanette's PC at 240 × 160 game pixels, scaled to fit: a preview panel (front
+  sprite, tab title as nickname, species and level, Gen 3 markings ● working, ▲ needs you, ■ done,
+  ♥ shiny, and the program as the held item), the baked wallpaper with the Box name on its banner,
+  party icons in a 24 × 22 grid, and the hand cursor above the selected slot.
+- Arrows move the hand (`pcMove()`; past the first or last column scrolls to the previous or
+  next Box), `◀` / `▶` change Box, the Box name or `J` opens **JUMP** (Box list with counts and
+  ▲ needs-you badges), and Enter/A or a second click opens **REPLY / OPEN PANES / CANCEL**, which
+  reuse `openReply()` / `focusPerson()`. `R` and `O` work directly; `F` and `G` cycle the
+  shared filter and grouping; Esc closes a menu first, then the dialog.
+- Only the agent under the hand is polled for speech (shown under its preview), so a full PC reads
+  no more than one Sanctuary card. Ball effects reset while the PC is shown. A demo bar can pass
+  `demoView: "pc"` to its overlay; demo/check never read the shared choice.
+
 ## Animation Gating (`kit.js`)
 
 `animOn("world")` requires all three: `shared("herdrmon.animations") !== false`, `window()?.visible !== false`, and `blockShown("world")` (not hidden via `layout.toggle`). When false, sprites, rain, emotes, sparkles, camera transitions, Center balls, House roaming, and Rayquaza arbitration render as deterministic static frames with zero running loops. Ball effects also reset when Sanctuary isn't visible and are skipped in check, static demo, and playable Sootopolis demo. The existing `420 ms` World timer redraws visible animated dot emotes, working shells and active scene plans, and expires unheld shell outcomes. Static demo/check paths start no timer.

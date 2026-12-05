@@ -12,6 +12,7 @@ import { PANEL_SHORTCUTS_KEY, PANEL_STYLE_KEY, panelChildId, panelChoice, readPa
 import { resolveWorldView, resolveWorldWeather } from "./scenes.js";
 import { HOENN_MAP, SPACE_SORTS } from "./spaces.js";
 import { toggleSanctuarySpace } from "./sanctuary.js";
+import { GLOBAL_VIEW_KEY, normalizeGlobalView } from "./pc-model.js";
 import { createRng } from "./rng.js";
 import { ballFromDraw16 } from "./balls.js";
 import { SOOTOPOLIS_DEMO_KEY, sootopolisDemoPlaying } from "./demo-scenes.js";
@@ -44,7 +45,7 @@ const knob = (id, label, onClick, { wide = false, tip = null, active = false, on
 
 export default class Bar {
   init(pr, X, cx) {
-    this.X = X; this.demo = !!pr.demo; this.index = null; this.track = -1; this.syncTick = 0;
+    this.X = X; this.demo = !!pr.demo; this.demoView = pr.demoView ?? null; this.index = null; this.track = -1; this.syncTick = 0;
     this.demoCapture = this.demo && pr.demoCapture === true;
     this.signBounds = null; this.optionsBounds = null; this.tabsMoreBounds = null; this.tabsW = null;
     this.tabPressed = null; this.tabDropSlot = null;
@@ -329,7 +330,7 @@ export default class Bar {
 
   keyList() { toggleOverlay("keys", () => ({ mod: "herdrmon", props: { role: "keys", edition: this.X.key }, kind: "dialog", width: 900, height: 640 })); }
 
-  openSanctuary() { toggleOverlay("sanctuary", () => ({ mod: "herdrmon", props: { role: "sanctuary", edition: this.X.key, demo: this.demo }, kind: "dialog", width: 900, height: 580 })); }
+  openSanctuary() { toggleOverlay("sanctuary", () => ({ mod: "herdrmon", props: { role: "sanctuary", edition: this.X.key, demo: this.demo, demoView: this.demo ? this.demoView : null }, kind: "dialog", width: 900, height: 580 })); }
 
   openSprites() { toggleOverlay("sprites", () => ({ mod: "herdrmon", props: { role: "sprites", edition: this.X.key, demo: this.demo }, kind: "dialog", width: 860, height: 560 })); }
 
@@ -421,7 +422,9 @@ export default class Bar {
         .cursor_pointer().hover((s) => s.bg(P.sea).border_color(P.gold))
         .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); armOverlayToggle("sanctuary"); })
         .on_click(() => this.openSanctuary())
-        .tooltip("Open Pokémon Sanctuary (all live agents across spaces)")
+        .tooltip(normalizeGlobalView(this.demo ? null : shared(GLOBAL_VIEW_KEY)) === "pc"
+          ? "Open the PC Boxes (all live agents across spaces)"
+          : "Open Pokémon Sanctuary (all live agents across spaces)")
         .child(div().flex().items_center().gap(5).font_family(ui).text_size(uiSz(13)).text_color(P.paper)
           .child(div().w(7).h(7).rounded(4).flex_none().bg(w.working > 0 ? P.working : P.shade))
           .child(this.barW < 900 ? String(w.working) : `${w.working} working`)))

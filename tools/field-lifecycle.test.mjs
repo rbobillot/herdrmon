@@ -10,6 +10,7 @@ import * as Stage from "../mods/herdrmon/scene-choreography.js";
 import * as Evo from "../mods/herdrmon/evolution.js";
 import * as Dialogue from "../mods/herdrmon/dialogue.js";
 import * as Pasture from "../mods/herdrmon/sanctuary-model.js";
+import * as PcModel from "../mods/herdrmon/pc-model.js";
 
 const source = (name) => readFileSync(new URL(`../mods/herdrmon/${name}.js`, import.meta.url), "utf8");
 const role = (name, globals) => runInNewContext(source(name)
@@ -59,7 +60,8 @@ function fieldFixture({ demo = false, check = false } = {}) {
     x: p.x ?? 2 + i * 3, y: p.y ?? 7, trainerSpot: { x: 2 + i * 3, y: 8 },
     subSpots: p.subs.map((_, j) => ({ x: 2 + j * 2, y: 5 })) }])), walkSet: new Set(), entityTiles: new Set() });
   const globals = {
-    ...Balls, ...Field, ...Ix, ...Stage, ...Scenes, ...Evo, ...Dialogue, ...Pasture, D: 2, P: {}, STATE: { working: {} },
+    ...Balls, ...Field, ...Ix, ...Stage, ...Scenes, ...Evo, ...Dialogue, ...Pasture, ...PcModel,
+    renderPC: () => ({ info: "", body: null }), pcKey: () => {}, D: 2, P: {}, STATE: { working: {} },
     div, image: (file) => div().child(file), txt: (value) => div().child(value), effect: (_x, _key, id) => div().id(id),
     cell: (_x, file, _w, _h, _n, col, id) => div().id(id).child(`${file}:${col}`),
     icon: (_x, species, _hop, id, _scale, _shiny, face) => div().id(id).child(`${species}:${face}`),

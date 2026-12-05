@@ -28,7 +28,8 @@
 | `herdrmon.sanctuaryBack` | `string` (space ID) | Last active space remembered before switching to the pinned `"Pokemons"` Sanctuary space (`sanctuary.js`). |
 | `herdrmon.sanctuaryBusy` | `number` (epoch ms) | Short debounce/creation lock preventing duplicate `"Pokemons"` spaces across roles (`sanctuary.js`). |
 | `herdrmon.sanctuaryFilter` | `"all" \| "blocked" \| "working"` | Route 117 Sanctuary display filter; does not alter unfiltered weather/arrival tracking. |
-| `herdrmon.sanctuaryGroup` | `"none" \| "space" \| "town"` | Route 117 Sanctuary pasture grouping. |
+| `herdrmon.sanctuaryGroup` | `"none" \| "space" \| "town"` | Route 117 Sanctuary pasture grouping; also one PC Box per space or town. |
+| `herdrmon.globalView` | `"sanctuary" \| "pc"` | What the `N working` pill and `herdrmon.sanctuary` open: the Route 117 Sanctuary (default) or the PC Boxes. |
 | `herdrmon.fontRegion` | `string` (default `"Silkscreen"`) | Font family for `PartyHead` region header (`HOENN`). |
 | `herdrmon.fontRegionSize` | `number` (default `15`, range `8..28`) | Font size for `PartyHead` region header (`HOENN`). |
 | `herdrmon.fontPixel` | `string` (default `"Silkscreen"`) | Pixel display font for `txt()` and `HP` badges. |
