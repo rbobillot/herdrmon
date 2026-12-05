@@ -259,7 +259,7 @@ Top to bottom:
   only when building with `--emulator`. Binary files (fonts, icons) are checked by path, size and
   hash. Docs, the wiki, tests, `production/` and `.github/` are never installed or run: listing them
   is enough. The agent then shows the
-  permissions above and refuses a first install if `mods/herdrmon`, `layouts/herdrmon.json`,
+  permissions above. It must refuse a first install if `mods/herdrmon`, `layouts/herdrmon.json`,
   `layouts/herdrmon.svg`, compatibility `layouts/Herdrmon-Emerald.json` /
   `layouts/Herdrmon-Emerald.svg`, or `themes/Herdrmon-Emerald.json` already exists. Copying alone
   is insufficient because `kit.js`
