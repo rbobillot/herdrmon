@@ -1225,7 +1225,7 @@ function sanctuarySkyFixture() {
     settings: () => ({}), props: () => ({}), shared: (key) => sharedState.get(key), readRolls, ROLLS_KEY,
     shinyOdds: () => shinyOddsOf(sharedState.get("herdrmon.shinyOdds")),
     subagentsStore: { subscribe() {} },
-    setShared: (key, value) => { assert.equal(key, Balls.FIELD_KEY); sharedState.set(key, value); },
+    setShared: (key, value) => { assert.ok([Balls.FIELD_KEY, "herdrmon.globalView"].includes(key), key); sharedState.set(key, value); },
     window: () => ({ visible: state.window }), sanctuaryTabShown: () => state.tab,
     spaces: () => [{ id: "s", active: true }], sanctuarySpace: () => null, terminals: () => [], machines: () => [{ layout: "ready" }],
     placePastures: (people) => [{ out: Object.fromEntries(people.map(({ address }, i) => [address, { x: 4 + i, y: 7 }])) }],
@@ -4879,6 +4879,18 @@ test("the Global view setting switches the Sanctuary role to the PC and back", (
   f.render();
   assert.equal(f.view.view, "pc");
   assert.ok(f.nodes.has("hm-pc-jump") && f.nodes.has("hm-sanc-filter"));
+  const realShared = f.sharedState;
+  f.view.switchView({ notify() {} });
+  assert.equal(realShared.get(PcModel.GLOBAL_VIEW_KEY), "sanctuary", "the header switch swaps back to the meadow");
+  f.render();
+  assert.ok(f.nodes.has("hm-view-switch") && !f.nodes.has("hm-pc-jump"));
+  f.view.handleKey({ key: "v" }, { notify() {}, stop_propagation() {} }, "all", "none");
+  assert.equal(realShared.get(PcModel.GLOBAL_VIEW_KEY), "pc", "V switches from the meadow to the PC");
+  const demo = f.make({ demo: true });
+  demo.view = "sanctuary";
+  demo.switchView({ notify() {} });
+  assert.equal(demo.demoView, "pc");
+  assert.equal(realShared.get(PcModel.GLOBAL_VIEW_KEY), "pc", "a demo switch stays local");
   const options = runtimeSource("options.js");
   assert.match(options, /row\("hm-opt-global-view", "Global view"/);
   assert.match(runtimeSource("bar.js"), /Open the PC Boxes/);

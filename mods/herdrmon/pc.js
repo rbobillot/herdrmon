@@ -87,6 +87,8 @@ export function pcKey(view, event, cx, { filter, grouping, filterKey, groupKey, 
     view.cycleState(filterKey, SANCTUARY_FILTERS, filter, cx);
   } else if (key === "g") {
     view.cycleState(groupKey, SANCTUARY_GROUPS, grouping, cx);
+  } else if (key === "v") {
+    view.switchView?.(cx);
   } else if (key === "escape" && overlay) {
     closeOverlay(overlay);
   } else return;

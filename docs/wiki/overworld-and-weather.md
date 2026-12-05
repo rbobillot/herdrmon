@@ -183,7 +183,9 @@ Computed by `weather(list)` across **all** agents in every space:
 - Options → Work → **Global view** (`herdrmon.globalView`: `sanctuary` default, or `pc`) decides
   what the same `sanctuary` role renders, so the `N working` pill, `herdrmon.sanctuary` and
   `ctrl-shift-v` open the chosen view without a layout change ([#108](https://github.com/rbobillot/herdrmon/issues/108)).
-  The pill tooltip and the Keys dialog name both views.
+  The pill tooltip and the Keys dialog name both views. Each view's header also has a `⇄ PC` /
+  `⇄ Sanctuary` button (or `V`) that flips the same setting (`switchView()`; a demo flips only its
+  own `demoView`).
 - `renderPCView()` reuses the Sanctuary's herd, filters and grouping. `pcBoxes()` fills 6 × 5
   Boxes per group (more past 30): ungrouped Boxes are `BOX 1`, `BOX 2`… on Emerald's default
   wallpaper order; a space or town Box takes `TOWN_WALLPAPERS` for its first agent's town.

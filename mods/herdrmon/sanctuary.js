@@ -202,6 +202,15 @@ export default class Sanctuary {
     cx?.notify?.();
   }
 
+  // Swap between the meadow and the PC from either view's header (V); demo keeps it local.
+  switchView(cx) {
+    const next = this.view === "pc" ? "sanctuary" : "pc";
+    if (this.demo) this.demoView = next;
+    else setShared(GLOBAL_VIEW_KEY, next);
+    this.pcMenu = null;
+    cx?.notify?.();
+  }
+
   cycleState(key, values, current, cx) {
     const index = Math.max(0, values.indexOf(current));
     setShared(key, values[(index + 1) % values.length]);
@@ -234,6 +243,8 @@ export default class Sanctuary {
       this.cycleState(FILTER_KEY, SANCTUARY_FILTERS, filter, cx);
     } else if (key === "g") {
       this.cycleState(GROUP_KEY, SANCTUARY_GROUPS, grouping, cx);
+    } else if (key === "v") {
+      this.switchView(cx);
     } else if (key === "escape" && (this.overlay || props()?.overlay)) {
       closeOverlay(this.overlay ?? props()?.overlay);
     } else {
@@ -568,6 +579,7 @@ export default class Sanctuary {
         .child(div().flex().items_center().gap(5).flex_none()
           .child(headerButton("hm-sanc-filter", `Filter: ${filter}`, (_event, c) => this.cycleState(FILTER_KEY, SANCTUARY_FILTERS, filter, c), "F · All / Blocked / Working"))
           .child(headerButton("hm-sanc-group", `Group: ${grouping}`, (_event, c) => this.cycleState(GROUP_KEY, SANCTUARY_GROUPS, grouping, c), "G · Boxes: none / per space / per town"))
+          .child(headerButton("hm-view-switch", "⇄ Sanctuary", (_event, c) => this.switchView(c), "V · Show the Route 117 Sanctuary instead"))
           .child(headerButton("hm-pc-jump", "Jump", (_event, c) => { this.pcMenu = { kind: "jump", index: this.pcBox ?? 0 }; c.notify(); }, "J · Jump to another Box"))
           .when(!this.demo, (element) => element.child(headerButton("hm-sanc-space", own?.active ? "↩ Back" : "⧉ Space", (_event, c) => toggleSanctuarySpace(X, c), "Toggle dedicated Pokemons space")))
           .when(!!overlay, (element) => element.child(headerButton("hm-sanc-close", "✕", () => closeOverlay(overlay), "Close")))))
@@ -705,6 +717,7 @@ export default class Sanctuary {
           .child(div().font_family(ui).text_size(uiSz(10.5)).text_color(P.gold).truncate()
             .child(`${page.groupLabel} · PASTURE ${this.page + 1}/${pages.length} · ${filtered.length}/${fullHerd.length}`)))
         .child(div().flex().items_center().gap(5).flex_none()
+          .child(button("hm-view-switch", "⇄ PC", (_event, c) => this.switchView(c), "V · Show the PC Boxes instead"))
           .child(button("hm-sanc-filter", `Filter: ${filter}`, (_event, c) => this.cycleState(FILTER_KEY, SANCTUARY_FILTERS, filter, c), "F · All / Blocked / Working"))
           .child(button("hm-sanc-group", `Group: ${grouping}`, (_event, c) => this.cycleState(GROUP_KEY, SANCTUARY_GROUPS, grouping, c), "G · None / Space / Town"))
           .when(pages.length > 1, (element) => element
