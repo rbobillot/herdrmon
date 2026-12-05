@@ -7,8 +7,9 @@ import { BALL_WEIGHTS } from "../../mods/herdrmon/balls.js";
 const P = "graphics/object_events/pics";
 const people = [...new Set([...ed.trainers, ...ed.townsfolk, "hiker", "scientist_1", "artist", "fisherman", "sailor", "cameraman", "nurse", "steven", "prof_birch", "archie", "maxie", "swimmer_m", "swimmer_f"])];
 const where = { brendan: `${P}/people/brendan/walking.png`, may: `${P}/people/may/walking.png`, archie: `${P}/people/team_aqua/archie.png`, maxie: `${P}/people/team_magma/maxie.png` };
-for (const t of ed.towns) if (t.leader) where[t.leader] = `${P}/people/gym_leaders/${t.leader}.png`;
-const walkers = Object.fromEntries([...people, ...ed.towns.filter((t) => t.leader).map((t) => t.leader)].map((k) => [k, where[k] ?? `${P}/people/${k}.png`]));
+const leaders = [...new Set([...ed.towns, ...ed.locations].flatMap((entry) => [entry.leader, entry.coLeader]).filter(Boolean))];
+for (const leader of leaders) where[leader] = `${P}/people/gym_leaders/${leader}.png`;
+const walkers = Object.fromEntries([...people, ...leaders].map((k) => [k, where[k] ?? `${P}/people/${k}.png`]));
 
 export const SURF_RATES = [60, 30, 5, 4, 1];
 export const encounterMapOf = (entry) => entry.encounterMap ?? entry.layout.replace(/^LAYOUT_/, "MAP_");

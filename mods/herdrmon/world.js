@@ -32,7 +32,7 @@ import { gitStore } from "./git.js";
 import { formatElapsedMs, isHookSubagent, subagentSourceLabel } from "./subagents-model.js";
 import { dialogWithSubagent, openSubagentInspector, openSubagentPane, shortSubId, stopSubagent, subagentsStore } from "./subagents.js";
 import { bfsPath, evolutionAnchor, faceToward, fieldPresentation, placeCast } from "./field.js";
-import { resolveScene, resolveWorldView, resolveWorldWeather, sceneTransitionMode } from "./scenes.js";
+import { sceneLocationFor, resolveScene, resolveWorldView, resolveWorldWeather, sceneTransitionMode } from "./scenes.js";
 import { planScene, sceneFrame } from "./scene-choreography.js";
 import { buildInteractionIndex, fieldSpriteBox, interactionFacing, interactionStagger, INTERACTION_CUE_MS, linkDots } from "./interactions.js";
 import { walkerCols, walkerFrames } from "./walker-frames.js";
@@ -1565,12 +1565,28 @@ export default class World {
         ?? regionList.find((person) => person.address === focusedAddress)
         ?? null;
     const sceneTownInfo = focusedPerson?.space ? (assignedTowns[focusedPerson.space] ?? townInfo) : townInfo;
+    let sceneCast = sceneTownInfo;
+    if (sceneId === "gym" || sceneId === "arena") {
+      const staged = sceneLocationFor(X.locations, sceneId, {
+        town: sceneTownInfo?.key,
+        seed: sceneId === "arena" ? JSON.stringify(resolved.group ?? null) : focusedPerson?.address ?? focusedAddress,
+        available: (key) => !!X.art.locations?.[key],
+      });
+      if (staged) {
+        locationInfo = staged;
+        locationKey = staged.key;
+        sceneMap = town = X.art.locations[staged.key];
+        mapKey = staged.key;
+        interior = !!staged.interior;
+        if (staged.leader) sceneCast = { ...sceneTownInfo, leader: staged.leader, coLeader: staged.coLeader };
+      }
+    }
     const bindingRequired = sceneId === "arena" || sceneId === "legends";
     const choreographed = !ambientSootopolis && (bindingRequired || town.scene?.choreography === true);
     const arenaKey = sceneId === "arena" ? JSON.stringify([resolved.group, resolved.focus ?? focusedAddress]) : null;
     if (arenaKey !== this.arenaKey) { this.arenaKey = arenaKey; this.arenaPage = 0; }
     let scenePlan = choreographed
-      ? planScene({ resolved, map: town, focusedPerson, townInfo: sceneTownInfo, page: this.arenaPage })
+      ? planScene({ resolved, map: town, focusedPerson, townInfo: sceneCast, page: this.arenaPage })
       : null;
     // Required scripted casts fail closed to the assigned town; no participant is duplicated or dropped.
     if (choreographed && !scenePlan) {

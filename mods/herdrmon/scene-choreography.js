@@ -217,11 +217,18 @@ function placeSceneSubs(map, focusedPerson, origin, targetAnchor, used) {
 }
 
 function planGym(resolved, map, geometry, focusedPerson, townInfo) {
-  const { leader, partner, player, entrance } = geometry.anchors;
+  const { leader, coLeader, partner, player, entrance } = geometry.anchors;
   if (!leader || !partner || !player || !entrance || !focusedPerson) return null;
   const used = new Set();
-  for (const a of [leader, partner, player, entrance]) used.add(keyOf(a.x, a.y));
+  for (const a of [leader, coLeader, partner, player, entrance]) if (a) used.add(keyOf(a.x, a.y));
   const subActors = placeSceneSubs(map, focusedPerson, partner, leader, used);
+  // Mossdeep's Tate and Liza lead together; every other Gym has one leader.
+  const second = coLeader && townInfo?.coLeader ? [actor("gym-co-leader", null, coLeader,
+    faceToward(coLeader.x, coLeader.y, player.x, player.y), {
+      type: "walker",
+      sprite: townInfo.coLeader,
+      visualOffset: geometry.visualOffsets.coLeader ?? [0, 0],
+    })] : [];
   return completePlan({
     id: "gym",
     cue: resolved.cue ?? "verification",
@@ -236,6 +243,7 @@ function planGym(resolved, map, geometry, focusedPerson, townInfo) {
         sprite: townInfo?.leader ?? "roxanne",
         visualOffset: geometry.visualOffsets.leader ?? [0, 0],
       }),
+      ...second,
       ...subActors,
     ],
     player: {
