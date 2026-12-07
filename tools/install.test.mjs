@@ -677,7 +677,8 @@ test("--agent-hooks copies the hook core out of the checkout, and updates keep t
   // The shim and the plugin point at the copy in Herdr's home, never at the checkout.
   const shim = fs.readFileSync(path.join(home, ".claude", "hooks", "herdrmon-subagents"), "utf8");
   assert.ok(shim.includes(path.join(hooks, "herdrmon-hook.mjs")));
-  assert.ok(fs.readFileSync(path.join(home, ".pi", "agent", "extensions", "herdrmon.ts"), "utf8").includes(path.join(hooks, "herdrmon-hook.mjs")));
+  // The extension embeds the path as a JS string literal (backslashes escaped on Windows).
+  assert.ok(fs.readFileSync(path.join(home, ".pi", "agent", "extensions", "herdrmon.ts"), "utf8").includes(JSON.stringify(path.join(hooks, "herdrmon-hook.mjs"))));
   // An update without --agents rewires the same agents, plus any installed since.
   fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
   const update = await installAgentHooks(repo, dest, { home });
