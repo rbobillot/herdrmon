@@ -13,9 +13,17 @@
 // Optional flags:
 //   --agent <name>   Explicit agent key (cursor, claude, codex, opencode, ...)
 //   --no-decision    Exit 1 with empty stdout (for Cursor preToolUse/subagentStart fail-open mode)
+//   --root-status    Cursor only: also report the root agent's state to its Herdr terminal with
+//                    OSC 7501, since cursor-agent does not emit it (Claude Code and Codex do)
+//
+// On SessionStart it also hands the agent Herdrmon's opt-in agent policy (the worktree rule)
+// when it is turned on in Herdrmon's settings (<herdr-home>/herdrmon/agent-policy.json).
 
 import {
+  accessSync,
+  appendFileSync,
   closeSync,
+  constants as fsConstants,
   existsSync,
   mkdirSync,
   openSync,
@@ -26,17 +34,23 @@ import {
   renameSync,
   rmSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const NO_DECISION = process.argv.includes("--no-decision");
+// Command-line flags apply only to a hook process (runSubagentsHook). A plugin that imports this
+// module (OpenCode, Pi) runs inside the agent, whose own argv (opencode --agent build) means nothing here.
+let NO_DECISION = false;
+let ROOT_STATUS = false;
+let CLI_AGENT = "";
 const STALE_MS = 12 * 60 * 60 * 1000;
 const MAX_TASK_CHARS = 800;
 const PROMPT_PREFIX_CHARS = 240;
-const SPAWN_TOOL_NAMES = new Set(["Task", "Agent", "spawn_agent"]);
+const SPAWN_TOOL_NAMES = new Set(["Task", "Agent", "spawn_agent", "invoke_subagent"]);
 const SHELL_TOOL_NAMES = new Set(["Shell", "Bash", "shell", "exec_command", "shell_command"]);
 const TALK_KEEP_MS = 60_000;
 
@@ -97,18 +111,16 @@ export function deliverySender() {
   return isAddress(from) ? from : null;
 }
 
-function readFlagValue(flag) {
-  const idx = process.argv.indexOf(flag);
-  if (idx >= 0 && idx + 1 < process.argv.length) return String(process.argv[idx + 1] || "").trim();
-  const prefixed = process.argv.find((a) => a.startsWith(`${flag}=`));
+function readFlagValue(argv, flag) {
+  const idx = argv.indexOf(flag);
+  if (idx >= 0 && idx + 1 < argv.length) return String(argv[idx + 1] || "").trim();
+  const prefixed = argv.find((a) => a.startsWith(`${flag}=`));
   return prefixed ? prefixed.slice(flag.length + 1).trim() : "";
 }
 
-const CLI_AGENT = readFlagValue("--agent");
-
-function finish() {
+function finish(output = {}) {
   if (NO_DECISION) process.exit(1);
-  process.stdout.write("{}\n");
+  process.stdout.write(`${JSON.stringify(output)}\n`);
   process.exit(0);
 }
 
@@ -253,13 +265,18 @@ function normalizeEventName(raw) {
       return "postToolUseFailure";
     case "beforeSubmitPrompt":
     case "UserPromptSubmit":
+    case "BeforeAgent": // Gemini CLI
       return "beforeSubmitPrompt";
     case "stop":
     case "Stop":
+    case "AfterAgent": // Gemini CLI
       return "stop";
     case "sessionEnd":
     case "SessionEnd":
       return "sessionEnd";
+    case "sessionStart":
+    case "SessionStart":
+      return "sessionStart";
     default:
       return String(raw ?? "").trim();
   }
@@ -428,18 +445,249 @@ async function readStdin() {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-export async function runSubagentsHook() {
+export async function runSubagentsHook(argv = process.argv) {
+  NO_DECISION = argv.includes("--no-decision");
+  ROOT_STATUS = argv.includes("--root-status");
+  CLI_AGENT = readFlagValue(argv, "--agent");
+  // `policy` prints the worktree policy text (nothing when it is off), for agents and wrappers
+  // that have no hook Herdrmon knows: any of them can run it at session start.
+  // `sync` rewrites the managed policy blocks of the instructions files recorded in
+  // hooks/installed.json (OpenCode 2's global AGENTS.md). Herdrmon runs it when its setting changes.
+  if (argv.slice(2).find((a) => !a.startsWith("-")) === "sync") {
+    syncInstructionFiles();
+    process.exit(0);
+  }
+  if (argv.slice(2).find((a) => !a.startsWith("-")) === "policy") {
+    const policy = readAgentPolicy();
+    if (policy.worktrees && process.env.HC_TERMINAL_ID) process.stdout.write(`${worktreePolicyText(policy.directory)}\n`);
+    process.exit(0);
+  }
+  // Running at all means the agent runs Herdrmon's hooks: Codex only does once its user approved them.
+  markSeen(CLI_AGENT);
   const terminal = String(process.env.HC_TERMINAL_ID ?? "").trim();
   const terminalId = safeId(terminal);
   if (!terminalId) finish();
   try {
     const raw = await readStdin();
-    const event = raw.trim() ? JSON.parse(raw) : null;
-    if (event && typeof event === "object") handleEvent(event, terminalId);
+    const event = normalizeHookPayload(raw.trim() ? JSON.parse(raw) : null);
+    if (event && typeof event === "object") {
+      try { handleEvent(event, terminalId); } catch { /* the status and policy below still apply */ }
+      const hookRaw = String(event.hook_event_name || "");
+      const hookName = normalizeEventName(hookRaw);
+      if (ROOT_STATUS && detectAgent(event, hookRaw) === "cursor") {
+        try { reportCursorRootStatus(hookName, event, terminal); } catch { /* best effort */ }
+      }
+      if (hookName === "sessionStart") finish(sessionStartOutput(detectAgent(event, hookRaw), readAgentPolicy()));
+    }
   } catch {
     // Never block agent hooks on state write failures or malformed input.
   }
   finish();
+}
+
+// --- Cursor root status (OSC 7501, Program Status Protocol) ---
+// cursor-agent does not report its state, so Herdr lists it as a plain program. Like
+// awesome-ai-setup's mux-agent-status: sessionStart -> idle, prompt and each tool call ->
+// working, stop -> done (error on status error, idle on aborted), sessionEnd -> clear.
+// Events of a child transcript (an in-process subagent) never touch the root's state.
+const CURSOR_APP = "cursor-agent";
+
+export function cursorRootReport(hookName, event, currentState = "") {
+  if (event?.subagent_id || parseSubagentTranscriptPath(event?.transcript_path)) return null;
+  const tag = (state) => `state=${state}:app=${CURSOR_APP}`;
+  switch (hookName) {
+    // With a prompt on the command line, beforeSubmitPrompt can fire before sessionStart.
+    case "sessionStart": return currentState === "working" ? null : tag("idle");
+    case "beforeSubmitPrompt":
+    case "postToolUse":
+    case "postToolUseFailure": return tag("working");
+    case "stop": return tag(event?.status === "error" ? "error" : event?.status === "aborted" ? "idle" : "done");
+    case "sessionEnd": return "state=clear";
+    default: return null;
+  }
+}
+
+function terminalState(terminal) {
+  for (const bin of ["hc", join(homedir(), ".local", "bin", "hc")]) {
+    try {
+      const out = execFileSync(bin, ["get", "--json", terminal], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 2000 });
+      const status = JSON.parse(out)?.status;
+      return String((typeof status === "object" ? status?.state : status) ?? "");
+    } catch (err) {
+      if (err?.code !== "ENOENT") return "";
+    }
+  }
+  return "";
+}
+
+function writeTty(path, data) {
+  const fd = openSync(path, "w");
+  try { writeSync(fd, data); } finally { closeSync(fd); }
+}
+
+// Cursor can spawn hooks without a controlling terminal: then use the nearest ancestor's.
+function writeToAgentTerminal(data) {
+  const override = process.env.HERDRMON_STATUS_TTY;
+  if (override) { appendFileSync(override, data); return; }
+  if (process.platform === "win32") return;
+  try { writeTty("/dev/tty", data); return; } catch { /* no controlling terminal */ }
+  let pid = process.ppid;
+  for (let hops = 0; pid > 1 && hops < 32; hops++) {
+    try {
+      const tty = execFileSync("ps", ["-o", "tty=", "-p", String(pid)], { encoding: "utf8", timeout: 2000 }).trim();
+      if (tty && !/^\?+$/.test(tty)) {
+        const path = `/dev/${tty}`;
+        accessSync(path, fsConstants.W_OK);
+        writeTty(path, data);
+        return;
+      }
+      pid = Number(execFileSync("ps", ["-o", "ppid=", "-p", String(pid)], { encoding: "utf8", timeout: 2000 }).trim());
+    } catch {
+      return;
+    }
+    if (!Number.isInteger(pid)) return;
+  }
+}
+
+function reportCursorRootStatus(hookName, event, terminal) {
+  const report = cursorRootReport(hookName, event, hookName === "sessionStart" ? terminalState(terminal) : "");
+  if (report) writeToAgentTerminal(`\x1b]7501;${report}\x1b\\`);
+}
+
+// --- Opt-in agent policy (Herdrmon settings > WORK > Agents use worktrees) ---
+const DEFAULT_WORKTREES_DIR = "~/.herdr/worktrees";
+
+export const policyFilePath = (home = appHome()) => join(home, "herdrmon", "agent-policy.json");
+
+export function readAgentPolicy(home = appHome()) {
+  const policy = readJson(policyFilePath(home));
+  if (policy?.worktrees !== true) return { worktrees: false };
+  let directory = DEFAULT_WORKTREES_DIR;
+  try {
+    const settings = JSON.parse(readFileSync(join(home, "settings.json"), "utf8"));
+    const dir = settings?.worktrees?.directory;
+    if (typeof dir === "string" && dir.trim()) directory = dir.trim();
+  } catch { /* Herdr's default */ }
+  return { worktrees: true, directory };
+}
+
+export function worktreePolicyText(directory = DEFAULT_WORKTREES_DIR) {
+  const dir = String(directory).replace(/\/+$/, "");
+  return [
+    "Herdrmon worktree policy (turned on in the user's Herdrmon settings):",
+    "- Before you change files for a feature or a fix in a git repository, work in a dedicated git worktree on its own branch, never in the repository's main checkout. Questions, reviews and read-only work need none.",
+    "- Skip creating one when the current folder is already a linked worktree for this task (`git rev-parse --git-dir` differs from `git rev-parse --git-common-dir`), or when the user tells you to work in place.",
+    `- Create it at ${dir}/<repo>/<slug>, the slug being the branch name with / as - (Herdr's worktree folder, so Herdr nests its space under the repo): \`git -C <repo> worktree add ${dir}/<repo>/<slug> -b <branch> [base]\`, or without -b for an existing branch. Then work from that absolute path.`,
+    "- Give subagents and helper terminals the worktree's absolute path as their working directory.",
+    "- Never remove a worktree or delete its branch unless the user asks, and then `git worktree remove` without --force: if git refuses, report the changes it holds.",
+    "- In your final message, name the worktrees you created.",
+  ].join("\n");
+}
+
+export function sessionStartOutput(agent, policy) {
+  if (!policy?.worktrees) return {};
+  const text = worktreePolicyText(policy.directory);
+  // Cursor's sessionStart takes additional_context; Claude Code and Codex take hookSpecificOutput.
+  if (agent === "cursor") return { additional_context: text };
+  if (agent === "antigravity") return { injectSteps: [{ systemMessage: { systemMessage: text } }] };
+  return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } };
+}
+
+// For in-process plugins: record one event shaped like a Claude Code hook payload
+// ({ hook_event_name, tool_name, tool_use_id, tool_input, session_id, agent }).
+// <herdr-home>/herdrmon/hooks/seen.json: when each agent last ran its hook (at most one write
+// a minute). Herdrmon's settings compare it with installed.json's approval.changedAt.
+export function seenPath(home = appHome()) {
+  return join(home, "herdrmon", "hooks", "seen.json");
+}
+function markSeen(agent) {
+  const key = normalizeAgentKey(agent);
+  if (!key) return;
+  try {
+    const file = seenPath();
+    if (!existsSync(dirname(file))) return; // hooks not installed through Herdrmon
+    const seen = readJson(file) || {};
+    const now = Date.now();
+    if (seen[key] && now - Date.parse(seen[key]) < 60_000) return;
+    writeJsonAtomic(file, { ...seen, [key]: new Date(now).toISOString() });
+  } catch { /* best effort */ }
+}
+
+export function recordHookEvent(event, terminal = process.env.HC_TERMINAL_ID) {
+  const terminalId = safeId(String(terminal ?? "").trim());
+  if (!terminalId || !event || typeof event !== "object") return;
+  try { handleEvent(normalizeHookPayload(event), terminalId); } catch { /* never break the agent */ }
+}
+
+// The policy text for this terminal now, or "" (off, or not in a Herdr terminal).
+export function currentPolicyText() {
+  if (!process.env.HC_TERMINAL_ID) return "";
+  try {
+    const policy = readAgentPolicy();
+    return policy.worktrees ? worktreePolicyText(policy.directory) : "";
+  } catch {
+    return "";
+  }
+}
+
+// A marked block in an instructions file (OpenCode 2's global AGENTS.md, which it watches live):
+// the policy text when on, removed when off. Returns whether the file changed.
+export const POLICY_BLOCK_START = "<!-- herdrmon:agent-policy:start (managed by Herdrmon: change it in Herdrmon's settings) -->";
+export const POLICY_BLOCK_END = "<!-- herdrmon:agent-policy:end -->";
+
+export function syncInstructionFiles(home = appHome()) {
+  const marker = readJson(join(home, "herdrmon", "hooks", "installed.json"));
+  const policy = readAgentPolicy(home);
+  const text = policy.worktrees ? worktreePolicyText(policy.directory) : "";
+  const files = Object.values(marker?.agents ?? {}).flatMap((a) => (Array.isArray(a?.instructions) ? a.instructions : []));
+  for (const file of files) {
+    try { syncPolicyBlock(file, text); } catch { /* next file */ }
+  }
+  return files;
+}
+
+export function syncPolicyBlock(file, text) {
+  let before = "";
+  try { before = readFileSync(file, "utf8"); } catch { /* none yet */ }
+  const start = before.indexOf(POLICY_BLOCK_START), end = before.indexOf(POLICY_BLOCK_END);
+  let rest = before;
+  if (start >= 0 && end > start) {
+    rest = (before.slice(0, start) + before.slice(end + POLICY_BLOCK_END.length)).replace(/\n{3,}/g, "\n\n");
+  }
+  const body = rest.trim();
+  const after = text
+    ? `${body ? `${body}\n\n` : ""}${POLICY_BLOCK_START}\n${text}\n${POLICY_BLOCK_END}\n`
+    : (body ? `${body}\n` : "");
+  if (after === before) return false;
+  if (!after && before) { rmSync(file, { force: true }); return true; }
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, after);
+  return true;
+}
+
+// Antigravity CLI (agy) sends camelCase protojson ({ hookEventName, conversationId, transcriptPath,
+// toolCall: { id, name, args }, error, terminationReason }): map it to the Claude-shaped fields the
+// core reads. Other payloads pass through unchanged.
+export function normalizeHookPayload(event) {
+  if (!event || typeof event !== "object" || event.hook_event_name || !event.hookEventName) return event;
+  const call = event.toolCall && typeof event.toolCall === "object" ? event.toolCall : null;
+  const failed = event.hookEventName === "PostToolUse" && Boolean(event.error);
+  // A Stop while background work goes on (fullyIdle false) is not the end of the turn.
+  const pendingStop = event.hookEventName === "Stop" && event.fullyIdle === false;
+  const reason = String(event.terminationReason ?? "");
+  return {
+    ...event,
+    agent: event.agent || "antigravity",
+    hook_event_name: failed ? "PostToolUseFailure" : pendingStop ? "StopWithBackgroundWork" : event.hookEventName,
+    session_id: event.conversationId ?? "",
+    transcript_path: event.transcriptPath ?? null,
+    cwd: event.cwd,
+    model: event.modelName,
+    ...(call ? { tool_name: call.name, tool_use_id: call.id, tool_input: call.args ?? {} } : {}),
+    ...(event.hookEventName === "Stop"
+      ? { status: reason === "ERROR" || event.error ? "error" : reason === "USER_CANCELED" ? "aborted" : "completed" }
+      : {}),
+  };
 }
 
 function handleEvent(event, terminalId) {
@@ -548,9 +796,9 @@ function handleEvent(event, terminalId) {
           conversationId: conversationId || prev?.conversationId || "",
           childConversationId: resumedId || prev?.childConversationId || "",
           parentTranscriptPath: event.transcript_path || prev?.parentTranscriptPath || null,
-          type: String(input.subagent_type || input.agent_type || prev?.type || "subagent"),
-          task: clipText(input.description || input.prompt || input.message) || prev?.task || "",
-          promptPrefix: clipText(input.prompt || input.message, PROMPT_PREFIX_CHARS) || prev?.promptPrefix || "",
+          type: String(input.subagent_type || input.agent_type || input.TypeName || prev?.type || "subagent"),
+          task: clipText(input.description || input.prompt || input.message || input.Description || input.Prompt || input.Task) || prev?.task || "",
+          promptPrefix: clipText(input.prompt || input.message || input.Prompt || input.Task, PROMPT_PREFIX_CHARS) || prev?.promptPrefix || "",
           model: String((input.model && input.model !== "inherit" ? input.model : "") || event.model || prev?.model || ""),
           background: Boolean(input.run_in_background),
           transcriptPath: (resumedId ? deriveTranscriptPath(event, resumedId, agentKey) : null) || prev?.transcriptPath || null,
@@ -599,8 +847,16 @@ function handleEvent(event, terminalId) {
           || output?.status === "started"
           || output?.status === "async_launched"
         );
+        // Agents without a usable PreToolUse (Antigravity) are first seen here.
+        const input = prev ? {} : parseMaybeJson(event.tool_input) || {};
+        const firstSeen = prev ? {} : {
+          type: String(input.subagent_type || input.agent_type || input.TypeName || "subagent"),
+          task: clipText(input.description || input.prompt || input.message || input.Description || input.Prompt || input.Task) || "",
+          model: String(event.model || ""),
+        };
         const record = {
           ...(prev || { id: subId, parentTerminal: terminalId, startedAt: now }),
+          ...firstSeen,
           id: subId,
           agent: agentKey || prev?.agent || "",
           parentTerminal: terminalId,
@@ -676,6 +932,16 @@ function handleEvent(event, terminalId) {
   }
 }
 
-if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Imported by a plugin, argv[1] is the agent's own entry, which can be a virtual path
+// (OpenCode's Bun binary: /$bunfs/root/opencode) that realpath rejects.
+function isMainModule() {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
   await runSubagentsHook();
 }

@@ -6,7 +6,7 @@ work, see who needs you, and reply from the overworld or the terminal.
 
 [![Watch the Herdrmon field guide on YouTube (2:50)](docs/video.png)](https://www.youtube.com/watch?v=BS7oXMYhpXI)
 
-[Install](#install) · [Update](#update) · [Features](#features) · [Soundtrack](#soundtrack) · [Emulator](#emulator) · [Wiki](docs/wiki/index.md)
+[Install](#install) · [Update](#update) · [Features](#features) · [Agent hooks](#agent-hooks) · [Soundtrack](#soundtrack) · [Emulator](#emulator) · [Wiki](docs/wiki/index.md)
 
 ## Install
 
@@ -18,7 +18,7 @@ Read ~/.config/herdr-app/AGENTS.md, then add this layout: herdr.dev/layouts/rbob
 
 The [gallery install recipe](RECIPE.md#watch-out) tells it how to review the code, disclose
 permissions, check for name conflicts, bake the art in a Herdr terminal you can watch, check the
-mod, switch layouts, and offer the soundtrack.
+mod, switch layouts, ask once whether to [connect your agents](#agent-hooks), and offer the soundtrack.
 
 <details>
 <summary>Install by hand (Node.js and Git; macOS, Linux or Windows)</summary>
@@ -63,7 +63,7 @@ Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the
 ## Features
 
 - **Agents as Pokémon.** Claude Code starts as Charmander, Codex as Mudkip, Cursor as Treecko;
-  OpenCode, Gemini, Copilot, Amp, Pi and Grok get the other Gen 1–3 starters. A working Pokémon
+  OpenCode, Antigravity, Copilot, Amp, Pi and Grok get the other Gen 1–3 starters. A working Pokémon
   battles, a blocked one shows `!`, a finished turn earns a `♥` and levels, and an open agent
   stays on the field between turns. Sub-agents appear beside their parent. Pick any of the 386
   Pokémon, a custom sprite, your trainer and palette under **Herdrmon ▾ → LOOK**.
@@ -84,6 +84,21 @@ Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the
 - **Scenes.** Terminal labels move a Pokémon to its town's Gym, the Pokémon Center, Rest House,
   a Battle Frontier room or Sootopolis; see [scenes and labels](docs/wiki/overworld-and-weather.md).
   **TOOLS → Play Sootopolis demo** previews agents challenging each other.
+
+## Agent hooks
+
+Herdrmon sees every agent Herdr sees on its own. Connecting your agents adds what a terminal
+can't show: helpers (subagents) running inside an agent, Cursor's status, and your Herdrmon
+settings for agents, like **WORK → Agents use worktrees**. The install connects the agents it
+finds unless you say no (`--no-agent-hooks`); turn it on or off any time in **Herdrmon settings →
+WORK → Connect my agents**, which also lists the connected agents and any step left (Codex asks
+you once to approve new hooks with `/hooks`).
+
+It wires the agents it finds: Cursor, Claude Code, Codex, Gemini CLI and Antigravity (`agy`) get command hooks, OpenCode a
+plugin, Pi an extension. Any other agent can use the same hook through a small documented
+contract. The hook is copied into Herdr's folder, so it outlives the checkout, and later updates
+keep it current. Restart agents that were already open. See [agent hooks](docs/agent-hooks.md) for
+what each agent gets, `doctor`, removal, and how to connect another agent.
 
 ## Soundtrack
 

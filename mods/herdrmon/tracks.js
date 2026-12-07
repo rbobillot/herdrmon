@@ -4,7 +4,7 @@
 import { div } from "gpui-kit";
 import { ScrollHandle } from "gpui-base";
 import { appHome, checking, closeOverlay, focused, props, spaces } from "herdr";
-import { P, txt, uiFont, uiSz, upper } from "./kit.js";
+import { P, copyText, txt, uiFont, uiSz, upper } from "./kit.js";
 import { towns } from "./model.js";
 import * as music from "./music.js";
 
@@ -37,9 +37,10 @@ export default class Tracks {
     const X = this.X, ix = this.index, ui = uiFont();
     if (!ix) {
       const musicDir = `${appHome()}/herdrmon/music`;
+      let boxes = 0;
       const cmdBox = (label, cmd) => div().flex().flex_col().gap(2).px(8).py(6).bg(P.seaLo).border(1).border_color("#4a88c8").rounded(4)
         .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.gold).child(label))
-        .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).whitespace_normal().child(cmd));
+        .child(copyText(`hm-tracks-cmd-${++boxes}`, cmd, { size: 11, color: P.paper }));
       return div().id("hm-tracks-empty").size_full().flex().flex_col().bg(P.sea).border(2).border_color(P.line)
         .track_focus(this.focus)
         .on_key_down((e) => { if (e.key === "escape" || e.keystroke === "escape") closeOverlay(props()?.overlay); })
@@ -47,8 +48,7 @@ export default class Tracks {
           .child(txt(`${X.title} SOUNDTRACK`, { size: 16, color: P.paper, shadow: P.line }))
           .child(div().font_family(ui).text_size(uiSz(11.5)).text_color("#d4e8fc").child(this.loaded ? "Not indexed" : "Loading…")))
         .child(div().flex_1().flex().flex_col().gap(8).p(10)
-          .child(div().font_family(ui).text_size(uiSz(12.5)).text_color(P.paper).whitespace_normal()
-            .child(`The repo doesn't ship copyrighted audio. Put your audio in ${musicDir}/, re-run install, then switch away and back to reload Herdrmon:`))
+          .child(copyText("hm-tracks-intro", `The repo doesn't ship copyrighted audio. Put your audio in ${musicDir}/, re-run install, then switch away and back to reload Herdrmon:`, { size: 12.5, color: P.paper }))
           .child(cmdBox("1. Full-soundtrack file (auto-detected only in herdrmon/music/)",
             "node tools/install.mjs --music <file.mp3>\nYouTube source: https://www.youtube.com/watch?v=iLd1OoCQNLs"))
           .child(cmdBox("2. Any long audio + YouTube-chapter timestamps (or <name>.tracks beside the audio)",

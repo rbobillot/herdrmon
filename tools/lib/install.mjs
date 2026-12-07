@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, extname, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
@@ -11,6 +12,8 @@ export function parseInstallArgs(argv) {
     tracks: "",
     edition: "emerald",
     emulator: false,
+    agentHooks: null, // null: connect agents unless the person turned that off before
+    agents: null,
     permissions: false,
     progressJson: false,
   };
@@ -27,6 +30,9 @@ export function parseInstallArgs(argv) {
     else if (arg === "--tracks") options.tracks = value(arg, i++);
     else if (arg === "--edition") options.edition = value(arg, i++);
     else if (arg === "--emulator") options.emulator = true;
+    else if (arg === "--agent-hooks") options.agentHooks = true;
+    else if (arg === "--no-agent-hooks") options.agentHooks = false;
+    else if (arg === "--agents") options.agents = value(arg, i++).split(",").map((a) => a.trim()).filter(Boolean);
     else if (arg === "--permissions") options.permissions = true;
     else if (arg === "--progress-json") options.progressJson = true;
     else throw new Error(`unknown option: ${arg}`);
@@ -372,6 +378,7 @@ export function permissionsReport(dest) {
     "- Repository writes: managed art uses .cache/<edition-source> and mods/herdrmon/art/<edition>; --emulator builds under tools/emulator/target.",
     `- Reads/writes same-name package targets under ${dest}: mods/herdrmon, layouts/herdrmon.json, layouts/herdrmon.svg, themes/Herdrmon-Emerald.json; existing compatibility layouts/Herdrmon-Emerald.json and layouts/Herdrmon-Emerald.svg are updated only when already installed.`,
     `- User-data writes: --music writes an index under ${join(dest, "herdrmon", "music")}; --emulator copies its binary under ${join(dest, "herdrmon", "bin")}.`,
+    `- Agent hooks (on by default; --no-agent-hooks, or Herdrmon settings → WORK → Connect my agents, turns them off and later updates respect that): copies the hook core and its installer to ${join(dest, "herdrmon", "hooks")}, then edits the config of each agent found (or named with --agents): ~/.cursor/hooks.json, ~/.claude/settings.json, ~/.codex/hooks.json, ~/.gemini/settings.json, ~/.gemini/config/hooks.json (Antigravity; a "herdrmon" entry) (one-time .herdrmon-bak backups, other hooks kept), and writes ~/.config/opencode/plugins/herdrmon.js, ~/.config/opencode/herdrmon-opencode/ (listed in its cli.json; while the worktree setting is on, a marked block of ~/.config/opencode/AGENTS.md) and ~/.pi/agent/extensions/herdrmon.ts. Remove them with: node ${join(dest, "herdrmon", "hooks", "herdrmon-hooks.mjs")} uninstall.`,
     `- Preserves existing user data under ${join(dest, "herdrmon")} and unrelated mod/layout/theme names.`,
     "- Soundtrack discovery is limited to an explicit --music path or Herdrmon's own music data directory; home Music/Downloads are not scanned.",
     "- Runtime network remains off unless the user explicitly sets herdrmon.net=true.",
@@ -386,4 +393,49 @@ export function windowsMusicIndex(index, convert) {
   if (out.dir) out.dir = convert(out.dir);
   if (Array.isArray(out.tracks)) out.tracks = out.tracks.map((t) => (t.file ? { ...t, file: convert(t.file) } : t));
   return out;
+}
+
+/** Copies the agent hook core and its installer to <dest>/herdrmon/hooks/, where they outlive the
+ *  checkout and where Herdrmon's "Connect my agents" switch runs them. Returns the installer module. */
+export async function copyAgentHookFiles(repo, dest) {
+  const dir = join(dest, "herdrmon", "hooks");
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(join(repo, "tools", "subagents-hook.mjs"), join(dir, "herdrmon-hook.mjs"));
+  copyFileSync(join(repo, "tools", "subagents-install.mjs"), join(dir, "herdrmon-hooks.mjs"));
+  return import(`${pathToFileURL(join(dir, "herdrmon-hooks.mjs")).href}?t=${Date.now()}`);
+}
+
+/** The install's agent-hook step. choice true (--agent-hooks) or false (--no-agent-hooks) is the
+ *  person's answer; null (default) connects agents unless they turned that off before.
+ *  Returns { wired: installer results, off: true when agents stay disconnected }. */
+export async function agentHooksStep(repo, dest, { choice = null, agents = null, home } = {}) {
+  const installer = await copyAgentHookFiles(repo, dest);
+  if (choice === false) {
+    installer.uninstallSubagentHooks({ ...(home ? { home } : {}), appHome: dest });
+    return { wired: [], off: true };
+  }
+  if (choice === null && !agents && installer.agentsDisconnected(dest)) return { wired: [], off: true };
+  return { wired: await installAgentHooks(repo, dest, { agents, home }), off: false };
+}
+
+/** Copies the hook files, then wires the agents: `agents` (names), else the ones already
+ *  recorded (an update) and the ones found on this computer. Returns the installer's results. */
+export async function installAgentHooks(repo, dest, { agents = null, home } = {}) {
+  const installer = await copyAgentHookFiles(repo, dest);
+  const dir = join(dest, "herdrmon", "hooks");
+  const marker = installer.markerPath(dest);
+  const recorded = existsSync(marker) ? Object.keys(JSON.parse(readFileSync(marker, "utf8")).agents ?? {}) : [];
+  // An update also connects agents installed since (agy after Gemini, say), so nobody has to.
+  const found = installer.detectAgents(...(home ? [home] : []));
+  return installer.installSubagentHooks({
+    ...(home ? { home } : {}),
+    hookScript: join(dir, "herdrmon-hook.mjs"),
+    appHome: dest,
+    agents: agents ?? installer.AGENT_KEYS.filter((a) => recorded.includes(a) || found.includes(a)),
+  });
+}
+
+/** Whether a previous --agent-hooks left hooks to keep current. */
+export function agentHooksInstalled(dest) {
+  return existsSync(join(dest, "herdrmon", "hooks", "installed.json"));
 }

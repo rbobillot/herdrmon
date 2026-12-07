@@ -5,7 +5,7 @@
 
 import { div, image } from "gpui-kit";
 import { closeOverlay } from "herdr";
-import { P, animOn, front, icon, txt, uiFont, uiSz } from "./kit.js";
+import { P, animOn, copyText, front, icon, txt, uiFont, uiSz } from "./kit.js";
 import { BOX_COLS, BOX_SLOTS, pcBoxes, pcFind, pcMarks, pcMove } from "./pc-model.js";
 import { SANCTUARY_FILTERS, SANCTUARY_GROUPS } from "./sanctuary-model.js";
 
@@ -119,8 +119,8 @@ function preview(view, person, s, speech) {
         .child(div().flex().flex_col()
           .child(line("ITEM", { size: 5 * s, color: "#806838", shadow: null }))
           .child(div().truncate().child(line(person.program?.name || person.shellBin || "—"))))
-        .when(!!speech, (el) => el.child(div().font_family(ui).text_size(uiSz(5.5 * s)).text_color(P.ink)
-          .whitespace_normal().overflow_hidden().max_h(28 * s).child(speech)))));
+        .when(!!speech, (el) => el.child(div().overflow_hidden().max_h(28 * s)
+          .child(copyText(`hm-pc-speech-${person.key ?? person.name ?? "agent"}`, speech, { size: 5.5 * s, color: P.ink }))))));
 }
 
 function box(view, boxes, s, anim) {

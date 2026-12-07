@@ -10,7 +10,7 @@ level each.** No Herdr concept gets two meanings, so new features always know wh
 | tab | a building or route of that town (future) | today: the tab name is the focused Pokémon's or townsperson's nameplate |
 | focused terminal (you) | **player trainer (`Brendan` or `May`)** | you are the single trainer on the map (gender + `Emerald` / `Ruby` / `Sapphire` outfit-and-chrome palette chosen in `Herdrmon ▾` settings), running inside a town or using Gen 3 Fly between towns |
 | agent (terminal reporting a status) | **partner Pokémon (alone)** | the model/program lives on the map as its Pokémon on a walkable tile (no random per-agent trainer) |
-| program of an agent | partner species (a starter line) | Claude = Charmander line, Codex = Mudkip line, Cursor = Treecko line, OpenCode = Squirtle line, Gemini = Bulbasaur line… |
+| program of an agent | partner species (a starter line) | Claude = Charmander line, Codex = Mudkip line, Cursor = Treecko line, OpenCode = Squirtle line, Antigravity = Bulbasaur line… |
 | finished task (working → done/idle) | +1 level, from Lv. 5; evolutions at the game's levels | long sessions *visibly grow up* |
 | sub-agent (`terminals()[].parent`) | another Pokémon of that party, sent out | an orchestrator stands with its team on walkable neighbor tiles around it |
 | plain shell | townsperson, dressed for what runs in it | hiker = build, scientist = tests, artist = editor, fisherman = logs, sailor = docker/ssh, nurse = any `doctor`; flies in/out via Gen 3 Fly, faces Brendan/May when visited, and shows head-level job bubbles (`...` working, green `✓` success, `!` failure, none when idle) |

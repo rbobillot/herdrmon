@@ -24,12 +24,14 @@ Because `herdr-app` mods run in isolated per-mod directories and cannot `import`
 
 ## 2. Hook Wiring Reference
 
-Run the built-in installer to wire **Cursor**, **Claude Code**, and **Codex** idempotently (with `/bin/sh` `mise`-safe shims and one-time `.herdrmon-bak` backups):
+For users, [docs/agent-hooks.md](agent-hooks.md) is the guide: `node tools/install.mjs` (agents connected by default; `--no-agent-hooks` to skip) copies the hook into `<herdr-home>/herdrmon/hooks/` and wires every agent it finds (Cursor, Claude Code, Codex, OpenCode, Pi). From a checkout, while developing, the installer can also point the hooks at the checkout itself (with `/bin/sh` `mise`-safe shims and one-time `.herdrmon-bak` backups):
 
 ```sh
-node tools/subagents-install.mjs install
+node tools/subagents-install.mjs install            # detected agents; --agents a,b or --all to choose
 node tools/subagents-install.mjs doctor
 ```
+
+The same hook also reports `cursor-agent`'s root status (OSC 7501: idle, working, done, error, cleared on quit), which `cursor-agent` does not emit, so Herdr lists it as an agent. The installer adds `--root-status` to Cursor's status events unless another status hook is already wired (`mux-agent-status` from `awesome-ai-setup`, `cursor-mux-status`): then it leaves the status to that hook so it is never reported twice. `--no-cursor-status` opts out; `doctor` prints `root status=herdrmon|external|missing`.
 
 Manual wiring reference:
 
@@ -51,7 +53,8 @@ echo '{}'
 exit 0
 ```
 
-- **Events:**
+- **Events** (`--root-status` on every event but `preToolUse`, `subagentStart` and `subagentStop`, when Herdrmon owns the root status):
+  - `sessionStart`: `./hooks/herdrmon-subagents --root-status` (idle, unless a prompt given on the command line already reported working; also hands out the [worktree policy](#worktree-policy))
   - `preToolUse`: `./hooks/herdrmon-subagents --no-decision` (no `matcher`, because child tool calls inside `/subagents/*.jsonl` bind the child transcript path to its parent `Task`; `--no-decision` exits `1` with no output so it fails open)
   - `postToolUse`: `./hooks/herdrmon-subagents`
   - `postToolUseFailure`: `./hooks/herdrmon-subagents`
@@ -64,10 +67,11 @@ exit 0
 ### Claude Code (`~/.claude/settings.json`) & Codex (`~/.codex/hooks.json`)
 
 Invoke `/path/to/subagents-hook.mjs --agent claude` (or `--agent codex`, without `--no-decision`) on:
-- `PreToolUse` (`Agent|Task|Bash` for Claude Code, `spawn_agent|Agent|Task|shell|exec_command` for Codex)
+- `PreToolUse` (`Agent|Task|Bash` for Claude Code, `spawn_agent|Agent|Task|Bash|shell|exec_command` for Codex; Codex 0.174 runs no tool hooks for `spawn_agent` itself, so it also wires `SubagentStart` / `SubagentStop`)
 - `PostToolUse` (`Agent|Task|Bash` for Claude Code, `spawn_agent|Agent|Task|Bash|shell|shell_command|exec_command` for Codex; Codex can call its shell tool `Bash`)
 - `PostToolUseFailure` (`Agent|Task` for Claude Code, `spawn_agent|Agent|Task` for Codex)
 - `SubagentStart` / `SubagentStop` (Claude Code)
+- `SessionStart` (both, for the [worktree policy](#worktree-policy))
 - `UserPromptSubmit`, `Stop`, `SessionEnd`
 
 ### Native sends without provider hooks
@@ -139,3 +143,7 @@ Read these files before designing changes:
 - If modifying `~/.cursor/hooks.json`, `~/.claude/settings.json`, or `~/.codex/hooks.json`, merge idempotently with a one-time backup and keep existing hooks intact.
 - Add/update tests and docs, then run the repository's full test and lint checks before reporting done.
 ````
+
+## Worktree policy
+
+**Herdrmon ▾ → WORK → Agents use worktrees** (off by default) tells agents started in Herdr to do feature and fix work in a dedicated git worktree on its own branch, never in the main checkout. The toggle (`shared("herdrmon.worktrees")`) is mirrored to `<herdr-home>/herdrmon/agent-policy.json`; on `sessionStart` / `SessionStart` the hook reads it and returns the rule as `additional_context` (Cursor) or `hookSpecificOutput.additionalContext` (Claude Code, Codex). Worktrees go to Herdr's `worktrees.directory` (`settings.json`, default `~/.herdr/worktrees`) as `<dir>/<repo>/<branch with / as ->`, the layout of Herdr's New worktree dialog, so their spaces nest under the repo. Only sessions started after the change get it; a resumed `cursor-agent` session gets no `sessionStart`.

@@ -15,6 +15,7 @@ const AGENT_SOURCE_LABELS = {
   codex: "Codex subagent",
   opencode: "OpenCode subagent",
   gemini: "Gemini subagent",
+  antigravity: "Antigravity subagent",
   copilot: "Copilot subagent",
   amp: "Amp subagent",
   pi: "Pi subagent",

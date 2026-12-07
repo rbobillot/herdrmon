@@ -281,7 +281,7 @@ export const demoTown = (X) => X.towns.find((t) => t.key === "petalburg") ?? X.t
 
 function demoCast(X) {
   const row = (i, kind, key, status, tab, level, subs = []) => {
-    const program = { key, name: { claude: "Claude Code", codex: "Codex", gemini: "Gemini", opencode: "OpenCode", shell: "zsh", cargo: "cargo", nvim: "Neovim" }[key] ?? key, shell: key === "shell" };
+    const program = { key, name: { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity", opencode: "OpenCode", shell: "zsh", cargo: "cargo", nvim: "Neovim" }[key] ?? key, shell: key === "shell" };
     const line = X.partners[key] ?? X.partners.agent;
     const species = speciesAt(line, level);
     return {
@@ -297,7 +297,7 @@ function demoCast(X) {
   return [
     row(0, "agent", "claude", "working", "fix login", 17, ["working", "working", "idle"]),
     { ...row(1, "agent", "codex", "blocked", "migrate db", 12), demoTerrain: "water" },
-    { ...row(2, "agent", "gemini", "done", "write docs", 36), demoTerrain: "water" },
+    { ...row(2, "agent", "antigravity", "done", "write docs", 36), demoTerrain: "water" },
     row(3, "agent", "opencode", "idle", "triage", 8),
     row(4, "shell", "cargo", "working", "build", 0),
     { ...row(5, "shell", "shell", "idle", "scratch", 0), demoTerrain: "water" },

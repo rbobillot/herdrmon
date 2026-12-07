@@ -4,11 +4,12 @@
 
 import { div } from "gpui-kit";
 import { checking, closeOverlay, focused, openOverlay, props, run, setShared, shared, spaces } from "herdr";
-import { P, animPref, blockShown, clip, icon, paneMode, setAnimPref, setPaneMode, txt, uiFont, uiSize, uiSz, upper, walker } from "./kit.js";
+import { P, animPref, blockShown, clip, copyText, icon, paneMode, setAnimPref, setPaneMode, txt, uiFont, uiSize, uiSz, upper, walker } from "./kit.js";
 import { COLORWAYS, COLORWAY_KEYS, colorway, needsCompactColorPicker } from "./appearance.js";
 import { EVO_DEMO_KEY } from "./evolution.js";
 import { SOOTOPOLIS_DEMO_KEY } from "./demo-scenes.js";
 import { netEnabled } from "./git.js";
+import { HOOKS_HELP, WORKTREES_KEY, agentHookState, agentLabel, installedHookAgents, loadHookAgents, setAgentsConnected, setWorktrees, worktreesEnabled } from "./agent-policy.js";
 import { PANEL_SHORTCUTS_KEY, PANEL_STYLES, PANEL_STYLE_KEY, readPanelShortcuts, readPanelStyle, setPanelShortcut } from "./panels.js";
 import { GLOBAL_VIEWS, GLOBAL_VIEW_KEY, normalizeGlobalView } from "./pc-model.js";
 import { shinyOdds } from "./model.js";
@@ -40,6 +41,7 @@ export default class Options {
     this.focus = cx.focus_handle();
     this.focus.focus();
     if (!this.demo && !checking()) {
+      cx.spawn(async (cx) => { await loadHookAgents(); cx.notify(); });
       cx.spawn(async (cx) => {
         this.index = await music.loadIndex(X.key);
         this.loaded = true;
@@ -57,6 +59,7 @@ export default class Options {
   setPreference(key, value) {
     if (this.demo || checking()) return;
     if (key === "herdrmon.animations") setAnimPref(value);
+    else if (key === WORKTREES_KEY) setWorktrees(value);
     else setShared(key, value);
   }
 
@@ -163,6 +166,28 @@ export default class Options {
     const pref = animPref();
     const sfxOn = shared("herdrmon.sfx") === true;
     const netOn = netEnabled();
+    const worktreesOn = worktreesEnabled();
+    const hookAgents = this.demo ? null : installedHookAgents();
+    const noHooks = Array.isArray(hookAgents) && hookAgents.length === 0;
+    const hooks = agentHookState();
+    const connected = !noHooks && Array.isArray(hookAgents);
+    const toggleAgents = (cx) => {
+      if (this.demo || checking() || this.connecting) return;
+      this.connecting = true;
+      cx.notify();
+      cx.spawn(async (cx) => {
+        await setAgentsConnected(!connected);
+        this.connecting = false;
+        cx.notify();
+      });
+    };
+    const agentNames = (hookAgents ?? []).map(agentLabel).join(", ");
+    const agentsNote = connected
+      ? [`Connected: ${agentNames}. Herdrmon shows what they and their helpers are doing. Restart agents that were already open.`,
+        ...hooks.pending.map(({ agent, hint }) => `${agentLabel(agent)}: ${hint}`)].join("\n")
+      : hooks.available || this.demo
+        ? "Off. Turn it on so Herdrmon can show your agents' helpers and pass them the worktree rule below."
+        : "Run the Herdrmon installer once to add this.";
     const panelShortcuts = readPanelShortcuts(shared(PANEL_SHORTCUTS_KEY));
     const gender = shared("herdrmon.trainerGender") === "may" ? "may" : "brendan";
     const currentTrainerColor = colorway(shared("herdrmon.trainerColor"));
@@ -377,6 +402,24 @@ export default class Options {
         row("hm-opt-net", "PRs & git fetch",
           pill("hm-opt-net-pill", netOn ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); this.setPreference("herdrmon.net", !netOn); }, { active: netOn, tip: netOn ? "PR checks & git fetch enabled" : "PR checks & git fetch disabled" }),
           () => this.setPreference("herdrmon.net", !netOn)),
+        separator(),
+        row("hm-opt-agents", "Connect my agents",
+          pill("hm-opt-agents-pill", this.connecting ? "…" : connected ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); toggleAgents(cx); },
+            { active: connected, tip: connected ? "Remove Herdrmon's hooks from your agents" : "Add Herdrmon's hooks to the agents on this computer" }),
+          (_e, cx) => toggleAgents(cx)),
+        div().id("hm-opt-agents-note").px(10).pb(6).bg(P.sea)
+          .child(copyText("hm-opt-agents-text", agentsNote, { size: 10.5, color: hooks.pending.length && connected ? P.gold : "#d4e8fc" })),
+        separator(),
+        row("hm-opt-worktrees", "Agents use worktrees",
+          div().flex().items_center().gap(6)
+            .when(noHooks, (e) => e.child(div().id("hm-opt-worktrees-nohooks").font_family(ui).text_size(uiSz(11)).text_color(P.gold).child("Connect agents first")))
+            .child(pill("hm-opt-worktrees-pill", worktreesOn ? "On" : "Off", (_e, cx) => { cx.stop_propagation(); this.setPreference(WORKTREES_KEY, !worktreesOn); }, { active: worktreesOn && !noHooks, tip: noHooks ? `No agent hooks are installed, so no agent gets this. ${HOOKS_HELP}` : worktreesOn ? "Agents do feature work in a git worktree" : "Agents work wherever they are started" })),
+          () => this.setPreference(WORKTREES_KEY, !worktreesOn)),
+        div().id("hm-opt-worktrees-note").px(10).pb(6).bg(P.sea)
+          .child(copyText("hm-opt-worktrees-text", noHooks
+            ? "Agents do feature and fix work in their own git worktree, under Herdr's worktree folder. Needs Connect my agents."
+            : "Agents do feature and fix work in their own git worktree, under Herdr's worktree folder. New sessions get it; OpenCode and Pi at their next prompt.",
+          { size: 10.5, color: "#d4e8fc" })),
       ],
       sound: [
         musicBlock(),
@@ -451,7 +494,7 @@ export default class Options {
         .children(OPTION_SECTIONS.map(sectionTab)))
       .child(div().flex().items_center().gap(6).px(10).py(4).bg(P.versionLo).border_b(1).border_color(P.line)
         .child(icon(X, selected.species, false, `hm-opt-heading-${selected.id}`, 0.5))
-        .child(div().min_w(0).truncate().font_family(ui).text_size(uiSz(10.5)).text_color("#d4e8fc").child(selected.description)))
+        .child(div().flex_1().min_w(0).child(copyText(`hm-opt-desc-${selected.id}`, selected.description, { size: 10.5, color: "#d4e8fc" }))))
       .child(div().flex_1().min_h(0).overflow_y_scroll().children(selected.id === "tools" ? sections.tools() : sections[selected.id]));
   }
 }

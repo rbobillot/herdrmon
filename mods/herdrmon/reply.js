@@ -4,7 +4,7 @@
 import { div } from "gpui-kit";
 import { Input, InputState } from "gpui-base";
 import { checking, closeOverlay, hc, props, setShared, shared } from "herdr";
-import { P, STATE, clip, txt, uiFont, uiSz, upper } from "./kit.js";
+import { P, STATE, clip, copyText, txt, uiFont, uiSz, upper } from "./kit.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 
@@ -144,9 +144,9 @@ export default class Reply {
         .when(!!subagentNote, (e) => e.child(div().px(8).py(5).rounded(4).bg(P.seaLo).border(1).border_color("#4a88c8")
           .child(div().font_family(ui).text_size(uiSz(10.5)).text_color("#d4e8fc").whitespace_normal().child(subagentNote))))
         .when(!!lastSaid, (e) => e.child(div().px(8).py(6).rounded(4).bg(P.cream).border(1).border_color(P.line)
-          .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.ink).whitespace_normal().child(clip(lastSaid, 170)))))
+          .child(copyText("hm-reply-last", clip(lastSaid, 600), { size: 11.5, color: P.ink }))))
         .child(Input.new(this.input).h(32).px(8).rounded(4).border(2).border_color(P.line).bg(P.paper).text_size(uiSz(12.5)).text_color(P.line))
-        .when(!!this.error, (e) => e.child(div().font_family(ui).text_size(uiSz(11.5)).text_color("#ffd0c8").whitespace_normal().child(this.error))))
+        .when(!!this.error, (e) => e.child(copyText("hm-reply-error", this.error, { size: 11.5, color: "#ffd0c8" }))))
       .child(div().flex_none().flex().items_center().justify_end().gap(8).px(10).py(7).bg(P.seaLo).border_t(2).border_color(P.line)
         .child(div().id("hm-reply-cancel").px(10).py(4).rounded(3).bg(P.sea).border(1).border_color(P.line)
           .cursor_pointer().hover((s) => s.bg(P.seaHi).border_color(P.gold))

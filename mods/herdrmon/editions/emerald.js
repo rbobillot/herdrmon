@@ -4,7 +4,7 @@
 
 import { POKEDEX, EVOLUTIONS } from "./pokedex.js";
 
-export const MAIN_AGENTS = ["claude", "codex", "cursor", "opencode", "gemini", "copilot", "amp", "pi", "grok"];
+export const MAIN_AGENTS = ["claude", "codex", "cursor", "opencode", "antigravity", "copilot", "amp", "pi", "grok"];
 
 export default {
   key: "emerald",
@@ -344,7 +344,8 @@ export default {
     codex: ["mudkip", 16, "marshtomp", 36, "swampert"],
     cursor: ["treecko", 16, "grovyle", 36, "sceptile"],
     opencode: ["squirtle", 16, "wartortle", 36, "blastoise"],
-    gemini: ["bulbasaur", 16, "ivysaur", 32, "venusaur"],
+    // Antigravity CLI (agy) is Google's default CLI agent now, so it took Gemini CLI's starter.
+    antigravity: ["bulbasaur", 16, "ivysaur", 32, "venusaur"],
     copilot: ["totodile", 18, "croconaw", 30, "feraligatr"],
     amp: ["cyndaquil", 14, "quilava", 36, "typhlosion"],
     pi: ["torchic", 16, "combusken", 36, "blaziken"],
@@ -357,7 +358,7 @@ export default {
     droid: ["porygon", 20, "porygon2"],
     kimi: ["ralts", 20, "kirlia", 30, "gardevoir"],
     hermes: ["pidgey", 18, "pidgeotto", 36, "pidgeot"],
-    antigravity: ["dratini", 30, "dragonair", 55, "dragonite"],
+    gemini: ["dratini", 30, "dragonair", 55, "dragonite"],
     crush: ["larvitar", 30, "pupitar", 55, "tyranitar"],
     omp: ["pichu", 15, "pikachu", 30, "raichu"],
     pig: ["spoink", 32, "grumpig"],

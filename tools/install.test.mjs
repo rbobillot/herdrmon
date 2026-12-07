@@ -8,10 +8,13 @@ import { blank, crop, decode, flipX, keyOut, scale, walkerSheet, whiten } from "
 import { isWaterMon } from "../mods/herdrmon/editions/pokedex.js";
 import { walkerCols, walkerFrames } from "../mods/herdrmon/walker-frames.js";
 import {
+  agentHooksInstalled,
   artBuildArgs,
   artManifestCurrent,
   copyMerge,
   copySelectedFiles,
+  agentHooksStep,
+  installAgentHooks,
   isWsl,
   layoutFilesForInstall,
   parseInstallArgs,
@@ -60,9 +63,14 @@ test("installer arguments preserve updater defaults and validate valued flags", 
     tracks: "",
     edition: "emerald",
     emulator: false,
+    agentHooks: null,
+    agents: null,
     permissions: false,
     progressJson: false,
   });
+  assert.equal(parseInstallArgs(["--agent-hooks"]).agentHooks, true);
+  assert.equal(parseInstallArgs(["--no-agent-hooks"]).agentHooks, false);
+  assert.deepEqual(parseInstallArgs(["--agents", "pi, opencode"]).agents, ["pi", "opencode"]);
   assert.equal(parseInstallArgs(["--rebuild", "--emulator", "--permissions"]).permissions, true);
   assert.equal(parseInstallArgs(["--progress-json"]).progressJson, true);
   assert.equal(parseInstallArgs(["--decomp", "/tmp/poke emerald", "--edition", "emerald"]).decomp, "/tmp/poke emerald");
@@ -368,6 +376,8 @@ test("implicit soundtrack discovery is restricted to Herdrmon's data directory",
   assert.match(report, /tools\/emulator\/target/);
   assert.match(report, /herdr-home\/herdrmon\/music/);
   assert.match(report, /herdr-home\/herdrmon\/bin/);
+  assert.match(report, /on by default; --no-agent-hooks/);
+  assert.match(report, /herdrmon-hooks\.mjs uninstall/);
   assert.doesNotMatch(report, /overwrite unrelated/);
 });
 
@@ -606,4 +616,70 @@ test("the silent MP3 fixture is a run of valid 128 kbps MPEG-1 Layer III frames"
   assert.equal(mp3.length % 417, 0);
   assert.equal(mp3.length / 417, Math.ceil((2 * 44100) / 1152));
   assert.deepEqual([...mp3.subarray(417, 421)], [0xff, 0xfb, 0x90, 0xc0]);
+});
+
+test("agents are connected by default, a no is remembered across updates, and Codex's approval is tracked", async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "herdrmon-hook-step-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const repo = path.join(import.meta.dirname, ".."), dest = path.join(tmp, "herdr-app"), home = path.join(tmp, "home");
+  fs.mkdirSync(dest);
+  fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
+  fs.mkdirSync(path.join(home, ".claude"), { recursive: true });
+  const savedPath = process.env.PATH;
+  process.env.PATH = path.join(tmp, "no-bin"); // only the config folders above count as installed agents
+  t.after(() => { process.env.PATH = savedPath; });
+  const marker = () => JSON.parse(fs.readFileSync(path.join(dest, "herdrmon", "hooks", "installed.json"), "utf8"));
+
+  // Default: the agents found are connected, and Codex is flagged for approval.
+  let step = await agentHooksStep(repo, dest, { home });
+  assert.equal(step.off, false);
+  assert.deepEqual(step.wired.map((r) => r.agent).sort(), ["claude", "codex"]);
+  const codex = step.wired.find((r) => r.agent === "codex");
+  assert.equal(codex.changed, true);
+  assert.match(codex.approval, /\/hooks/);
+  const changedAt = marker().agents.codex.approval.changedAt;
+  assert.ok(changedAt);
+  assert.equal(marker().agents.claude.approval, undefined);
+
+  // An identical update leaves Codex's hooks, and so its approval, alone.
+  step = await agentHooksStep(repo, dest, { home });
+  assert.equal(step.wired.find((r) => r.agent === "codex").changed, false);
+  assert.equal(marker().agents.codex.approval.changedAt, changedAt);
+
+  // No: the hooks go, the files stay for the settings switch, and updates keep them off.
+  step = await agentHooksStep(repo, dest, { home, choice: false });
+  assert.equal(step.off, true);
+  assert.equal(JSON.stringify(JSON.parse(fs.readFileSync(path.join(home, ".codex", "hooks.json"), "utf8"))).includes("herdrmon"), false);
+  assert.ok(fs.existsSync(path.join(dest, "herdrmon", "hooks", "herdrmon-hooks.mjs")));
+  step = await agentHooksStep(repo, dest, { home });
+  assert.deepEqual(step, { wired: [], off: true });
+
+  // Yes again (--agent-hooks, or the switch) connects them.
+  step = await agentHooksStep(repo, dest, { home, choice: true });
+  assert.deepEqual(step.wired.map((r) => r.agent).sort(), ["claude", "codex"]);
+  assert.equal(fs.existsSync(path.join(dest, "herdrmon", "hooks", "disconnected")), false);
+});
+
+test("--agent-hooks copies the hook core out of the checkout, and updates keep the recorded agents and add new ones", async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "herdrmon-agent-hooks-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const savedPath = process.env.PATH;
+  process.env.PATH = path.join(tmp, "no-bin"); // this computer's real agents stay out of it
+  t.after(() => { process.env.PATH = savedPath; });
+  const repo = path.join(import.meta.dirname, ".."), dest = path.join(tmp, "herdr-app"), home = path.join(tmp, "home");
+  fs.mkdirSync(dest);
+  assert.equal(agentHooksInstalled(dest), false);
+  const first = await installAgentHooks(repo, dest, { agents: ["claude", "pi"], home });
+  assert.deepEqual(first.map((r) => r.agent), ["claude", "pi"]);
+  const hooks = path.join(dest, "herdrmon", "hooks");
+  assert.ok(fs.existsSync(path.join(hooks, "herdrmon-hook.mjs")) && fs.existsSync(path.join(hooks, "herdrmon-hooks.mjs")));
+  assert.equal(agentHooksInstalled(dest), true);
+  // The shim and the plugin point at the copy in Herdr's home, never at the checkout.
+  const shim = fs.readFileSync(path.join(home, ".claude", "hooks", "herdrmon-subagents"), "utf8");
+  assert.ok(shim.includes(path.join(hooks, "herdrmon-hook.mjs")));
+  assert.ok(fs.readFileSync(path.join(home, ".pi", "agent", "extensions", "herdrmon.ts"), "utf8").includes(path.join(hooks, "herdrmon-hook.mjs")));
+  // An update without --agents rewires the same agents, plus any installed since.
+  fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
+  const update = await installAgentHooks(repo, dest, { home });
+  assert.deepEqual(update.map((r) => r.agent), ["claude", "codex", "pi"]);
 });

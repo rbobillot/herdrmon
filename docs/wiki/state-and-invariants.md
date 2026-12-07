@@ -16,6 +16,8 @@
 | `herdrmon.sort` | `"manual" \| "recent" \| "name" \| "status"` | `SPACES` / `Fly` sort order (`Options`). |
 | `herdrmon.recent` | `{ [spaceId]: timestampMs }` | Last-focused timestamps recorded by `Party`. |
 | `herdrmon.net` | `boolean` (default `false`) | Explicitly enables direct `gh pr view` and periodic non-interactive `git fetch`; existing `true` remains opted in. |
+| `herdrmon.worktrees` | `boolean` (default `false`) | Opt-in worktree policy for agents (`agent-policy.js`). Mirrored to `<herdr-home>/herdrmon/agent-policy.json` on toggle and once per start by `Bar`, because the agent hooks run outside Herdr; read at session start by `tools/subagents-hook.mjs`. |
+| `herdrmon.hookApprovalNotified` | `{ [agent]: changedAt }` | The pending hook approval (Codex) Herdrmon already announced with `notify()`, so each change of that agent's hooks is announced once (`agent-policy.js` `notifyPendingApprovals()`, run from `syncAgentPolicy()`). |
 | `herdrmon.frame` | `1..20` | Active Emerald text window frame. |
 | `herdrmon.animations` | `boolean` (default `true`) | Global animations preference. |
 | `herdrmon.sfx` | `boolean` (default `false`) | Optional mod-driven `playSound("done" \| "blocked")` on agent transitions in `World.observe()`. |

@@ -2,6 +2,7 @@
 // Art is baked ×4 (tools/build-art.mjs) and drawn ×2: one game pixel is 2 logical px on screen.
 
 import { div, image, svg } from "gpui-kit";
+import { TextView } from "gpui-base";
 import { checking, closeOverlay, exec, layout, openOverlay, panes, run, setShared, settings, shared, spaces, window } from "herdr";
 import emerald from "./editions/emerald.js";
 import emeraldArt from "./art/emerald/manifest.js";
@@ -249,6 +250,16 @@ export function txt(s, { size = 16, color = P.ink, shadow = P.shade, font, scale
   return div().relative().flex_none().font_family(font ?? (IS_CHECK ? DEFAULT_PIXEL_FONT : pixelFont())).text_size(sz).text_color(color).whitespace_nowrap()
     .when(!!shadow, (e) => e.child(div().absolute().left(D).top(D).text_color(shadow).child(t)))
     .child(div().relative().child(t));
+}
+
+/** Text a person can select and copy (Ctrl/Cmd+C): plain words, shown in the UI font unless
+ *  `font` is given. Never put it inside an element with on_click: selecting would fight the click.
+ *  `id` must be unique in the window. */
+export function copyText(id, s, { size = 11, color = P.paper, font, wrap = true } = {}) {
+  const lines = String(s ?? "").split("\n").map((line) => line.replace(/[\\`*_{}[\]<>()#+\-.!|~]/g, "\\$&"));
+  const box = div().min_w(0).font_family(font ?? uiFont()).text_size(uiSz(size)).text_color(color);
+  if (IS_CHECK || !TextView) return box.when(wrap, (e) => e.whitespace_normal()).child(String(s ?? ""));
+  return box.child(TextView.markdown(id, lines.join("  \n")).selectable(true).raw_html(false));
 }
 
 export const upper = (s) => String(s ?? "").toUpperCase();
