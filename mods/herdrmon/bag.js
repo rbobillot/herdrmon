@@ -13,7 +13,7 @@
 import { div, image, svg } from "gpui-kit";
 import { Editor, EditorState, Input, InputState, Scrollbar, h_flex, v_flex, v_virtual_list } from "gpui-base";
 import { checking, exec, focused, panes, readTextFile, run, settings, shared, spaces, theme, watchFolder, window } from "herdr";
-import { P, frame, frameT, panelFull, pixelFont, pxSz, txt, uiFont, uiSz, upper } from "./kit.js";
+import { P, copyText, frame, frameT, panelFull, pixelFont, pxSz, txt, uiFont, uiSz, upper } from "./kit.js";
 import { PANEL_STYLE_KEY, readPanelStyle } from "./panels.js";
 import { fileBadge, fileItem } from "./file-icons.js";
 
@@ -394,7 +394,7 @@ class ChangesPocket extends Pocket {
     const enabled = Boolean(this.message.trim() && this.root && !this.busy && !this.loading && !this.demo);
     const label = this.busy ? "Committing…" : "Commit";
     return v_flex().flex_none()
-      .when(Boolean(this.note), (e) => e.child(div().px(10).pb(6).text_size(11).text_color(c.bad).child(this.note)))
+      .when(Boolean(this.note), (e) => e.child(div().px(10).pb(6).child(copyText(`bag-note-${bag}`, this.note, { size: 11, color: c.bad }))))
       .child(h_flex().p(bag ? 6 : 10).gap(8).when(!bag, (e) => e.border_t(1).border_color(c.border))
         .child(div().id(`bag-commit-message-${bag}`).flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(bag ? 3 : 8)
           .when(bag, (e) => e.bg(P.paper)).border_1().border_color(this.typing ? c.accent : c.border).cursor_text()
@@ -724,7 +724,7 @@ export default class Bag {
     const about = picked ? h_flex().flex_none().gap(8).items_center().pb(4)
       .child(this.itemIcon(picked.icon, 32, picked.badge))
       .child(v_flex().min_w(0).flex_1()
-        .child(div().min_w(0).truncate().font_family(uiFont()).text_size(uiSz(12.5)).text_color(P.ink).child(picked.name))
+        .child(copyText(`bag-picked-${this.pocketKey}`, picked.name, { size: 12.5, color: P.ink }))
         .when(!!picked.about, (e) => e.child(txt(upper(picked.about), { size: 11, color: P.creamLo, shadow: null }))))
       : null;
     // A text window that fills its space (the kit's textWindow sizes to its content).

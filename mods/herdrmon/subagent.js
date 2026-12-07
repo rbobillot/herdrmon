@@ -4,7 +4,7 @@
 import { div } from "gpui-kit";
 import { ScrollHandle } from "gpui-base";
 import { checking, closeOverlay, hc, panes, props, readTextFile, run, shared, terminals } from "herdr";
-import { P, STATE, animOn, clip, icon, pick, txt, uiFont, uiSz, upper } from "./kit.js";
+import { P, STATE, animOn, clip, copyText, icon, pick, txt, uiFont, uiSz, upper } from "./kit.js";
 import { shinyOdds } from "./model.js";
 import { ROLLS_KEY, agentRollKey, hookRollKey, readRolls, shinyOf } from "./rolls.js";
 import { formatElapsedMs, isHookSubagent, parseSubagentTranscript, subagentSourceLabel } from "./subagents-model.js";
@@ -215,8 +215,7 @@ export default class SubagentView {
             .on_click(() => closeOverlay(p.overlay))
             .child(div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).child("×"))))))
       .when(!!(sub.task || this.transcript.prompt), (e) => e.child(div().flex_none().px(10).py(6).bg(P.cream).border_b(1).border_color(P.shade)
-        .child(div().font_family(ui).text_size(uiSz(11.5)).text_color(P.ink).whitespace_normal()
-          .child(clip(sub.task || this.transcript.prompt, 260)))))
+        .child(copyText(`hm-subv-task-${sub.subagentId}`, clip(sub.task || this.transcript.prompt, 1200), { size: 11.5, color: P.ink }))))
       .child(div().flex_1().min_h(0).p(8).flex().flex_col().gap(4).overflow_y_scroll().track_scroll(this.scroll)
         .when(entries.length === 0, (e) => e.child(div().p(8).rounded(4).bg(P.seaLo).border(1).border_color("#4a88c8")
           .child(div().font_family(ui).text_size(uiSz(11.5)).text_color("#c8dcf0").whitespace_normal()
@@ -227,12 +226,12 @@ export default class SubagentView {
           .bg(entry.kind === "text" ? P.paper : P.seaLo)
           .border(1).border_color(entry.kind === "text" ? P.shade : "#3e76b0")
           .child(entry.kind === "term"
-            ? div().font_family(ui).text_size(uiSz(11)).text_color(P.paper).whitespace_normal().child(entry.detail)
+            ? copyText(`hm-subv-t-${sub.subagentId}-${idx}`, entry.detail, { size: 11, color: P.paper })
             : div().flex().flex_col().gap(1)
               .child(div().font_family(ui).text_size(uiSz(10.5)).text_color(entry.kind === "text" ? P.versionLo : P.gold).child(entry.name))
-              .when(!!entry.detail, (e2) => e2.child(div().font_family(ui).text_size(uiSz(11)).text_color(entry.kind === "text" ? P.ink : P.paper).whitespace_normal().child(entry.detail)))))))
+              .when(!!entry.detail, (e2) => e2.child(copyText(`hm-subv-d-${sub.subagentId}-${idx}`, entry.detail, { size: 11, color: entry.kind === "text" ? P.ink : P.paper })))))))
       .when(!!this.actionNote, (e) => e.child(div().flex_none().px(10).py(3).bg(P.seaLo).border_t(1).border_color("#4a88c8")
-        .child(div().font_family(ui).text_size(uiSz(10.5)).text_color(P.gold).child(this.actionNote))))
+        .child(copyText(`hm-subv-note-${sub.subagentId}`, this.actionNote, { size: 10.5, color: P.gold }))))
       .child(div().flex_none().px(8).py(6).bg(P.seaLo).border_t(2).border_color(P.line).flex().items_center().justify_between().gap(6)
         .child(div().flex().items_center().gap(5)
           .when(!inPane, (e) => e.child(btn("hm-subv-pane", "Open pane ▸", P.seaHi, P.paper, () => {

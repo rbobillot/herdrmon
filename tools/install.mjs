@@ -8,6 +8,9 @@
 //   node tools/install.mjs --tracks <file>        YouTube-chapter timestamps file for --music
 //   node tools/install.mjs --edition <key>        edition key for --music (default: emerald)
 //   node tools/install.mjs --emulator             build and install the optional GB/GBC/GBA emulator (requires Rust)
+//   node tools/install.mjs --agent-hooks          also wire the agent hooks (subagents, Cursor status, worktree
+//                                                 policy) into the agents found here; --agents a,b to choose.
+//                                                 Once installed, every update refreshes them.
 //   node tools/install.mjs --permissions          print access and subprocess disclosures without changing anything
 //   node tools/install.mjs --progress-json        report progress as one JSON object per line (for agents)
 //
@@ -26,6 +29,7 @@ import {
   artManifestCurrent,
   copyMerge,
   copySelectedFiles,
+  agentHooksStep,
   isWsl,
   layoutFilesForInstall,
   parseInstallArgs,
@@ -54,6 +58,8 @@ let {
   tracks: TRACKS,
   edition: EDITION,
   emulator: EMULATOR,
+  agentHooks: AGENT_HOOKS,
+  agents: AGENTS,
   permissions: PERMISSIONS,
   progressJson: PROGRESS_JSON,
 } = options;
@@ -82,7 +88,8 @@ if (!existsSync(DEST)) {
   process.exit(1);
 }
 
-const TOTAL = EMULATOR ? 5 : 4;
+const AGENT_NAMES = { cursor: "Cursor", claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", antigravity: "Antigravity", opencode: "OpenCode", pi: "Pi" };
+const TOTAL = 4 + (EMULATOR ? 1 : 0) + (DEST_ON_WINDOWS ? 0 : 1);
 progress.phase("check", 1, TOTAL, "Checking install targets");
 const DEST_LAYOUTS = join(DEST, "layouts");
 const LAYOUT_FILES = layoutFilesForInstall(DEST_LAYOUTS);
@@ -172,6 +179,21 @@ if (EMULATOR) {
   cpSync(builtBin, destBin, { force: true });
   if (process.platform !== "win32") chmodSync(destBin, 0o755);
   progress.info(`Emulator installed at ${destBin}`);
+}
+
+if (DEST_ON_WINDOWS) {
+  if (AGENT_HOOKS || AGENTS) progress.info("Agent hooks skipped: Herdr runs on Windows and the agents in WSL. Run node tools/subagents-install.mjs install inside WSL.");
+} else {
+  progress.phase("hooks", TOTAL, TOTAL, "Connecting agents");
+  const { wired, off } = await agentHooksStep(REPO, DEST, { choice: AGENT_HOOKS, agents: AGENTS });
+  if (off) progress.info("Agents not connected. Turn it on in Herdrmon settings → WORK → Connect my agents.");
+  else if (!wired.length) progress.info("No supported agent found yet (cursor, claude, codex, gemini, opencode, pi). Herdrmon settings → WORK → Connect my agents checks again.");
+  else {
+    const names = wired.map((r) => AGENT_NAMES[r.agent] ?? r.agent).join(", ");
+    progress.info(`Connected your agents: ${names}. Herdrmon now shows what they and their helpers are doing.`);
+    for (const r of wired) if (r.approval && r.changed) progress.info(r.approval);
+    progress.info("Restart any agent that is already open. Turn this off in Herdrmon settings → WORK → Connect my agents.");
+  }
 }
 
 progress.info(`Herdrmon installed in ${DEST}`);

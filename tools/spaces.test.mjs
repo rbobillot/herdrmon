@@ -2304,7 +2304,7 @@ test("Bar batches roll writes even in Max panes; late level writes do not migrat
     notify: (value) => toasts.push(value),
     shared: (key) => store.get(key), setShared: (key, value) => { store.set(key, JSON.parse(JSON.stringify(value))); writes.push(key); },
     cast: () => people, weather: () => ({ working: 0, blocked: 0, kind: "clear" }),
-    gitStore: { subscribe() {} }, subagentsStore: { subscribe() {}, talk: () => [] }, emu: {},
+    gitStore: { subscribe() {} }, subagentsStore: { subscribe() {}, talk: () => [] }, syncAgentPolicy() {}, emu: {},
     createRng: () => createRng({ now: () => now }),
     crypto: { getRandomValues: (buffer) => { cryptoCalls++; return buffer.fill(0); } },
     ROLLS_KEY, RNG_REPORT_KEY, formatRngReport, trainerId, spaceKeyOf, agentRollKey, collectRollCandidates, legacyEntries,
@@ -2395,7 +2395,7 @@ function barSkyFixture({ demo = false, check = false, capture = false } = {}) {
     shared: (key) => store.get(key),
     setShared: (key, value) => { store.set(key, JSON.parse(JSON.stringify(value))); writes.push(key); },
     readRolls, mergeRolls, ROLLS_KEY, spaceKeyOf,
-    gitStore: { subscribe() {} }, subagentsStore: { subscribe() {}, talk: () => [] }, emu: { EMU_KEY: "herdrmon.emu" },
+    gitStore: { subscribe() {} }, subagentsStore: { subscribe() {}, talk: () => [] }, syncAgentPolicy() {}, emu: { EMU_KEY: "herdrmon.emu" },
     toggleOverlay: (_role, make) => overlays.push(make()),
     createRng: () => ({
       next16: () => { draws.push("gap"); return 0x8000; },
@@ -4865,7 +4865,7 @@ test("PC renders the hand on the selected agent, and its menu replies to or open
   const closed = [];
   const { renderPC, pcKey } = runInNewContext(`${code}\n({ renderPC, pcKey })`, {
     ...PcModel, ...SanctuaryModel, div, image: div, P: {}, animOn: () => false, uiFont: () => "", uiSz: (n) => n,
-    txt: (value) => div().child(value), front: () => div(), icon: (_x, species) => div().child(species),
+    txt: (value) => div().child(value), copyText: (_id, value) => div().child(value), front: () => div(), icon: (_x, species) => div().child(species),
     closeOverlay: (id) => closed.push(id),
   });
   const people = Array.from({ length: 8 }, (_, i) => ({ address: `t${i}`, kind: "agent", status: i === 7 ? "blocked" : "working",

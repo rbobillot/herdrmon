@@ -26,6 +26,7 @@ import {
 } from "./rolls.js";
 import { trainerId } from "./shiny.js";
 import { subagentsStore } from "./subagents.js";
+import { syncAgentPolicy } from "./agent-policy.js";
 import * as music from "./music.js";
 import * as emu from "./emu.js";
 
@@ -65,6 +66,7 @@ export default class Bar {
         this.legacyState = { levels: shared("herdrmon.levels"), odds: shared("herdrmon.shinyOdds") };
       }
       this.unsubSubs = subagentsStore.subscribe(cx);
+      syncAgentPolicy();
       if (!shared(emu.EMU_KEY)?.terminal && shared(emu.EMU_RESTORE_KEY)) {
         emu.restoreWindowQuietMode();
       }

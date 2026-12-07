@@ -95,9 +95,9 @@ Top to bottom:
 - **Agents are Pokémon.** The player trainer visits whichever terminal you focus.
   The 9 main agents default to the 9 Gen 1–3
   starters: Claude Code Charmander → Charmeleon (16) → Charizard (36), Codex Mudkip, Cursor
-  Treecko, OpenCode Squirtle, Gemini Bulbasaur, Copilot Totodile, Amp Cyndaquil, Pi Torchic,
+  Treecko, OpenCode Squirtle, Antigravity Bulbasaur, Copilot Totodile, Amp Cyndaquil, Pi Torchic,
   Grok Chikorita; other agents get non-starter Gen 1–3 Pokémon (Kiro Beldum, goose Wingull,
-  Aider Eevee, Droid Porygon, Kimi Ralts, Hermes Pidgey, Antigravity Dratini, Crush Larvitar,
+  Aider Eevee, Droid Porygon, Kimi Ralts, Hermes Pidgey, Gemini CLI Dratini, Crush Larvitar,
   oh-my-pi Pichu, etc., fallback Kecleon). Users can override any agent in **Sprites**
   (`shared("herdrmon.partners")`, custom uploads saved in `~/.config/herdr-app/herdrmon/sprites/`).
 - **Levels**: every agent starts at Lv 5 and gains one each time it goes from working to done or
@@ -257,7 +257,9 @@ Top to bottom:
   130 KB to read, plus the call sites):
   1. **Read in full** the files that run with the person's rights or define what is installed:
      `tools/install.sh`, `tools/install.mjs`, `tools/lib/*.mjs`, `tools/build-art.mjs`,
-     `tools/music-index.mjs`, `tools/editions/*.mjs`, `mods/herdrmon/play.sh`, `play.ps1`,
+     `tools/music-index.mjs`, `tools/editions/*.mjs`, `tools/subagents-hook.mjs`,
+     `tools/subagents-install.mjs` (the agent hooks, run inside every connected agent session),
+     `mods/herdrmon/play.sh`, `play.ps1`,
      `hook-files.cjs`, `mod.json`, `main.js`, `layouts/*.json`, `themes/*.json` and `KEYS.json`
      (plus `tools/emulator/` only when building with `--emulator`).
   2. **Audit the rest of `mods/herdrmon/`** (about 850 KB of UI code) by its capabilities, not
@@ -297,6 +299,17 @@ Top to bottom:
   Post a one-line update after each wait ("[2/4] Baking art: Pokémon 150/386"). The installer
   prints `[i/n] Phase: step` lines; `--progress-json` (one JSON object per line) is for scripts,
   not for this. The art bake takes about 30 s.
+- **Ask one plain question before the install: connect the person's agents?** The install
+  connects them by default, so ask first, in these words or close to them, without file names:
+  "Herdrmon can show what your agents and their helpers are doing, and pass them the settings you
+  pick, such as working in a separate git worktree. It adds a small hook to each agent on this
+  computer; you can turn it off any time in Herdrmon settings → WORK → Connect my agents. Connect
+  them? (Yes is recommended.)" Yes, or no answer: run the installer as above. No: add
+  `--no-agent-hooks`; the setting then stays off through updates until they turn it on. After
+  the install, repeat the installer's plain lines about agents. When it names one step left for an
+  agent (Codex asks its user to approve new hooks once, with `/hooks`), say it as written; Herdrmon
+  also shows it once as a notification. The details, for a person who asks, are in
+  [docs/agent-hooks.md](docs/agent-hooks.md) and `node tools/install.mjs --permissions`.
 - **Offer the soundtrack once, after the layout works.** No audio is shipped and the installer never
   downloads any. Tell the person the player is empty, that the built-in tracklist matches the chapters
   of the Emerald soundtrack video in `mods/herdrmon/editions/emerald.js` (`soundtrack.source`), and that

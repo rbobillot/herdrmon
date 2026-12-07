@@ -93,7 +93,7 @@ Hook children have their own background/finish signals, including a `finishedAt`
 
 - `demoCast(X)` and `demoSpaces(X)` provide realistic worktrees, PR states, split panes, statuses,
   and one shiny demo agent (`demo3`) without exposing any user spaces. In Petalburg, `demoTerrain`
-  puts Codex's Mudkip in the water, Gemini's Venusaur on a Surf stack, and `scratch` on a Swimmer sprite.
+  puts Codex's Mudkip in the water, Antigravity's Venusaur on a Surf stack, and `scratch` on a Swimmer sprite.
 - `demo-scenes.js` validates the optional static `world` prop `demoScene` (`gym`, `center`,
   `house`, `arena`, or `legends`) and clones the base cast with the minimum production
   labels/statuses needed by `resolveScene()`. Arena uses `propose:demo`, two `challenge:demo`
