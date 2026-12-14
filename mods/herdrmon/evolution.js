@@ -1,5 +1,6 @@
 // Host-free evolution rules. Callers supply the clock and own all persistence and rendering.
 import { monLabel } from "./editions/pokedex.js";
+import { pick } from "./shiny.js";
 
 export const EVOLVING_KEY = "herdrmon.evolving";
 export const EVERSTONE_KEY = "herdrmon.everstone";
@@ -23,6 +24,19 @@ export function speciesAt(line, level) {
   let species = line[0];
   for (let i = 1; i + 1 < line.length; i += 2) if (level >= line[i]) species = line[i + 1];
   return species;
+}
+
+/** Species that start an evolution line, or stand alone: the pool for the Sprites "Random" choice. */
+export function firstStages(evolutions, species) {
+  const later = new Set(Object.values(evolutions ?? {}).flatMap((line) => line.filter((_, i) => i > 0 && i % 2 === 0)));
+  return species.filter((s) => !later.has(s));
+}
+
+/** One first-stage line from `bases`, fixed per terminal address so a session keeps its Pokémon. */
+export function randomLine(evolutions, bases, address) {
+  if (!bases.length || !address) return null;
+  const base = pick(bases, `partner:${address}`);
+  return evolutions?.[base] ?? [base];
 }
 
 export const evolutionLineKey = (line) => JSON.stringify(line);

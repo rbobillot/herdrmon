@@ -164,3 +164,24 @@ test("same-tick evolutions start together and each reveal has its own window and
   assert.equal(E.evoNextDelay(people(6500), at + 6500), null);
   assert.equal(E.evolutionWake(people(10), at + 10, true).wakeToken, E.evolutionWake(people(20).reverse(), at + 20, true).wakeToken);
 });
+
+test("Random partners start a line, stay fixed per terminal and vary across terminals", () => {
+  const evolutions = {
+    wurmple: ["wurmple", 7, "silcoon", 10, "beautifly"],
+    silcoon: ["silcoon", 10, "beautifly"],
+    charmander: ["charmander", 16, "charmeleon", 36, "charizard"],
+    charmeleon: ["charmeleon", 36, "charizard"],
+  };
+  const species = ["wurmple", "silcoon", "beautifly", "charmander", "charmeleon", "charizard", "kecleon"];
+  const bases = E.firstStages(evolutions, species);
+  assert.deepEqual(bases, ["wurmple", "charmander", "kecleon"]);
+
+  const line = E.randomLine(evolutions, bases, "t7");
+  assert.deepEqual(E.randomLine(evolutions, bases, "t7"), line);
+  assert.ok(bases.includes(line[0]));
+  const firsts = new Set(Array.from({ length: 40 }, (_, i) => E.randomLine(evolutions, bases, `t${i}`)[0]));
+  assert.ok(firsts.size > 1);
+  assert.deepEqual(E.randomLine(evolutions, ["kecleon"], "t7"), ["kecleon"]);
+  assert.equal(E.randomLine(evolutions, bases, ""), null);
+  assert.equal(E.randomLine(evolutions, [], "t7"), null);
+});
