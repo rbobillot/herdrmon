@@ -66,7 +66,8 @@ Update the Herdrmon layout from https://github.com/rbobillot/herdrmon. It is the
   OpenCode, Antigravity, Copilot, Amp, Pi and Grok get the other Gen 1–3 starters. A working Pokémon
   battles, a blocked one shows `!`, a finished turn earns a `♥` and levels, and an open agent
   stays on the field between turns. Sub-agents appear beside their parent. Pick any of the 386
-  Pokémon, a custom sprite, your trainer and palette under **Herdrmon ▾ → LOOK**.
+  Pokémon, **Random** (each session gets its own), a custom sprite, your trainer and palette
+  under **Herdrmon ▾ → LOOK**.
 - **Work from town.** **WORK → Panes** keeps your terminal beside the town (`Split`), hides it
   (`Hidden`) or maximizes it (`Max`). In `Hidden`, click an emote to read an agent's message in
   the bottom dialogue box, then **REPLY** or **OPEN PANES**.
