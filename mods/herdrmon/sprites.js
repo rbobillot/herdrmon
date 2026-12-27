@@ -171,6 +171,12 @@ export default class Sprites {
     this.updateOverride(agentKey, { ...ov, evolve: !ov.evolve });
   }
 
+  /** Each of this agent's sessions gets its own first-stage Pokémon (`partnerOf()` with an address). */
+  bindRandom(agentKey) {
+    this.error = null;
+    this.updateOverride(agentKey, { kind: "random" });
+  }
+
   bindCustom(agentKey, file, name) {
     this.error = null;
     this.updateOverride(agentKey, { kind: "custom", file, name });
@@ -284,6 +290,7 @@ export default class Sprites {
     const selPartner = partnerOf(X, { key: selObj.key, name: selObj.name }, null, 5, overrides);
     const selOverride = overrides[selObj.key] ?? null;
     const canEvolve = selOverride?.kind === "mon" && !!X.evolutions?.[selOverride.species];
+    const selRandom = selOverride?.kind === "random";
 
     const btn = (id, label, onClick, { active = false, danger = false, tip = null } = {}) => div().id(id)
       .flex_none().px(8).py(3).rounded(4).border(2).border_color(P.line).cursor_pointer()
@@ -308,7 +315,7 @@ export default class Sprites {
           .child(div().flex().items_center().gap(4).min_w(0)
             .child(div().font_family(ui).text_size(uiSz(12)).text_color(P.paper).truncate().child(a.name))
             .when(isCustom, (e) => e.child(div().px(3).rounded(2).bg(P.gold).font_family(ui).text_size(uiSz(9)).text_color(P.line).child("★"))))
-          .child(div().font_family(ui).text_size(uiSz(10.5)).text_color("#d4e8fc").truncate().child(upper(p.displaySpecies))));
+          .child(div().font_family(ui).text_size(uiSz(10.5)).text_color("#d4e8fc").truncate().child(overrides[a.key]?.kind === "random" ? "RANDOM" : upper(p.displaySpecies))));
     };
 
     const allMain = allAgents.filter((a) => a.group === "main");
@@ -316,11 +323,15 @@ export default class Sprites {
     const mainRows = checking() ? allMain.slice(0, 4) : allMain;
     const otherRows = checking() ? allOther.slice(0, 2) : allOther;
 
-    const preview = selPartner.customFile
+    const preview = selRandom
+      ? txt("?", { size: 34, color: P.paper, shadow: P.line })
+      : selPartner.customFile
       ? customSprite(selPartner.customFile, 64, false, "hm-sp-preview")
       : front(X, selPartner.species, 64);
 
-    const lineText = selPartner.customFile
+    const lineText = selRandom
+      ? "Each session gets its own random Pokémon"
+      : selPartner.customFile
       ? `Custom image (${selPartner.customFile})`
       : selPartner.line && selPartner.line.length > 1
         ? selPartner.line.map((x, idx) => (typeof x === "number" ? `→(Lv${x})` : upper(monLabel(x)))).join(" ")
@@ -337,7 +348,7 @@ export default class Sprites {
 
     const monCard = ({ sp, num, gen, label }) => {
       const textLabel = label ?? monLabel(sp);
-      const bound = !selPartner.customFile && (selOverride?.kind === "mon" ? selOverride.species === sp : selPartner.species === sp);
+      const bound = !selRandom && !selPartner.customFile && (selOverride?.kind === "mon" ? selOverride.species === sp : selPartner.species === sp);
       return div().id(`hm-sp-mon-${sp}`).w(86).h(84).flex_none().flex().flex_col().items_center().justify_between().p(4).rounded(5).cursor_pointer()
         .bg(bound ? P.pick : "#2f6dad")
         .border(2).border_color(bound ? P.gold : "#5c9ee0")
@@ -411,6 +422,7 @@ export default class Sprites {
               .when(!!this.error, (e) => e.child(div().font_family(ui).text_size(uiSz(11)).text_color(P.blocked).child(this.error))))
             .child(div().flex_none().flex().items_center().gap(6)
               .when(canEvolve, (e) => e.child(btn("hm-sp-evolve", selOverride.evolve ? "Evolve: On" : "Evolve: Off", (_e, cx) => { this.toggleEvolve(selObj.key); cx.notify(); }, { active: selOverride.evolve, tip: "Toggle level-based evolutions for this Pokémon" })))
+              .child(btn("hm-sp-random", "Random", (_e, cx) => { this.bindRandom(selObj.key); cx.notify(); }, { active: selRandom, tip: "Give each session of this agent its own random Pokémon" }))
               .when(!!selOverride, (e) => e.child(btn("hm-sp-reset", "Reset", (_e, cx) => { this.resetAgent(selObj.key); cx.notify(); }, { tip: "Restore default starter/Pokémon" })))
               .child(btn("hm-sp-upload", this.busy ? "Uploading…" : "+ Upload sprite…", (_e, cx) => this.uploadSprite(cx), { active: true, tip: "Pick an image file (saved under ~/.config/herdr-app/herdrmon/sprites/)" }))))
           // Filter bar & tabs

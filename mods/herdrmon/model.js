@@ -19,7 +19,7 @@ import { mergeParentSubagents } from "./subagents-model.js";
 import { subagentsStore } from "./subagents.js";
 import {
   EVOLVING_KEY, EVERSTONE_KEY, evolutionEntries, everstoneEntries, evolutionDisplay, evolutionExpiry,
-  evolutionIsActive, evolutionToken, evolutionVisualSpecies, everstoneFor, speciesAt,
+  evolutionIsActive, evolutionToken, evolutionVisualSpecies, everstoneFor, firstStages, randomLine, speciesAt,
 } from "./evolution.js";
 
 export { speciesAt };
@@ -51,9 +51,20 @@ export function partnerKeyOf(X, program, app, ov = customPartners()) {
   return "agent";
 }
 
-export function partnerOf(X, program, app, level = START_LEVEL, ov = customPartners()) {
+const firstStagesOf = new WeakMap();
+
+/** `address` (a terminal) is needed only for the "random" choice; without it the default line is used. */
+export function partnerOf(X, program, app, level = START_LEVEL, ov = customPartners(), address = null) {
   const partnerKey = partnerKeyOf(X, program, app, ov);
   const entry = ov[partnerKey];
+  if (entry?.kind === "random" && address) {
+    if (!firstStagesOf.has(X)) firstStagesOf.set(X, firstStages(X.evolutions, Object.keys(X.art?.mons ?? {})));
+    const line = randomLine(X.evolutions, firstStagesOf.get(X), address);
+    if (line) {
+      const species = speciesAt(line, level);
+      return { partnerKey, customFile: null, customName: null, line, species, displaySpecies: monLabel(species), customized: true };
+    }
+  }
   if (entry?.kind === "custom" && entry.file) {
     const customName = entry.name || "custom";
     return { partnerKey, customFile: entry.file, customName, line: null, species: customName, displaySpecies: customName, customized: true };
@@ -203,7 +214,7 @@ export function cast(X, { space = null, demo = false, demoScene = null, spaceLis
   for (const a of [...allAgents, ...starting]) {
     if (space && a.space !== space) continue;
     const level = lv[a.address] ?? START_LEVEL;
-    const partner = displayPartner(partnerOf(X, a.program, a.app, level, ov), animated ? evolving[a.address] : null, stones[a.address], level, now);
+    const partner = displayPartner(partnerOf(X, a.program, a.app, level, ov, a.address), animated ? evolving[a.address] : null, stones[a.address], level, now);
     const pane = paneById[a.pane];
     const terminal = termByAddr[a.address];
     const rollKey = agentRollKey(a.address), spaceKey = spaceKeyOf(spaceById.get(a.space));
