@@ -20,10 +20,10 @@ import {
   greetingDisposition, makeGreetingSpec, greetingFocusLost, greetingTargetStale, promptSignature,
 } from "./dialogue.js";
 import { ballActorsOf, ballIsHidden, ballTickDelay, createBallState, FIELD_KEY, monBallId, subBallId, trackBallActors } from "./balls.js";
-import { cast, demoTown, towns, weather, levels, shinyOdds, START_LEVEL } from "./model.js";
+import { cast, demoTown, towns, weather, shinyOdds } from "./model.js";
 import {
   EVOLVING_KEY, EVERSTONE_KEY, EVO_DEMO_KEY, EVO_LEAD_MS, EVO_REVEAL_AT, EVO_TOTAL_MS, speciesAt,
-  cancelEvolution, detectEvolution, evoNextDelay, evolutionDisplay, evolutionEntries, evolutionExpiry, evolutionNotice,
+  cancelEvolution, detectEvolution, evoNextDelay, evolutionDisplay, evolutionEntries, evolutionNotice,
   evolutionIsActive, evolutionIsStationary, evolutionState, evolutionToken, evolutionVisualSpecies, everstoneEntries,
 } from "./evolution.js";
 import { RNG_REPORT_KEY, ROLLS_KEY, encounterPoolAt, formatRngReport, readRolls, wildEncounter } from "./rolls.js";
@@ -159,6 +159,7 @@ export default class World {
     this.captureStage = null;
     this.size = { width: 1200, height: 320 };
     this.prev = {};      // address → last status, to see tasks finish
+    this.prevLevel = {}; // address → last level, to announce new ones
     this.prevKind = {};  // address → last kind ("agent" | "shell"), to spot crashes
     this.msgs = [];      // { text, until }
     this.lastRngReport = null;
@@ -919,15 +920,11 @@ export default class World {
     });
   }
 
-  // Levels and messages from status changes. Only the overworld writes levels, so a finished task
-  // counts once however many copies are shown.
+  // Messages and sounds from status and level changes. The Bar writes the levels.
   observe(list, now = Date.now()) {
-    if (this.demo || checking()) return false;
-    const lv = { ...levels() }, sfxOn = shared("herdrmon.sfx") === true;
-    const animated = animPref(), old = shared(EVOLVING_KEY), existing = evolutionEntries(old);
-    const entries = Object.fromEntries(Object.entries(existing).filter(([, entry]) => animated && now < evolutionExpiry(entry)));
-    let evoChanged = Object.keys(entries).length !== Object.keys(existing).length;
-    let changed = false, sfxDone = false, sfxBlocked = false;
+    if (this.demo || checking()) return;
+    const sfxOn = shared("herdrmon.sfx") === true, evolving = evolutionEntries(shared(EVOLVING_KEY));
+    let sfxDone = false, sfxBlocked = false;
     for (const p of list) {
       const wasKind = this.prevKind[p.address];
       this.prevKind[p.address] = p.kind;
@@ -937,34 +934,28 @@ export default class World {
           this.say(`Oh no! ${upper(p.ko.displaySpecies ?? p.ko.species)} fainted!`, now);
         }
         delete this.prev[p.address];
+        delete this.prevLevel[p.address];
         continue;
+      }
+      const before = this.prevLevel[p.address];
+      this.prevLevel[p.address] = p.level;
+      if (before != null && p.level > before) {
+        const label = p.line && !p.evolveStopped ? monLabel(speciesAt(p.line, before)) : p.displaySpecies ?? p.species;
+        const evolution = evolving[p.address];
+        this.say(`${upper(label)} grew to Lv. ${p.level}!`, now, { leadUntil: evolution?.fromLevel >= before ? evolution.at : undefined });
       }
       const was = this.prev[p.address];
       const raw = p.rawStatus ?? p.status;
       this.prev[p.address] = raw;
       if (was == null || was === raw) continue;
-      if (was === "working" && (raw === "done" || raw === "idle")) {
-        const before = lv[p.address] ?? START_LEVEL, after = before + 1;
-        lv[p.address] = after; changed = true;
-        if (p.status === "done") sfxDone = true;
-        const label = p.line && !p.evolveStopped ? monLabel(speciesAt(p.line, before)) : p.displaySpecies ?? p.species;
-        const evolution = animated ? detectEvolution(p, before, after, now) : null;
-        this.say(`${upper(label)} grew to Lv. ${after}!`, now, { leadUntil: evolution?.at });
-        if (evolution) {
-          entries[p.address] = evolution;
-          evoChanged = true;
-        }
-      }
+      if (was === "working" && p.status === "done") sfxDone = true;
       if (p.status === "blocked") {
         sfxBlocked = true;
         this.say(`${upper(p.displaySpecies ?? p.species)} is waiting for your command…`, now);
       }
     }
-    if (evoChanged) setShared(EVOLVING_KEY, evolutionState(entries));
-    if (changed) setShared("herdrmon.levels", lv);
     if (sfxOn && sfxBlocked) playSound("blocked");
     else if (sfxOn && sfxDone) playSound("done");
-    return changed || evoChanged;
   }
 
   say(text, from, extra = {}) { this.msgs.push({ text, from, until: from + MSG_MS, ...extra }); this.msgs = this.msgs.slice(-4); }
@@ -1536,11 +1527,7 @@ export default class World {
     const castOpts = { demo: this.demo, demoScene: this.demoScene, spaceList: allSpaces, terminalList, rolls, now };
     const inSpace = (list) => this.demo || !spaceId ? list : list.filter((p) => p.space === spaceId);
     let regionList = cast(X, castOpts), localList = inSpace(regionList);
-    if (!this.demo && this.observe(localList, now)) {
-      // Re-read after the paired evolution/level writes so this render never flashes the final form.
-      regionList = cast(X, castOpts);
-      localList = inSpace(regionList);
-    }
+    if (!this.demo) this.observe(localList, now);
     if (this.demoSelectedAddr) regionList = localList = localList.map((p) => ({ ...p, focused: p.address === this.demoSelectedAddr }));
     if (!this.demo) setAgentOrder(localList.filter((p) => p.kind === "agent").map((p) => p.address));
     const assignedTowns = this.demo ? {} : towns(X, allSpaces, gitStore.snapshot(), ps);

@@ -19,12 +19,11 @@ import { mergeParentSubagents } from "./subagents-model.js";
 import { subagentsStore } from "./subagents.js";
 import {
   EVOLVING_KEY, EVERSTONE_KEY, evolutionEntries, everstoneEntries, evolutionDisplay, evolutionExpiry,
-  evolutionIsActive, evolutionToken, evolutionVisualSpecies, everstoneFor, firstStages, randomLine, speciesAt,
+  evolutionIsActive, evolutionToken, evolutionVisualSpecies, everstoneFor, firstStages, randomLine, speciesAt, START_LEVEL,
 } from "./evolution.js";
 
-export { speciesAt };
+export { speciesAt, START_LEVEL };
 
-export const START_LEVEL = 5;
 const blockedSeen = createBlockedSeenTracker();
 export const ackBlockedAgent = (agent) => blockedSeen.ack(agent);
 export const effectiveSpaces = (spaceList = spaces()) => blockedSeen.effectiveSpaces(spaceList, agents());

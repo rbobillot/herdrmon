@@ -1,7 +1,9 @@
 // Host-free evolution rules. Callers supply the clock and own all persistence and rendering.
-import { monLabel } from "./editions/pokedex.js";
+import { BRANCH_EVOLUTIONS, monLabel } from "./editions/pokedex.js";
 import { pick } from "./shiny.js";
 
+export const START_LEVEL = 5;
+export const LEVELS_KEY = "herdrmon.levels";
 export const EVOLVING_KEY = "herdrmon.evolving";
 export const EVERSTONE_KEY = "herdrmon.everstone";
 export const EVO_DEMO_KEY = "herdrmon.evolutionDemo";
@@ -28,7 +30,8 @@ export function speciesAt(line, level) {
 
 /** Species that start an evolution line, or stand alone: the pool for the Sprites "Random" choice. */
 export function firstStages(evolutions, species) {
-  const later = new Set(Object.values(evolutions ?? {}).flatMap((line) => line.filter((_, i) => i > 0 && i % 2 === 0)));
+  const later = new Set([...BRANCH_EVOLUTIONS,
+    ...Object.values(evolutions ?? {}).flatMap((line) => line.filter((_, i) => i > 0 && i % 2 === 0))]);
   return species.filter((s) => !later.has(s));
 }
 
@@ -66,6 +69,29 @@ export function detectEvolution(partner, fromLevel, level, now) {
   const { line, partnerKey } = partner;
   const from = speciesAt(line, fromLevel), to = speciesAt(line, level);
   return from === to ? null : { from, to, fromLevel, partnerKey, lineKey: evolutionLineKey(line), at: now + EVO_LEAD_MS };
+}
+
+/**
+ * One level for each agent in `people` that finished a task since the last call. `seen` (address → last
+ * raw status) belongs to the caller and is updated here. `levels` and `evolving` are the stored values;
+ * each comes back only when it must be written, and `evolving` must be written first.
+ */
+export function awardLevels(people, seen, { levels, evolving, animated, now }) {
+  const next = { ...levels }, existing = evolutionEntries(evolving);
+  const entries = Object.fromEntries(Object.entries(existing).filter(([, entry]) => animated && now < evolutionExpiry(entry)));
+  let leveled = false, evoChanged = Object.keys(entries).length !== Object.keys(existing).length;
+  for (const p of people) {
+    if (p.kind !== "agent") { delete seen[p.address]; continue; }
+    const was = seen[p.address], raw = p.rawStatus ?? p.status;
+    seen[p.address] = raw;
+    if (was !== "working" || (raw !== "done" && raw !== "idle")) continue;
+    const before = next[p.address] ?? START_LEVEL, after = before + 1;
+    next[p.address] = after;
+    leveled = true;
+    const evolution = animated ? detectEvolution(p, before, after, now) : null;
+    if (evolution) { entries[p.address] = evolution; evoChanged = true; }
+  }
+  return { ...(evoChanged ? { evolving: evolutionState(entries) } : {}), ...(leveled ? { levels: next } : {}) };
 }
 
 export const evolutionExpiry = (entry) => entry.cancelledAt == null ? entry.at + EVO_TOTAL_MS : entry.cancelledAt + EVO_CANCEL_MS;

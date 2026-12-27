@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { BRANCH_EVOLUTIONS, EVOLUTIONS, POKEDEX } from "../mods/herdrmon/editions/pokedex.js";
 import * as E from "../mods/herdrmon/evolution.js";
 import { evolutionAnchor, fieldPresentation, placeCast, placePastures } from "../mods/herdrmon/field.js";
 
@@ -184,4 +185,14 @@ test("Random partners start a line, stay fixed per terminal and vary across term
   assert.deepEqual(E.randomLine(evolutions, ["kecleon"], "t7"), ["kecleon"]);
   assert.equal(E.randomLine(evolutions, bases, ""), null);
   assert.equal(E.randomLine(evolutions, [], "t7"), null);
+});
+
+test("The Random pool has no evolved Pokémon, including branches the evolution lines leave out", () => {
+  const pool = new Set(E.firstStages(EVOLUTIONS, POKEDEX));
+  for (const evolved of BRANCH_EVOLUTIONS) {
+    assert.ok(POKEDEX.includes(evolved), evolved);
+    assert.ok(!pool.has(evolved), evolved);
+  }
+  for (const first of ["eevee", "oddish", "poliwag", "slowpoke", "tyrogue", "wurmple", "nincada", "clamperl", "kecleon"]) assert.ok(pool.has(first), first);
+  assert.equal(pool.size, 202);
 });

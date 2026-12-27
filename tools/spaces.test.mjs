@@ -838,7 +838,6 @@ function dialogueWorldFixture({ demo = false, demoGreet = false, check = false, 
         return { ...row, level, species: stone?.species ?? species, visualSpecies, displaySpecies: monLabel(visualSpecies), evoDisplay,
           evolveStopped: !!stone, evolving: !!evoDisplay && Evo.evolutionIsActive(evoDisplay.phase) };
       }),
-    levels: () => sharedState.get("herdrmon.levels"), START_LEVEL: 5,
     RNG_REPORT_KEY, ROLLS_KEY, weather: () => ({ kind: "clear" }), resolveWorldWeather, colorway: () => ({ key: "green" }),
     resolveWorldView: interactionsLive ? resolveWorldView : () => ({ id: scene }), resolveScene: () => ({}), sceneLocationFor,
     planScene: interactionsLive ? Choreography.planScene : ({ focusedPerson }) => ({ entityTiles: [], motionActive: false, focusedPerson }),
@@ -875,6 +874,16 @@ function dialogueWorldFixture({ demo = false, demoGreet = false, check = false, 
   });
   const t1 = { address: "t1", kind: "agent", status: "working", program: "Cursor" };
   const t2 = { address: "t2", kind: "agent", status: "blocked", program: "Codex" };
+  // The Bar writes levels before World draws them.
+  const taskStatus = {};
+  const award = () => {
+    const next = Evo.awardLevels(people, taskStatus, {
+      levels: sharedState.get(Evo.LEVELS_KEY), evolving: sharedState.get(Evo.EVOLVING_KEY), animated: anim, now,
+    });
+    for (const [key, field] of [[Evo.EVOLVING_KEY, "evolving"], [Evo.LEVELS_KEY, "levels"]]) {
+      if (field in next) { writes.push([key, next[field]]); sharedState.set(key, next[field]); }
+    }
+  };
   const makeWorld = () => {
     const world = new World();
     world.init({ demo, demoGreet, ...worldProps }, X, cx);
@@ -896,7 +905,7 @@ function dialogueWorldFixture({ demo = false, demoGreet = false, check = false, 
     blur: () => { hasFocus = false; },
     select: (p) => { active = p.address; Object.assign(world.dialogueContext, { focusedAddress: active, focusedActor: p }); },
     setSplit: (value) => { split = value; world.dialogueContext.split = value; },
-    render: (at = now, view = world) => { now = at; nodes.clear(); walkers.clear(); icons.clear(); drawnPlayers.length = 0; return view.render(cx); },
+    render: (at = now, view = world) => { now = at; if (evolutionLive) award(); nodes.clear(); walkers.clear(); icons.clear(); drawnPlayers.length = 0; return view.render(cx); },
     makeWorld, walkers, icons, drawnPlayers, sharedState, writes,
     setTalk: (...rows) => { talk = rows; },
     setPeople: (...list) => { people = list; },
@@ -2286,6 +2295,57 @@ test("dialogue is host-free; World tracks its keyboard handle only on the active
   assert.equal(world.match(/\.track_focus\(this\.dialogueFocus\)/g)?.length, 1);
   assert.match(world, /id\("hm-dialogue"\)[^\n]*\n[^\n]*track_focus\(this\.dialogueFocus\)\.on_key_down/);
   assert.match(world, /this\.hasDotsEmote \|\| this\.hasWorkingShell \|\| this\.sceneMotionActive/);
+});
+
+test("Bar levels every space's agents once per finished task in Max panes, writing the evolution first", () => {
+  const store = new Map([[Evo.LEVELS_KEY, { t1: 15 }]]), writes = [];
+  let now = 1000, checking = false, anim = true;
+  const agent = (address, space, extra) => ({ kind: "agent", address, space, status: "working", spaceKey: space,
+    partnerKey: "claude", line: ["treecko", 16, "grovyle"], ...extra });
+  let people = [agent("t1", "s1"), agent("t2", "s2"), agent("t3", "s1", { status: "idle" })];
+  const Bar = roleWithStubs("bar", {
+    ...Evo, ...PcModel, Date: { now: () => now }, checking: () => checking, animPref: () => anim,
+    focused: () => ({ space: "s1" }), spaces: () => [{ id: "s1", active: true }], terminals: () => [], machines: () => [],
+    blockShown: (id) => id !== "world", window: () => ({ visible: true }),
+    shared: (key) => store.get(key), setShared: (key, value) => { store.set(key, value); writes.push(key); },
+    cast: () => people, weather: () => ({ working: 0, blocked: 0, kind: "clear" }),
+    gitStore: { subscribe() {} }, subagentsStore: { subscribe() {}, talk: () => [] }, syncAgentPolicy() {}, emu: {},
+    createRng: () => createRng({ now: () => now }), crypto: { getRandomValues: (buffer) => buffer.fill(0) },
+    ROLLS_KEY, RNG_REPORT_KEY, formatRngReport, trainerId, spaceKeyOf, agentRollKey, collectRollCandidates, legacyEntries,
+    mergeRolls, pruneRolls, readRolls, reconcileWild, ballFromDraw16: Balls.ballFromDraw16,
+  });
+  const every = [], cx = { timer: { after() {}, every: (ms, fn) => every.push({ ms, fn }) }, spawn() {} };
+  const bar = new Bar();
+  bar.init({}, {}, cx);
+  bar.syncPanels = () => {};
+  const tick = () => { writes.length = 0; every.find(({ ms }) => ms === 250).fn(); return writes.filter((key) => key !== ROLLS_KEY); };
+  assert.deepEqual(tick(), [], "agents already working or idle at startup earn nothing");
+  people = people.map((p) => ({ ...p, status: p.address === "t1" ? "done" : "idle" }));
+  assert.deepEqual(tick(), [Evo.EVOLVING_KEY, Evo.LEVELS_KEY]);
+  assert.deepEqual({ ...store.get(Evo.LEVELS_KEY) }, { t1: 16, t2: 6 });
+  assert.equal(store.get(Evo.EVOLVING_KEY).entries.t1.to, "grovyle");
+  assert.deepEqual(tick(), [], "a finished task counts once");
+  now += Evo.EVO_LEAD_MS + Evo.EVO_TOTAL_MS;
+  assert.deepEqual(tick(), [Evo.EVOLVING_KEY]);
+  assert.equal(store.get(Evo.EVOLVING_KEY), null, "expired evolutions are pruned without World");
+  // A blocked turn only levels once it resumes and finishes; `rawStatus` wins over an acknowledged alert.
+  for (const status of ["working", "blocked", "working"]) {
+    people = [agent("t2", "s2", { status: "idle", rawStatus: status })];
+    assert.deepEqual(tick(), []);
+  }
+  people = [agent("t2", "s2", { status: "done" })];
+  assert.deepEqual(tick(), [Evo.LEVELS_KEY]);
+  assert.equal(store.get(Evo.LEVELS_KEY).t2, 7);
+
+  for (const [demo, check] of [[true, false], [false, true]]) {
+    checking = check;
+    const isolated = new Bar();
+    isolated.init({ demo }, {}, cx);
+    writes.length = 0;
+    isolated.observeLevels([agent("t2", "s2")]);
+    isolated.observeLevels([agent("t2", "s2", { status: "done" })]);
+    assert.deepEqual(writes, []);
+  }
 });
 
 test("Bar batches roll writes even in Max panes; late level writes do not migrate", () => {

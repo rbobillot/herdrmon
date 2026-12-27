@@ -41,7 +41,7 @@ When `herdr-app check mods/herdrmon` runs with no `role`, `Herdrmon` instantiate
 | `keys` | `keys.js` | Dialog | Large centered `900×640` dialog grouping current live bindings (`keys()`) into Navigation & Focus, World & Layout, Music & Sound, and Settings & Tools, followed by emulator Movement, Buttons, and Save/Speed/Capture cards. `scope: "emu"` opens the centered `660×560` emulator-only form. Both use compact one-row-per-group `checking()` fixtures. |
 
 `Bar` stays mounted in Max panes, so it alone acquires Pokémon rolls and answers
-`herdrmon.rng`. The visible `World` displays the sample in its message box; Max panes uses a toast.
+`herdrmon.rng`, and it alone awards levels (`observeLevels()`). The visible `World` displays the sample in its message box; Max panes uses a toast.
 Bar also owns the [regional Rayquaza scheduler](overworld-and-weather.md#rayquaza-flyovers) and is
 the only live handler of `herdrmon.rayquaza`. Eligible World and Sanctuary copies render the same
 published flight independently; Sanctuary can be a dialog or a tab.

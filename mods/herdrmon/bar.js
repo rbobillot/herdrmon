@@ -13,6 +13,7 @@ import { resolveWorldView, resolveWorldWeather } from "./scenes.js";
 import { HOENN_MAP, SPACE_SORTS } from "./spaces.js";
 import { toggleSanctuarySpace } from "./sanctuary.js";
 import { GLOBAL_VIEW_KEY, normalizeGlobalView } from "./pc-model.js";
+import { EVOLVING_KEY, LEVELS_KEY, awardLevels } from "./evolution.js";
 import { createRng } from "./rng.js";
 import { ballFromDraw16 } from "./balls.js";
 import { SOOTOPOLIS_DEMO_KEY, sootopolisDemoPlaying } from "./demo-scenes.js";
@@ -60,8 +61,9 @@ export default class Bar {
       this.rng = createRng();
       this.sky = {};
       this.wasBusy = false;
+      this.taskStatus = {}; // address → last raw status, to see tasks finish
       this.ignoredDemoToken = shared(SOOTOPOLIS_DEMO_KEY)?.token ?? null;
-      // Capture the pre-upgrade levels before World observes a new task transition.
+      // Capture the pre-upgrade levels before the first finished task is counted.
       if (!shared(ROLLS_KEY)?.migrated) {
         this.legacyState = { levels: shared("herdrmon.levels"), odds: shared("herdrmon.shinyOdds") };
       }
@@ -91,7 +93,7 @@ export default class Bar {
       });
       // Key commands (keys.json: "herdrmon.<command>"); README, "Commands".
       cx.spawn(async (cx) => { for (;;) { this.command(await nextCommand(), cx); cx.notify(); } });
-      const sync = () => { this.reconcileRolls(); this.syncPanels(); };
+      const sync = () => { this.observeLevels(this.reconcileRolls()); this.syncPanels(); };
       cx.timer.after(20, sync);
       cx.timer.every(250, sync);
     }
@@ -124,6 +126,19 @@ export default class Bar {
     if (next !== cur) setShared(ROLLS_KEY, next);
     this.legacyState = null;
     this.skyTick(people, now, all);
+    return people;
+  }
+
+  // Levels, for every space and in every pane mode: the overworld is not drawn in Max panes. Only the
+  // Bar writes them, so a finished task counts once however many copies are shown.
+  observeLevels(people, now = Date.now()) {
+    if (this.demo || checking() || !people) return;
+    const next = awardLevels(people, this.taskStatus, {
+      levels: shared(LEVELS_KEY), evolving: shared(EVOLVING_KEY), animated: animPref(), now,
+    });
+    // The evolution goes first, so the first cast at the new level can keep the old form.
+    if ("evolving" in next) setShared(EVOLVING_KEY, next.evolving);
+    if (next.levels) setShared(LEVELS_KEY, next.levels);
   }
 
   skyEligible(now, people, all, summary) {
