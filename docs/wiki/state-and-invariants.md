@@ -6,9 +6,9 @@
 
 | Key | Type / Shape | Owner / Purpose |
 |---|---|---|
-| `herdrmon.levels` | `{ [address]: number }` | Written exclusively by `World.observe()` (`START_LEVEL = 5`, +1 per `working → done \| idle`). |
+| `herdrmon.levels` | `{ [address]: number }` | Written exclusively by `Bar.observeLevels()`, in every pane mode and for every space (`START_LEVEL = 5`, +1 per `working → done \| idle`). |
 | `herdrmon.partners` | `{ [programKey]: { kind: "mon", species, evolve? } \| { kind: "custom", file, name } }` | Custom per-agent sprites set in `Sprites`. |
-| `herdrmon.evolving` | `{ version: 1, entries: { [address]: { from, to, fromLevel, partnerKey, lineKey, at, cancelledAt? } } }` \| `null` | Short-lived tokens. World publishes before updating levels, records cancellation, and prunes expiry. `cast()` accepts only identity- and level-matched entries and does not write state. |
+| `herdrmon.evolving` | `{ version: 1, entries: { [address]: { from, to, fromLevel, partnerKey, lineKey, at, cancelledAt? } } }` \| `null` | Short-lived tokens. Bar publishes before updating levels and prunes expiry; World records cancellation. `cast()` accepts only identity- and level-matched entries and does not write state. |
 | `herdrmon.everstone` | `{ version: 1, entries: { [address]: { species, partnerKey, lineKey, evolve: false, at } } }` \| `null` | Persistent per-terminal cancellation; Sprites clears affected entries when changing, toggling, or resetting a partner. |
 | `herdrmon.towns` | `{ [spaceId]: townKey }` | Stable town assignments managed by `towns()` / `assignTowns()`. |
 | `herdrmon.shut` | `string[]` | Collapsed worktree group keys (`w:<id>` or `g:<repo>`). |

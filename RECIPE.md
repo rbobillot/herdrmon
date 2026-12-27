@@ -187,9 +187,9 @@ Top to bottom:
   installs and rollback paths remain valid while new installs switch to `herdrmon`.
 - **Theme** `themes/Herdrmon-Emerald.json`, the game's interface colours.
 - **One mod**, `mods/herdrmon/`, one role per block (`main.js` picks it):
-  - `bar.js`: the bar;
+  - `bar.js`: the bar, and the levels;
   - `party.js`: `PartyHead` (`party-head`) and `Party` (`party`);
-  - `world.js`: the overworld, levels and weather;
+  - `world.js`: the overworld and weather;
   - `scenes.js`: pure activity / interaction → location resolution;
   - `scene-choreography.js`: pure edition geometry compilation, reservations, facing, and static/animated scene phases;
   - `field.js`: pure collision-safe placement, multi-pasture paging, and BFS shared by World/Sanctuary;
@@ -383,7 +383,7 @@ Top to bottom:
   the `herdrmon` mod name, canonical `herdrmon.json` / `herdrmon.svg`, and compatibility
   `Herdrmon-Emerald.json` / `Herdrmon-Emerald.svg` stable across
   versions; a change of shape reads the old value and migrates it, never starts over.
-- Only the overworld writes levels, so a finished task counts once however many copies show.
+- Only the bar writes levels (it stays mounted when the overworld is hidden), so a finished task counts once however many copies show.
   Shared values are read-modify-write: commands fired faster than a frame can lose steps (pressing
   `frame` 20 times in a burst won't land on the same frame).
 - The bar is a window-drag block: its controls stop the mouse-down so clicking doesn't drag.
