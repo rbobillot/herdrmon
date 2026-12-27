@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.4.0](https://github.com/rbobillot/herdrmon/compare/v1.3.0...v1.4.0) (2026-12-27)
+
+
+### Features
+
+* **sprites:** add a Random choice to the Look menu ([#124](https://github.com/rbobillot/herdrmon/issues/124)) ([de0ec2f](https://github.com/rbobillot/herdrmon/commit/de0ec2fcd0282af4cea195a0129d48788ba270f0))
+
+
+### Fixes
+
+* **levels:** count finished turns in Max panes and hidden spaces ([#127](https://github.com/rbobillot/herdrmon/issues/127)) ([5b3855f](https://github.com/rbobillot/herdrmon/commit/5b3855ff2aa455d98bf9885c4c856fb821acd4c1))
+
 ## [1.3.0](https://github.com/rbobillot/herdrmon/compare/v1.2.1...v1.3.0) (2026-12-07)
 
 
